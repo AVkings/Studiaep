@@ -1,0 +1,350 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.data.StudiKitApiClient
+import com.example.data.UserProfile
+import com.example.data.UserSession
+import com.example.notifications.NotificationHelper
+import com.example.ui.components.TactileButton
+import com.example.ui.components.TactileCard
+
+@Composable
+fun ProfileScreen(
+  session: UserSession,
+  profile: UserProfile?,
+  isGuest: Boolean,
+  darkMode: Boolean,
+  hasUpdate: Boolean,
+  onToggleDarkMode: (Boolean) -> Unit,
+  onEditOnboarding: () -> Unit,
+  onOpenLogin: () -> Unit,
+  onSignOut: () -> Unit,
+  onOpenReportIssue: () -> Unit,
+  onOpenTelegram: () -> Unit,
+  onRequestNotifications: () -> Unit,
+  onCheckUpdates: () -> Unit,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val context = LocalContext.current
+
+  Column(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(scheme.background)
+      .verticalScroll(rememberScrollState())
+      .padding(horizontal = 20.dp, vertical = 16.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    Text("Profile", style = MaterialTheme.typography.headlineMedium)
+
+    if (isGuest) {
+      TactileCard(selected = true) {
+        Text("Guest Preview Mode", style = MaterialTheme.typography.titleLarge)
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+          "Sign in with Mobile OTP or Google to save your progress, streaks, XP, and enrolled batches across web and Android.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = scheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        TactileButton(
+          onClick = onOpenLogin,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("profile_signin_button"),
+        ) {
+          Text("Sign In / Create Account", style = MaterialTheme.typography.labelLarge)
+        }
+      }
+    } else {
+      val displayName = profile?.displayName?.ifBlank { session.displayName } ?: session.displayName
+      val initial = displayName.replace(Regex("^\\+91\\s*"), "").firstOrNull()?.uppercaseChar()?.toString() ?: "S"
+
+      TactileCard(selected = true) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Box(
+            modifier = Modifier
+              .size(56.dp)
+              .clip(CircleShape)
+              .background(scheme.primary)
+              .border(2.dp, scheme.outlineVariant, CircleShape),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = initial,
+              style = MaterialTheme.typography.headlineMedium,
+              color = scheme.onPrimary,
+            )
+          }
+          Spacer(modifier = Modifier.width(14.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text(displayName, style = MaterialTheme.typography.titleLarge)
+            val sub = session.email.ifBlank {
+              session.mobile.takeIf { it.isNotBlank() }?.let { "+91 $it" } ?: session.uid
+            }
+            Text(sub, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+              text = "${session.provider.uppercase()} · ${(profile?.onboarding?.goal ?: "board").uppercase()}",
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+              color = scheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        TactileCard(modifier = Modifier.weight(1f)) {
+          Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.height(6.dp))
+          Text("${profile?.gamification?.xp ?: 0}", style = MaterialTheme.typography.headlineSmall)
+          Text("Total XP", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+        }
+        TactileCard(modifier = Modifier.weight(1f)) {
+          Icon(Icons.Default.LocalFireDepartment, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.height(6.dp))
+          Text("${profile?.gamification?.streakCurrent ?: 0}d", style = MaterialTheme.typography.headlineSmall)
+          Text("Streak", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+        }
+      }
+
+      TactileButton(
+        onClick = onEditOnboarding,
+        primary = false,
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("edit_learning_plan_button"),
+      ) {
+        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("Edit Batches & Learning Plan", style = MaterialTheme.typography.labelLarge)
+      }
+    }
+
+    TactileCard(onClick = { onToggleDarkMode(!darkMode) }) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(Icons.Default.DarkMode, contentDescription = null)
+          Spacer(modifier = Modifier.width(12.dp))
+          Column {
+            Text("Inverted Black Theme", style = MaterialTheme.typography.titleMedium)
+            Text(
+              if (darkMode) "Black canvas · White ink" else "White canvas · Black ink",
+              style = MaterialTheme.typography.bodyMedium,
+              color = scheme.onSurfaceVariant,
+            )
+          }
+        }
+        Switch(
+          checked = darkMode,
+          onCheckedChange = onToggleDarkMode,
+          modifier = Modifier.testTag("dark_mode_switch"),
+          colors = SwitchDefaults.colors(
+            checkedThumbColor = scheme.onPrimary,
+            checkedTrackColor = scheme.primary,
+          ),
+        )
+      }
+    }
+
+    TactileCard(
+      onClick = onOpenTelegram,
+      modifier = Modifier.testTag("profile_telegram_card"),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Default.Send, contentDescription = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Telegram · @studikitesz", style = MaterialTheme.typography.titleMedium)
+          Text(
+            if (profile?.telegramVerified == true) "Verified via @Studikitesbot"
+            else "Join group & tap to verify with @Studikitesbot",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+
+    val notifAllowed = NotificationHelper.hasPermission(context)
+    TactileCard(
+      onClick = onRequestNotifications,
+      modifier = Modifier.testTag("profile_notifications_card"),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Default.Notifications, contentDescription = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Admin & Update Notifications", style = MaterialTheme.typography.titleMedium)
+          Text(
+            if (notifAllowed) "Enabled for admin alerts & updates" else "Tap to allow notification alerts",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+
+    TactileCard(
+      onClick = onOpenReportIssue,
+      modifier = Modifier.testTag("profile_report_card"),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Default.BugReport, contentDescription = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Report an Issue", style = MaterialTheme.typography.titleMedium)
+          Text(
+            "Report broken videos, missing PDFs, or app bugs",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+
+    TactileCard {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Default.Widgets, contentDescription = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Home Screen Streak Widget", style = MaterialTheme.typography.titleMedium)
+          Text(
+            "Long-press your home screen -> Widgets -> StudiKitEZ Streak to pin your daily streak & XP.",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+
+    TactileCard(
+      onClick = {
+        runCatching {
+          context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(StudiKitApiClient.SITE_BASE)))
+        }
+      },
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Default.OpenInBrowser, contentDescription = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column {
+          Text("Open StudiKitEZ Web", style = MaterialTheme.typography.titleMedium)
+          Text(
+            "studikitesz.pages.dev",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+
+    TactileCard(
+      selected = hasUpdate,
+      onClick = onCheckUpdates,
+      modifier = Modifier.testTag("profile_version_card"),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Default.SystemUpdate, contentDescription = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = if (hasUpdate) "New App Version Available" else "App Version v${BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.titleMedium,
+          )
+          Text(
+            text = if (hasUpdate) "Tap to view update details & download" else "Build ${BuildConfig.VERSION_CODE} · Tap to check for updates",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+
+    if (!isGuest) {
+      Spacer(modifier = Modifier.height(6.dp))
+      TactileButton(
+        onClick = onSignOut,
+        primary = false,
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("sign_out_button"),
+      ) {
+        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("Sign Out", style = MaterialTheme.typography.labelLarge)
+      }
+    }
+  }
+}

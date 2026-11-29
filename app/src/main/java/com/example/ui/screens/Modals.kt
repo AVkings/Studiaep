@@ -1,0 +1,251 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.example.BuildConfig
+import com.example.data.AppVersionInfo
+import com.example.ui.components.TactileButton
+import com.example.ui.components.TactileCard
+
+@Composable
+fun ReportIssueDialog(
+  prefillSubject: String,
+  busy: Boolean,
+  onSubmit: (subject: String, message: String) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val scheme = MaterialTheme.colorScheme
+  var subject by remember(prefillSubject) { mutableStateOf(prefillSubject) }
+  var message by remember { mutableStateOf("") }
+
+  Dialog(onDismissRequest = onDismiss) {
+    TactileCard(selected = true) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(Icons.Default.BugReport, contentDescription = null)
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("Report an Issue", style = MaterialTheme.typography.titleLarge)
+        }
+        IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+          Icon(Icons.Default.Close, contentDescription = "Close report dialog")
+        }
+      }
+      Spacer(modifier = Modifier.height(6.dp))
+      Text(
+        "Send a bug report, broken lecture notice, or feedback directly to the StudiKitEZ team.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = scheme.onSurfaceVariant,
+      )
+      Spacer(modifier = Modifier.height(12.dp))
+      OutlinedTextField(
+        value = subject,
+        onValueChange = { subject = it },
+        label = { Text("Subject (optional)") },
+        placeholder = { Text("Video playback / Missing PDF / UI bug") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("report_subject_input"),
+        shape = RoundedCornerShape(14.dp),
+      )
+      Spacer(modifier = Modifier.height(10.dp))
+      OutlinedTextField(
+        value = message,
+        onValueChange = { message = it },
+        label = { Text("Describe what happened") },
+        placeholder = { Text("Batch name, lecture title, and details…") },
+        minLines = 3,
+        maxLines = 5,
+        modifier = Modifier.fillMaxWidth().testTag("report_message_input"),
+        shape = RoundedCornerShape(14.dp),
+      )
+      Spacer(modifier = Modifier.height(14.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        TactileButton(
+          onClick = onDismiss,
+          primary = false,
+          enabled = !busy,
+          modifier = Modifier.weight(1f),
+        ) {
+          Text("Cancel", style = MaterialTheme.typography.labelLarge)
+        }
+        TactileButton(
+          onClick = { onSubmit(subject, message) },
+          enabled = message.trim().length >= 4 && !busy,
+          modifier = Modifier.weight(1f).testTag("report_submit_button"),
+        ) {
+          Text(if (busy) "Sending…" else "Submit", style = MaterialTheme.typography.labelLarge)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun AppUpdateDialog(
+  update: AppVersionInfo,
+  onDismiss: () -> Unit,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val context = LocalContext.current
+  val safeUrl = update.url.trim().takeIf {
+    it.startsWith("https://") || it.startsWith("http://")
+  } ?: "https://studikitesz.pages.dev"
+
+  Dialog(onDismissRequest = onDismiss) {
+    TactileCard(selected = true) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(Icons.Default.SystemUpdate, contentDescription = null)
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("New Version Ready", style = MaterialTheme.typography.titleLarge)
+        }
+        IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+          Icon(Icons.Default.Close, contentDescription = "Close update dialog")
+        }
+      }
+      Spacer(modifier = Modifier.height(8.dp))
+      val sizeTag = update.size.takeIf { it.isNotBlank() }?.let { " · ${it}MB" }.orEmpty()
+      Text(
+        text = "Current: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})\nAvailable: v${update.version.ifBlank { "${update.versionCode}" }} (Build ${update.versionCode})$sizeTag",
+        style = MaterialTheme.typography.bodyMedium,
+        color = scheme.onSurfaceVariant,
+      )
+      if (update.notes.isNotBlank()) {
+        Spacer(modifier = Modifier.height(10.dp))
+        Text("What's new:", style = MaterialTheme.typography.labelLarge)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(update.notes, style = MaterialTheme.typography.bodyMedium)
+      }
+      Spacer(modifier = Modifier.height(16.dp))
+      TactileButton(
+        onClick = {
+          runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))) }
+          onDismiss()
+        },
+        modifier = Modifier.fillMaxWidth().testTag("update_download_button"),
+      ) {
+        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Download Update", style = MaterialTheme.typography.labelLarge)
+      }
+      Spacer(modifier = Modifier.height(8.dp))
+      TactileButton(
+        onClick = onDismiss,
+        primary = false,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text("Later", style = MaterialTheme.typography.labelLarge)
+      }
+    }
+  }
+}
+
+@Composable
+fun TelegramPromptDialog(
+  onVerifyWithBot: () -> Unit,
+  onSnooze: () -> Unit,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val context = LocalContext.current
+
+  Dialog(onDismissRequest = onSnooze) {
+    TactileCard(selected = true) {
+      Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Send, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Join Telegram", style = MaterialTheme.typography.titleLarge)
+          }
+          IconButton(onClick = onSnooze, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Default.Close, contentDescription = "Close Telegram prompt")
+          }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+          "Join @studikitesz for live batch alerts, free notes drops, and verify your account with @Studikitesbot for instant updates.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = scheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        TactileButton(
+          onClick = onVerifyWithBot,
+          modifier = Modifier.fillMaxWidth().testTag("tg_verify_bot_button"),
+        ) {
+          Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Verify with @Studikitesbot", style = MaterialTheme.typography.labelLarge)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        TactileButton(
+          onClick = {
+            runCatching {
+              context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/studikitesz")))
+            }
+          },
+          primary = false,
+          modifier = Modifier.fillMaxWidth().testTag("tg_join_channel_button"),
+        ) {
+          Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Join @studikitesz Group", style = MaterialTheme.typography.labelLarge)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        TactileButton(
+          onClick = onSnooze,
+          primary = false,
+          height = 44.dp,
+          modifier = Modifier.fillMaxWidth().testTag("tg_not_now_button"),
+        ) {
+          Text("Not now", style = MaterialTheme.typography.labelLarge)
+        }
+      }
+    }
+  }
+}

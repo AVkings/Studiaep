@@ -1,0 +1,238 @@
+package com.example.data
+
+import androidx.compose.runtime.Immutable
+
+@Immutable
+data class FirebaseProjectConfig(
+  val apiKey: String,
+  val authDomain: String,
+  val projectId: String,
+  val storageBucket: String = "",
+  val messagingSenderId: String = "",
+  val appId: String = "",
+)
+
+@Immutable
+data class RemoteConfig(
+  val studiki: FirebaseProjectConfig,
+  val smexgod: FirebaseProjectConfig,
+  val siteUrl: String = "https://studikitesz.pages.dev",
+  val telegramUrl: String = "https://t.me/studikitesz",
+)
+
+@Immutable
+data class UserSession(
+  val uid: String = "",
+  val provider: String = "", // "phone" or "google"
+  val displayName: String = "",
+  val email: String = "",
+  val mobile: String = "",
+  val photoUrl: String = "",
+  val sessionToken: String = "", // x-sk-session
+  val idToken: String = "", // Firebase Auth ID token
+  val refreshToken: String = "", // Firebase Auth refresh token
+) {
+  val isSignedIn: Boolean get() = uid.isNotBlank() && (sessionToken.isNotBlank() || idToken.isNotBlank())
+}
+
+@Immutable
+data class OnboardingState(
+  val done: Boolean = false,
+  val batches: List<String> = emptyList(),
+  val mainBatch: String = "",
+  val goal: String = "board", // board, school, competitive, curious
+  val dailyMinutes: Int = 30,
+  val reminders: Boolean = true,
+  val level: String = "beginner", // beginner, revision, advanced
+  val contactMobile: String = "",
+  val updatedAt: Long = 0L,
+)
+
+@Immutable
+data class GamificationState(
+  val xp: Int = 0,
+  val streakCurrent: Int = 0,
+  val streakBest: Int = 0,
+  val lastActiveDay: String = "",
+)
+
+@Immutable
+data class UserProfile(
+  val uid: String = "",
+  val displayName: String = "",
+  val email: String = "",
+  val mobile: String = "",
+  val contactMobile: String = "",
+  val provider: String = "",
+  val banned: Boolean = false,
+  val telegramVerified: Boolean = false,
+  val onboarding: OnboardingState = OnboardingState(),
+  val gamification: GamificationState = GamificationState(),
+  val activity: Map<String, Int> = emptyMap(),
+)
+
+@Immutable
+data class BatchItem(
+  val id: String,
+  val title: String,
+  val thumbnail: String,
+)
+
+@Immutable
+data class CourseContentItem(
+  val type: String, // "folder" or "file"
+  val courseId: String,
+  val parentId: String,
+  val entityId: String,
+  val title: String,
+  val fileType: Int = 0, // 1 = PDF, 2 = Video
+  val vdcId: String = "",
+  val durationSeconds: Int = 0,
+  val thumbnail: String = "",
+  val videoCount: Int = 0,
+  val pdfCount: Int = 0,
+  val isFree: Boolean = false,
+) {
+  val isFolder: Boolean get() = type == "folder"
+  val isPdf: Boolean get() = !isFolder && fileType == 1
+}
+
+@Immutable
+data class QualityDownloadLink(
+  val label: String,
+  val url: String,
+)
+
+@Immutable
+data class PlayMediaResult(
+  val fileUrl: String,
+  val fileType: Int,
+  val title: String,
+  val downloadLinks: List<QualityDownloadLink> = emptyList(),
+)
+
+@Immutable
+data class LiveClassItem(
+  val id: String,
+  val title: String,
+  val thumbnail: String,
+  val startTimeText: String,
+  val vdcId: String,
+  val fileUrl: String,
+  val isLive: Boolean,
+)
+
+@Immutable
+data class WatchedItem(
+  val pct: Int = 0,
+  val posSeconds: Long = 0L,
+  val page: Int = 0,
+  val done: Boolean = false,
+  val at: Long = 0L,
+  val title: String = "",
+  val type: String = "video",
+)
+
+@Immutable
+data class CourseProgress(
+  val watched: Map<String, WatchedItem> = emptyMap(),
+  val lastContentId: String? = null,
+  val lastTitle: String = "",
+  val updatedAt: Long = 0L,
+) {
+  val completedCount: Int get() = watched.values.count { it.done }
+}
+
+@Immutable
+data class LeaderboardEntry(
+  val uid: String,
+  val name: String,
+  val xp: Int,
+  val streak: Int,
+  val role: String = "user",
+)
+
+@Immutable
+data class PollOption(
+  val id: String,
+  val text: String,
+  val votes: Int = 0,
+)
+
+@Immutable
+data class CommunityPost(
+  val id: String,
+  val authorName: String,
+  val authorRole: String,
+  val title: String,
+  val body: String,
+  val at: Long,
+  val pollQuestion: String? = null,
+  val pollOptions: List<PollOption> = emptyList(),
+  val totalVotes: Int = 0,
+  val myVoteOptionId: String = "",
+)
+
+@Immutable
+data class LectureNoteItem(
+  val id: String,
+  val authorName: String,
+  val text: String,
+  val at: Long,
+)
+
+@Immutable
+data class AppVersionInfo(
+  val id: String = "",
+  val version: String = "",
+  val versionCode: Int = 0,
+  val url: String = "",
+  val notes: String = "",
+  val size: String = "",
+)
+
+@Immutable
+data class AdminNoticeItem(
+  val id: String,
+  val title: String,
+  val body: String,
+  val link: String = "",
+  val createdAt: Long = 0L,
+)
+
+@Immutable
+data class InboxMessageItem(
+  val id: String,
+  val fromName: String,
+  val text: String,
+  val kind: String = "",
+  val read: Boolean = false,
+  val at: Long = 0L,
+)
+
+@Immutable
+data class ChatThreadSummary(
+  val id: String,
+  val title: String,
+  val subtitle: String = "",
+  val lastText: String = "",
+  val lastAt: Long = 0L,
+  val kind: String = "dm", // "community", "support", "dm"
+)
+
+@Immutable
+data class ChatMessageItem(
+  val id: String,
+  val fromUid: String,
+  val senderName: String,
+  val authorRole: String = "user",
+  val text: String,
+  val at: Long,
+)
+
+@Immutable
+data class LearnerLookupItem(
+  val uid: String,
+  val name: String,
+  val subtitle: String,
+)

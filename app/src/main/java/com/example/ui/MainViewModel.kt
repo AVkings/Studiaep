@@ -1,0 +1,1039 @@
+package com.example.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.AdminNoticeItem
+import com.example.data.AppVersionInfo
+import com.example.data.AuthGate
+import com.example.data.BatchItem
+import com.example.data.ChatMessageItem
+import com.example.data.ChatThreadSummary
+import com.example.data.CommunityPost
+import com.example.data.CourseContentItem
+import com.example.data.CourseProgress
+import com.example.data.GamificationState
+import com.example.data.InboxMessageItem
+import com.example.data.LeaderboardEntry
+import com.example.data.LearnerLookupItem
+import com.example.data.LectureNoteItem
+import com.example.data.LiveClassItem
+import com.example.data.PlayMediaResult
+import com.example.data.SessionStore
+import com.example.data.StudiKitApiClient
+import com.example.data.StudiKitRepository
+import com.example.data.UserProfile
+import com.example.data.UserSession
+import com.example.notifications.NotificationHelper
+import com.example.widget.StreakWidgetProvider
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class FolderBreadcrumb(
+  val id: String,
+  val title: String,
+)
+
+data class PlayerUiState(
+  val loading: Boolean = false,
+  val courseId: String = "",
+  val contentId: String = "",
+  val title: String = "",
+  val vdcId: String = "",
+  val media: PlayMediaResult? = null,
+  val notes: List<LectureNoteItem> = emptyList(),
+  val error: String? = null,
+  val markedDone: Boolean = false,
+)
+
+data class PdfUiState(
+  val loading: Boolean = false,
+  val courseId: String = "",
+  val contentId: String = "",
+  val title: String = "",
+  val pdfUrl: String = "",
+  val pdfBytes: ByteArray? = null,
+  val error: String? = null,
+  val markedDone: Boolean = false,
+)
+
+data class FocusUiState(
+  val focusMinutes: Int = 25,
+  val breakMinutes: Int = 5,
+  val remainingSeconds: Int = 25 * 60,
+  val running: Boolean = false,
+  val onBreak: Boolean = false,
+)
+
+data class AuthUiState(
+  val otpStep: Int = 1, // 1 = phone, 2 = otp, 3 = profile
+  val pendingMobile: String = "",
+  val busy: Boolean = false,
+  val error: String? = null,
+  val info: String? = null,
+  val showCodeFallback: Boolean = false,
+)
+
+data class AppUiState(
+  val gate: AuthGate = AuthGate.Loading,
+  val guestBrowse: Boolean = false,
+  val editingOnboarding: Boolean = false,
+  val auth: AuthUiState = AuthUiState(),
+  val batches: List<BatchItem> = emptyList(),
+  val batchesLoading: Boolean = false,
+  val batchesError: String? = null,
+  val progressByBatch: Map<String, CourseProgress> = emptyMap(),
+  val leaderboard: List<LeaderboardEntry> = emptyList(),
+  val posts: List<CommunityPost> = emptyList(),
+  val communityLoading: Boolean = false,
+  val communityError: String? = null,
+  val activeBatch: BatchItem? = null,
+  val folderTrail: List<FolderBreadcrumb> = emptyList(),
+  val courseItems: List<CourseContentItem> = emptyList(),
+  val courseLoading: Boolean = false,
+  val courseError: String? = null,
+  val liveClasses: List<LiveClassItem> = emptyList(),
+  val liveLoading: Boolean = false,
+  val liveType: String = "1",
+  val player: PlayerUiState = PlayerUiState(),
+  val pdf: PdfUiState = PdfUiState(),
+  val focus: FocusUiState = FocusUiState(),
+  val availableUpdate: AppVersionInfo? = null,
+  val showUpdateDialog: Boolean = false,
+  val adminNotices: List<AdminNoticeItem> = emptyList(),
+  val inboxItems: List<InboxMessageItem> = emptyList(),
+  val threads: List<ChatThreadSummary> = emptyList(),
+  val activeThread: ChatThreadSummary? = null,
+  val threadMessages: List<ChatMessageItem> = emptyList(),
+  val threadsLoading: Boolean = false,
+  val messagesLoading: Boolean = false,
+  val sendingMessage: Boolean = false,
+  val learnerResults: List<LearnerLookupItem> = emptyList(),
+  val learnersLoading: Boolean = false,
+  val showTelegramDialog: Boolean = false,
+  val showTelegramBanner: Boolean = false,
+  val telegramUrlToOpen: String? = null,
+  val showReportDialog: Boolean = false,
+  val reportPrefillSubject: String = "",
+  val reportBusy: Boolean = false,
+  val toastMessage: String? = null,
+) {
+  val unreadAlertsCount: Int
+    get() = adminNotices.size + inboxItems.count { !it.read }
+}
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+  private val store = SessionStore(application.applicationContext)
+  private val api = StudiKitApiClient()
+  private val repo = StudiKitRepository(api, store)
+
+  private val _ui = MutableStateFlow(AppUiState())
+  val ui: StateFlow<AppUiState> = _ui.asStateFlow()
+
+  val darkMode: StateFlow<Boolean> = repo.darkModeFlow
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+  val enrolledIds: StateFlow<List<String>> = repo.enrolledIdsFlow
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+  val mainBatchId: StateFlow<String> = repo.mainBatchFlow
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+  val activityMap: StateFlow<Map<String, Int>> = repo.activityFlow
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+  val focusSessionsToday: StateFlow<Int> = repo.focusSessionsTodayFlow
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+  val sessionFlow: StateFlow<UserSession> = repo.sessionFlow
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserSession())
+
+  private var focusJob: Job? = null
+  private var chatPollJob: Job? = null
+
+  init {
+    bootstrap()
+  }
+
+  fun bootstrap() {
+    viewModelScope.launch {
+      _ui.update { it.copy(gate = AuthGate.Loading) }
+      val gate = repo.bootstrapGate()
+      _ui.update { it.copy(gate = gate) }
+      loadBatches(force = false)
+      checkForAppUpdate()
+      if (gate is AuthGate.Ready) {
+        onReadyStateSynced(gate.profile)
+      }
+    }
+  }
+
+  fun clearToast() {
+    _ui.update { it.copy(toastMessage = null) }
+  }
+
+  fun setDarkMode(enabled: Boolean) {
+    viewModelScope.launch { repo.setDarkMode(enabled) }
+  }
+
+  fun enterGuestPreview() {
+    _ui.update { it.copy(guestBrowse = true) }
+    if (_ui.value.batches.isEmpty()) loadBatches(force = false)
+  }
+
+  fun exitGuestPreviewToLogin() {
+    _ui.update { it.copy(guestBrowse = false, auth = AuthUiState()) }
+  }
+
+  // ---- Phone OTP Auth ----
+
+  fun sendOtp(rawMobile: String) {
+    viewModelScope.launch {
+      _ui.update { it.copy(auth = it.auth.copy(busy = true, error = null, info = null)) }
+      runCatching { repo.sendOtp(rawMobile) }
+        .onSuccess { mobile ->
+          _ui.update {
+            it.copy(
+              auth = it.auth.copy(
+                busy = false,
+                otpStep = 2,
+                pendingMobile = mobile,
+                info = "OTP sent to +91 $mobile",
+              )
+            )
+          }
+        }
+        .onFailure { e ->
+          _ui.update { it.copy(auth = it.auth.copy(busy = false, error = e.message ?: "Failed to send OTP")) }
+        }
+    }
+  }
+
+  fun backToPhoneStep() {
+    _ui.update { it.copy(auth = it.auth.copy(otpStep = 1, error = null, info = null)) }
+  }
+
+  fun verifyOtp(otp: String) {
+    val mobile = _ui.value.auth.pendingMobile
+    viewModelScope.launch {
+      _ui.update { it.copy(auth = it.auth.copy(busy = true, error = null, info = null)) }
+      runCatching { repo.verifyOtp(mobile, otp) }
+        .onSuccess { gate ->
+          val nextStep = if (gate is AuthGate.NeedsPhoneProfile) 3 else 1
+          _ui.update {
+            it.copy(
+              gate = gate,
+              guestBrowse = false,
+              auth = it.auth.copy(busy = false, otpStep = nextStep, error = null),
+            )
+          }
+          onAuthGateUpdated(gate)
+        }
+        .onFailure { e ->
+          _ui.update { it.copy(auth = it.auth.copy(busy = false, error = e.message ?: "Invalid OTP")) }
+        }
+    }
+  }
+
+  fun saveNewPhoneProfile(name: String, email: String) {
+    viewModelScope.launch {
+      _ui.update { it.copy(auth = it.auth.copy(busy = true, error = null)) }
+      runCatching { repo.saveNewPhoneProfile(name, email) }
+        .onSuccess { gate ->
+          _ui.update { it.copy(gate = gate, auth = AuthUiState()) }
+          onAuthGateUpdated(gate)
+        }
+        .onFailure { e ->
+          _ui.update { it.copy(auth = it.auth.copy(busy = false, error = e.message ?: "Could not save profile")) }
+        }
+    }
+  }
+
+  // ---- Google Browser /app-auth ----
+
+  suspend fun createAppAuthLaunchUri(): Uri = repo.buildAppAuthUrl()
+
+  fun toggleCodeFallback(show: Boolean) {
+    _ui.update { it.copy(auth = it.auth.copy(showCodeFallback = show, error = null)) }
+  }
+
+  fun handleIncomingDeepLink(uri: Uri) {
+    if (uri.scheme != "studikitesz" || uri.host != "auth") return
+    viewModelScope.launch {
+      _ui.update { it.copy(auth = it.auth.copy(busy = true, error = null, info = "Completing sign-in…")) }
+      runCatching { repo.handleAppAuthRedirect(uri) }
+        .onSuccess { gate ->
+          _ui.update {
+            it.copy(
+              gate = gate,
+              guestBrowse = false,
+              auth = AuthUiState(),
+              toastMessage = "Signed in with Google",
+            )
+          }
+          onAuthGateUpdated(gate)
+        }
+        .onFailure { e ->
+          _ui.update {
+            it.copy(
+              auth = it.auth.copy(
+                busy = false,
+                error = e.message ?: "Google sign-in failed",
+                info = null,
+              )
+            )
+          }
+        }
+    }
+  }
+
+  fun submitManualAppCode(code: String) {
+    viewModelScope.launch {
+      _ui.update { it.copy(auth = it.auth.copy(busy = true, error = null, info = "Verifying code…")) }
+      runCatching { repo.exchangeAppCode(code) }
+        .onSuccess { gate ->
+          _ui.update {
+            it.copy(
+              gate = gate,
+              guestBrowse = false,
+              auth = AuthUiState(),
+              toastMessage = "Signed in with Google",
+            )
+          }
+          onAuthGateUpdated(gate)
+        }
+        .onFailure { e ->
+          _ui.update {
+            it.copy(
+              auth = it.auth.copy(
+                busy = false,
+                error = e.message ?: "Invalid or expired code",
+                info = null,
+              )
+            )
+          }
+        }
+    }
+  }
+
+  private fun onAuthGateUpdated(gate: AuthGate) {
+    if (_ui.value.batches.isEmpty()) loadBatches(force = false)
+    if (gate is AuthGate.Ready) {
+      onReadyStateSynced(gate.profile)
+    }
+  }
+
+  private fun onReadyStateSynced(profile: UserProfile) {
+    refreshWidgetFromProfile(profile)
+    refreshDashboardProgress(profile)
+    loadCommunity()
+    refreshAlertsAndMessages()
+    viewModelScope.launch {
+      val showTg = repo.shouldShowTelegramPrompt(profile)
+      _ui.update {
+        it.copy(
+          showTelegramBanner = !profile.telegramVerified,
+          showTelegramDialog = showTg,
+        )
+      }
+    }
+  }
+
+  private fun refreshWidgetFromProfile(profile: UserProfile?) {
+    if (profile == null) return
+    StreakWidgetProvider.saveAndRefresh(
+      context = getApplication(),
+      streak = profile.gamification.streakCurrent,
+      xp = profile.gamification.xp,
+      dailyMinutes = profile.onboarding.dailyMinutes,
+    )
+  }
+
+  // ---- Onboarding ----
+
+  fun startEditOnboarding() {
+    if (_ui.value.batches.isEmpty()) loadBatches(force = false)
+    _ui.update { it.copy(editingOnboarding = true) }
+  }
+
+  fun cancelEditOnboarding() {
+    _ui.update { it.copy(editingOnboarding = false) }
+  }
+
+  fun saveOnboarding(
+    displayName: String,
+    contactMobile: String,
+    batchIds: List<String>,
+    goal: String,
+    dailyMinutes: Int,
+    level: String,
+    reminders: Boolean,
+  ) {
+    viewModelScope.launch {
+      _ui.update { it.copy(auth = it.auth.copy(busy = true, error = null)) }
+      runCatching {
+        repo.saveOnboarding(displayName, contactMobile, batchIds, goal, dailyMinutes, level, reminders)
+      }.onSuccess { savedOnboarding ->
+        val freshGate = repo.bootstrapGate()
+        val finalGate = if (freshGate is AuthGate.Ready) {
+          freshGate
+        } else {
+          val s = sessionFlow.value
+          AuthGate.Ready(
+            s.copy(displayName = displayName),
+            UserProfile(
+              uid = s.uid,
+              displayName = displayName,
+              email = s.email,
+              mobile = s.mobile,
+              contactMobile = savedOnboarding.contactMobile,
+              provider = s.provider,
+              onboarding = savedOnboarding,
+            ),
+          )
+        }
+        _ui.update {
+          it.copy(
+            gate = finalGate,
+            editingOnboarding = false,
+            auth = AuthUiState(),
+            toastMessage = "${savedOnboarding.batches.size} batch(es) synced!",
+          )
+        }
+        if (finalGate is AuthGate.Ready) {
+          onReadyStateSynced(finalGate.profile)
+        }
+      }.onFailure { e ->
+        _ui.update { it.copy(auth = it.auth.copy(busy = false, error = e.message ?: "Could not save onboarding")) }
+      }
+    }
+  }
+
+  fun signOut() {
+    chatPollJob?.cancel()
+    viewModelScope.launch {
+      repo.signOut()
+      StreakWidgetProvider.saveAndRefresh(getApplication(), 0, 0, 30)
+      _ui.update {
+        AppUiState(
+          gate = AuthGate.Unauthenticated,
+          batches = it.batches,
+        )
+      }
+    }
+  }
+
+  // ---- Batches & Dashboard ----
+
+  fun loadBatches(force: Boolean = false) {
+    viewModelScope.launch {
+      _ui.update { it.copy(batchesLoading = true, batchesError = null) }
+      runCatching { repo.getBatches(force) }
+        .onSuccess { list ->
+          _ui.update { it.copy(batches = list, batchesLoading = false) }
+        }
+        .onFailure { e ->
+          _ui.update { it.copy(batchesLoading = false, batchesError = e.message ?: "Catalog unavailable") }
+        }
+    }
+  }
+
+  fun refreshDashboardProgress(profile: UserProfile? = (_ui.value.gate as? AuthGate.Ready)?.profile) {
+    val ids = profile?.onboarding?.batches?.ifEmpty { enrolledIds.value } ?: enrolledIds.value
+    if (ids.isEmpty()) return
+    viewModelScope.launch {
+      val map = linkedMapOf<String, CourseProgress>()
+      ids.take(8).forEach { id ->
+        map[id] = repo.getCourseProgress(id)
+      }
+      _ui.update { it.copy(progressByBatch = map) }
+    }
+  }
+
+  fun setMainBatch(batchId: String) {
+    viewModelScope.launch {
+      repo.setMainBatch(batchId)
+      _ui.update { it.copy(toastMessage = "Main batch updated") }
+    }
+  }
+
+  fun toggleEnroll(batchId: String) {
+    viewModelScope.launch {
+      repo.toggleEnrolledBatch(batchId)
+      _ui.update { it.copy(toastMessage = "Batch list updated") }
+    }
+  }
+
+  // ---- Batch Detail & Folders ----
+
+  fun openBatch(batch: BatchItem) {
+    _ui.update {
+      it.copy(
+        activeBatch = batch,
+        folderTrail = emptyList(),
+        courseItems = emptyList(),
+        courseLoading = true,
+        courseError = null,
+        liveClasses = emptyList(),
+      )
+    }
+    loadFolder(batch.id, "0")
+    loadLiveClasses(batch.id, _ui.value.liveType)
+  }
+
+  fun openFolder(folder: CourseContentItem) {
+    val batchId = _ui.value.activeBatch?.id ?: folder.courseId
+    val trail = _ui.value.folderTrail + FolderBreadcrumb(folder.entityId, folder.title)
+    _ui.update { it.copy(folderTrail = trail, courseLoading = true, courseError = null) }
+    loadFolder(batchId, folder.entityId)
+  }
+
+  fun navigateToBreadcrumb(index: Int) {
+    val batchId = _ui.value.activeBatch?.id ?: return
+    val nextTrail = if (index < 0) emptyList() else _ui.value.folderTrail.take(index + 1)
+    val folderId = nextTrail.lastOrNull()?.id ?: "0"
+    _ui.update { it.copy(folderTrail = nextTrail, courseLoading = true, courseError = null) }
+    loadFolder(batchId, folderId)
+  }
+
+  private fun loadFolder(courseId: String, folderId: String) {
+    viewModelScope.launch {
+      runCatching { repo.getCourseContent(courseId, folderId) }
+        .onSuccess { list ->
+          _ui.update { it.copy(courseItems = list, courseLoading = false, courseError = null) }
+        }
+        .onFailure { e ->
+          _ui.update { it.copy(courseLoading = false, courseError = e.message ?: "Could not load folder") }
+        }
+    }
+  }
+
+  fun loadLiveClasses(courseId: String, type: String) {
+    viewModelScope.launch {
+      _ui.update { it.copy(liveType = type, liveLoading = true) }
+      runCatching { repo.getLiveClasses(courseId, type) }
+        .onSuccess { list ->
+          _ui.update { it.copy(liveClasses = list, liveLoading = false) }
+        }
+        .onFailure {
+          _ui.update { it.copy(liveClasses = emptyList(), liveLoading = false) }
+        }
+    }
+  }
+
+  // ---- Video Player & PDF Notes ----
+
+  fun openVideoLecture(
+    courseId: String,
+    contentId: String,
+    vdcId: String,
+    title: String,
+    forceRefresh: Boolean = false,
+  ) {
+    viewModelScope.launch {
+      _ui.update {
+        it.copy(
+          player = PlayerUiState(
+            loading = true,
+            courseId = courseId,
+            contentId = contentId,
+            title = title,
+            vdcId = vdcId,
+          )
+        )
+      }
+      runCatching { repo.openMedia(courseId, contentId, vdcId, title, forceRefresh) }
+        .onSuccess { res ->
+          val notes = repo.getLectureNotes(courseId, contentId)
+          val doneAlready = _ui.value.progressByBatch[courseId]?.watched?.get(contentId)?.done == true
+          _ui.update {
+            it.copy(
+              player = it.player.copy(
+                loading = false,
+                title = res.title.ifBlank { title },
+                media = res,
+                notes = notes,
+                markedDone = doneAlready,
+                error = null,
+              )
+            )
+          }
+          // Record view start
+          repo.markLessonProgress(courseId, contentId, res.title, "video", pct = 10, done = false)
+        }
+        .onFailure { e ->
+          _ui.update {
+            it.copy(player = it.player.copy(loading = false, error = e.message ?: "Could not open lecture"))
+          }
+        }
+    }
+  }
+
+  fun openPdfDocument(
+    courseId: String,
+    contentId: String,
+    vdcId: String,
+    title: String,
+  ) {
+    viewModelScope.launch {
+      _ui.update {
+        it.copy(
+          pdf = PdfUiState(
+            loading = true,
+            courseId = courseId,
+            contentId = contentId,
+            title = title,
+          )
+        )
+      }
+      runCatching {
+        val media = repo.openMedia(courseId, contentId, vdcId, title)
+        val bytes = repo.downloadPdfBytes(media.fileUrl)
+        media to bytes
+      }.onSuccess { (media, bytes) ->
+        val doneAlready = _ui.value.progressByBatch[courseId]?.watched?.get(contentId)?.done == true
+        _ui.update {
+          it.copy(
+            pdf = it.pdf.copy(
+              loading = false,
+              title = media.title.ifBlank { title },
+              pdfUrl = media.fileUrl,
+              pdfBytes = bytes,
+              markedDone = doneAlready,
+              error = null,
+            )
+          )
+        }
+        repo.markLessonProgress(courseId, contentId, media.title, "pdf", pct = 25, page = 1, done = false)
+      }.onFailure { e ->
+        _ui.update {
+          it.copy(pdf = it.pdf.copy(loading = false, error = e.message ?: "Could not open PDF notes"))
+        }
+      }
+    }
+  }
+
+  fun markLessonCompleted(courseId: String, contentId: String, title: String, type: String) {
+    viewModelScope.launch {
+      val updatedGamification = repo.markLessonProgress(
+        courseId = courseId,
+        contentId = contentId,
+        title = title,
+        type = type,
+        pct = 100,
+        done = true,
+      )
+      applyGamificationUpdate(updatedGamification)
+      _ui.update { state ->
+        state.copy(
+          player = if (state.player.contentId == contentId) state.player.copy(markedDone = true) else state.player,
+          pdf = if (state.pdf.contentId == contentId) state.pdf.copy(markedDone = true) else state.pdf,
+          toastMessage = if (type == "pdf") "+5 XP · Notes completed!" else "+10 XP · Lesson completed!",
+        )
+      }
+      refreshDashboardProgress()
+    }
+  }
+
+  fun addLectureNote(text: String) {
+    val p = _ui.value.player
+    if (text.isBlank() || p.courseId.isBlank() || p.contentId.isBlank()) return
+    viewModelScope.launch {
+      runCatching { repo.addLectureNote(p.courseId, p.contentId, p.notes, text) }
+        .onSuccess { updated ->
+          _ui.update { it.copy(player = it.player.copy(notes = updated), toastMessage = "Note saved") }
+        }
+        .onFailure { e ->
+          _ui.update { it.copy(toastMessage = e.message ?: "Sign in to save notes") }
+        }
+    }
+  }
+
+  private fun applyGamificationUpdate(g: GamificationState?) {
+    if (g == null) return
+    val currentGate = _ui.value.gate
+    if (currentGate is AuthGate.Ready) {
+      val updatedProfile = currentGate.profile.copy(gamification = g)
+      _ui.update {
+        it.copy(gate = currentGate.copy(profile = updatedProfile))
+      }
+      refreshWidgetFromProfile(updatedProfile)
+    }
+  }
+
+  // ---- Community & Focus Timer ----
+
+  fun loadCommunity() {
+    viewModelScope.launch {
+      _ui.update { it.copy(communityLoading = true, communityError = null) }
+      val lb = runCatching { repo.getLeaderboard() }.getOrDefault(emptyList())
+      val posts = runCatching { repo.getCommunityPosts() }.getOrDefault(emptyList())
+      _ui.update {
+        it.copy(
+          leaderboard = lb,
+          posts = posts,
+          communityLoading = false,
+        )
+      }
+    }
+  }
+
+  fun publishPost(title: String, body: String) {
+    if (body.isBlank()) return
+    viewModelScope.launch {
+      runCatching { repo.createPost(title.trim(), body.trim()) }
+        .onSuccess {
+          _ui.update { it.copy(toastMessage = "Post published") }
+          loadCommunity()
+        }
+        .onFailure { e ->
+          _ui.update { it.copy(toastMessage = e.message ?: "Could not publish post") }
+        }
+    }
+  }
+
+  fun votePoll(postId: String, optionId: String) {
+    viewModelScope.launch {
+      runCatching { repo.voteOnPoll(postId, optionId) }
+        .onSuccess {
+          _ui.update { state ->
+            val updatedPosts = state.posts.map { p ->
+              if (p.id == postId) p.copy(myVoteOptionId = optionId) else p
+            }
+            state.copy(posts = updatedPosts, toastMessage = "Vote recorded")
+          }
+        }
+        .onFailure { e ->
+          _ui.update { it.copy(toastMessage = e.message ?: "Sign in to vote") }
+        }
+    }
+  }
+
+  fun selectFocusMode(minutes: Int) {
+    val breakMin = when (minutes) {
+      50 -> 10
+      90 -> 15
+      else -> 5
+    }
+    focusJob?.cancel()
+    _ui.update {
+      it.copy(
+        focus = FocusUiState(
+          focusMinutes = minutes,
+          breakMinutes = breakMin,
+          remainingSeconds = minutes * 60,
+          running = false,
+          onBreak = false,
+        )
+      )
+    }
+  }
+
+  fun toggleFocusTimer() {
+    val current = _ui.value.focus
+    if (current.running) {
+      focusJob?.cancel()
+      _ui.update { it.copy(focus = it.focus.copy(running = false)) }
+      return
+    }
+    _ui.update { it.copy(focus = it.focus.copy(running = true)) }
+    focusJob?.cancel()
+    focusJob = viewModelScope.launch {
+      while (_ui.value.focus.running) {
+        delay(1000L)
+        val f = _ui.value.focus
+        if (!f.running) break
+        if (f.remainingSeconds > 1) {
+          _ui.update { it.copy(focus = f.copy(remainingSeconds = f.remainingSeconds - 1)) }
+        } else {
+          if (!f.onBreak) {
+            val g = repo.recordFocusCompletion()
+            applyGamificationUpdate(g)
+            _ui.update {
+              it.copy(
+                focus = f.copy(
+                  onBreak = true,
+                  running = false,
+                  remainingSeconds = f.breakMinutes * 60,
+                ),
+                toastMessage = "+15 XP · Focus session complete! Time for a ${f.breakMinutes}m break.",
+              )
+            }
+          } else {
+            _ui.update {
+              it.copy(
+                focus = f.copy(
+                  onBreak = false,
+                  running = false,
+                  remainingSeconds = f.focusMinutes * 60,
+                ),
+                toastMessage = "Break complete — ready for another round!",
+              )
+            }
+          }
+          break
+        }
+      }
+    }
+  }
+
+  fun resetFocusTimer() {
+    focusJob?.cancel()
+    _ui.update {
+      val f = it.focus
+      it.copy(
+        focus = f.copy(
+          running = false,
+          onBreak = false,
+          remainingSeconds = f.focusMinutes * 60,
+        )
+      )
+    }
+  }
+
+  // ---- App Version Updates ----
+
+  fun checkForAppUpdate(userInitiated: Boolean = false) {
+    viewModelScope.launch {
+      val update = repo.checkAppUpdate()
+      if (update != null) {
+        _ui.update { it.copy(availableUpdate = update, showUpdateDialog = true) }
+        val key = "app_ver_${update.versionCode}"
+        val fresh = repo.filterUnnotifiedIds(listOf(key))
+        if (fresh.isNotEmpty()) {
+          NotificationHelper.showAppUpdateNotice(
+            context = getApplication(),
+            versionName = update.version.ifBlank { "${update.versionCode}" },
+            notes = update.notes,
+          )
+          repo.markNotifiedIds(fresh)
+        }
+      } else if (userInitiated) {
+        _ui.update { it.copy(toastMessage = "You're on the latest version (v1.1)") }
+      }
+    }
+  }
+
+  fun openUpdateDialog() {
+    if (_ui.value.availableUpdate != null) {
+      _ui.update { it.copy(showUpdateDialog = true) }
+    }
+  }
+
+  fun dismissUpdateDialog() {
+    _ui.update { it.copy(showUpdateDialog = false) }
+  }
+
+  // ---- Admin Notifications & Messaging System ----
+
+  fun refreshAlertsAndMessages() {
+    viewModelScope.launch {
+      _ui.update { it.copy(threadsLoading = true) }
+      val notices = repo.getActiveNotices()
+      val inbox = repo.getInbox()
+      val threads = repo.getMyThreads()
+      _ui.update {
+        it.copy(
+          adminNotices = notices,
+          inboxItems = inbox,
+          threads = threads,
+          threadsLoading = false,
+        )
+      }
+
+      val candidateIds = notices.map { "notice_${it.id}" } +
+        inbox.filter { !it.read }.map { "inbox_${it.id}" }
+      val unnotified = repo.filterUnnotifiedIds(candidateIds)
+      if (unnotified.isNotEmpty()) {
+        notices.firstOrNull { unnotified.contains("notice_${it.id}") }?.let { n ->
+          NotificationHelper.showAdminNotice(getApplication(), n.id, n.title, n.body)
+        } ?: inbox.firstOrNull { unnotified.contains("inbox_${it.id}") }?.let { m ->
+          NotificationHelper.showAdminNotice(
+            getApplication(),
+            m.id,
+            "New message from ${m.fromName}",
+            m.text,
+          )
+        }
+        repo.markNotifiedIds(unnotified)
+      }
+    }
+  }
+
+  fun dismissAdminNotice(noticeId: String) {
+    viewModelScope.launch {
+      _ui.update { state ->
+        state.copy(adminNotices = state.adminNotices.filterNot { it.id == noticeId })
+      }
+      repo.dismissNotice(noticeId)
+    }
+  }
+
+  fun openThread(thread: ChatThreadSummary) {
+    _ui.update {
+      it.copy(
+        activeThread = thread,
+        threadMessages = emptyList(),
+        messagesLoading = true,
+      )
+    }
+    chatPollJob?.cancel()
+    chatPollJob = viewModelScope.launch {
+      while (true) {
+        runCatching { repo.getThreadMessages(thread.id) }
+          .onSuccess { msgs ->
+            _ui.update { it.copy(threadMessages = msgs, messagesLoading = false) }
+          }
+          .onFailure {
+            _ui.update { it.copy(messagesLoading = false) }
+          }
+        delay(5000L)
+      }
+    }
+  }
+
+  fun closeThread() {
+    chatPollJob?.cancel()
+    chatPollJob = null
+    _ui.update { it.copy(activeThread = null, threadMessages = emptyList(), messagesLoading = false) }
+    refreshAlertsAndMessages()
+  }
+
+  fun sendThreadMessage(text: String) {
+    val thread = _ui.value.activeThread ?: return
+    val clean = text.trim()
+    if (clean.isEmpty()) return
+    viewModelScope.launch {
+      _ui.update { it.copy(sendingMessage = true) }
+      runCatching { repo.sendThreadMessage(thread.id, clean) }
+        .onSuccess {
+          val updated = runCatching { repo.getThreadMessages(thread.id) }.getOrNull()
+          _ui.update {
+            it.copy(
+              sendingMessage = false,
+              threadMessages = updated ?: it.threadMessages,
+            )
+          }
+        }
+        .onFailure { e ->
+          _ui.update {
+            it.copy(
+              sendingMessage = false,
+              toastMessage = e.message ?: "Could not send message",
+            )
+          }
+        }
+    }
+  }
+
+  fun searchLearners(query: String) {
+    viewModelScope.launch {
+      _ui.update { it.copy(learnersLoading = true) }
+      val list = repo.searchLearners(query)
+      _ui.update { it.copy(learnerResults = list, learnersLoading = false) }
+    }
+  }
+
+  fun startDirectChat(learner: LearnerLookupItem) {
+    viewModelScope.launch {
+      runCatching { repo.startDirectThread(learner.uid) }
+        .onSuccess { tid ->
+          val summary = ChatThreadSummary(
+            id = tid,
+            title = learner.name,
+            subtitle = learner.subtitle,
+            kind = "dm",
+          )
+          openThread(summary)
+        }
+        .onFailure { e ->
+          _ui.update { it.copy(toastMessage = e.message ?: "Could not open chat") }
+        }
+    }
+  }
+
+  // ---- Report Issue Box ----
+
+  fun openReportDialog(prefillSubject: String = "") {
+    _ui.update { it.copy(showReportDialog = true, reportPrefillSubject = prefillSubject) }
+  }
+
+  fun dismissReportDialog() {
+    _ui.update { it.copy(showReportDialog = false, reportPrefillSubject = "") }
+  }
+
+  fun submitIssueReport(subject: String, message: String) {
+    viewModelScope.launch {
+      _ui.update { it.copy(reportBusy = true) }
+      runCatching { repo.submitIssueReport(subject, message) }
+        .onSuccess {
+          _ui.update {
+            it.copy(
+              reportBusy = false,
+              showReportDialog = false,
+              reportPrefillSubject = "",
+              toastMessage = "Report sent! Our team will review it shortly.",
+            )
+          }
+        }
+        .onFailure { e ->
+          _ui.update {
+            it.copy(
+              reportBusy = false,
+              toastMessage = e.message ?: "Could not submit report",
+            )
+          }
+        }
+    }
+  }
+
+  // ---- Telegram Join & Verify ----
+
+  fun openTelegramPromptDialog() {
+    _ui.update { it.copy(showTelegramDialog = true) }
+  }
+
+  fun snoozeTelegramPrompt() {
+    viewModelScope.launch {
+      repo.snoozeTelegramPrompt()
+      _ui.update { it.copy(showTelegramDialog = false) }
+    }
+  }
+
+  fun startTelegramVerification() {
+    viewModelScope.launch {
+      runCatching { repo.createTelegramVerifyUrl() }
+        .onSuccess { url ->
+          _ui.update { it.copy(telegramUrlToOpen = url, showTelegramDialog = false) }
+        }
+        .onFailure {
+          // Fallback to community Telegram group
+          _ui.update {
+            it.copy(
+              telegramUrlToOpen = "https://t.me/studikitesz",
+              showTelegramDialog = false,
+            )
+          }
+        }
+    }
+  }
+
+  fun consumeTelegramUrl() {
+    _ui.update { it.copy(telegramUrlToOpen = null) }
+  }
+
+  override fun onCleared() {
+    super.onCleared()
+    focusJob?.cancel()
+    chatPollJob?.cancel()
+  }
+}

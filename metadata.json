@@ -1,0 +1,6 @@
+{
+  "name": "StudiKitEZ",
+  "description": "Mobile learning companion synced with studikitesz.pages.dev featuring phone OTP and browser Google auth, batches, lectures, notes, streaks, and focus sessions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

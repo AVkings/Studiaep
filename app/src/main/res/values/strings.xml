@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">StudiKitEZ</string>
+    <string name="tagline">Your next lesson, without the noise.</string>
+    <string name="login_title">Welcome back</string>
+    <string name="login_subtitle">Sign in to sync your batches, streak, and notes.</string>
+    <string name="phone_cta">Continue with Mobile OTP</string>
+    <string name="google_cta">Continue with Google</string>
+    <string name="google_browser_note">Opens studikitesz.pages.dev/app-auth in your browser and returns you here automatically.</string>
+    <string name="browse_free">Preview free first lectures</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_batches">Batches</string>
+    <string name="nav_msgs">Msgs</string>
+    <string name="nav_community">Ranks</string>
+    <string name="nav_profile">Profile</string>
+    <string name="widget_streak_title">StudiKitEZ Streak</string>
+    <string name="widget_streak_description">Shows your current study streak and XP right on your home screen.</string>
+</resources>
