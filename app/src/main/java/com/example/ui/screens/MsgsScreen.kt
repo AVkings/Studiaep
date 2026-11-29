@@ -76,6 +76,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.DoneAll
+import com.example.ui.components.StaggeredEntrance
+
 @Composable
 fun MsgsScreen(
   currentUid: String,
@@ -85,6 +92,7 @@ fun MsgsScreen(
   threadMessages: List<ChatMessageItem>,
   threadsLoading: Boolean,
   messagesLoading: Boolean,
+  threadError: String?,
   sendingMessage: Boolean,
   adminNotices: List<AdminNoticeItem>,
   inboxItems: List<InboxMessageItem>,
@@ -95,6 +103,7 @@ fun MsgsScreen(
   onCloseThread: () -> Unit,
   onSendMessage: (String) -> Unit,
   onDismissNotice: (String) -> Unit,
+  onMarkInboxRead: (String) -> Unit,
   onSearchLearners: (String) -> Unit,
   onStartDirectChat: (LearnerLookupItem) -> Unit,
   onOpenReportIssue: () -> Unit,
@@ -104,7 +113,13 @@ fun MsgsScreen(
 
   AnimatedContent(
     targetState = activeThread,
-    transitionSpec = { fadeIn() togetherWith fadeOut() },
+    transitionSpec = {
+      if (targetState != null) {
+        (slideInHorizontally { it / 3 } + fadeIn()) togetherWith fadeOut()
+      } else {
+        fadeIn() togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+      }
+    },
     label = "msgsThreadTransition",
   ) { thread ->
     if (thread != null) {
@@ -113,7 +128,9 @@ fun MsgsScreen(
         currentUid = currentUid,
         messages = threadMessages,
         loading = messagesLoading,
+        error = threadError,
         sending = sendingMessage,
+        onRetry = { onOpenThread(thread) },
         onBack = onCloseThread,
         onSend = onSendMessage,
       )
@@ -354,6 +371,7 @@ fun MsgsScreen(
             adminNotices = adminNotices,
             inboxItems = inboxItems,
             onDismissNotice = onDismissNotice,
+            onMarkInboxRead = onMarkInboxRead,
           )
         }
       }
@@ -379,6 +397,7 @@ private fun AlertsTabPane(
   adminNotices: List<AdminNoticeItem>,
   inboxItems: List<InboxMessageItem>,
   onDismissNotice: (String) -> Unit,
+  onMarkInboxRead: (String) -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
   val context = LocalContext.current
@@ -460,15 +479,31 @@ private fun AlertsTabPane(
         Text("INBOX", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
       }
       items(inboxItems, key = { "in_${it.id}" }) { item ->
-        TactileCard {
+        TactileCard(
+          selected = !item.read,
+          onClick = if (!item.read) {
+            { onMarkInboxRead(item.id) }
+          } else null,
+        ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text(item.fromName, style = MaterialTheme.typography.titleMedium)
-            if (item.at > 0L) {
-              Text(formatShortTime(item.at), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              if (!item.read) {
+                PulsingBadgeDot()
+                Spacer(modifier = Modifier.width(6.dp))
+              }
+              Text(item.fromName, style = MaterialTheme.typography.titleMedium)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+              if (item.read) {
+                Icon(Icons.Default.DoneAll, contentDescription = "Read", modifier = Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
+              }
+              if (item.at > 0L) {
+                Text(formatShortTime(item.at), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+              }
             }
           }
           Spacer(modifier = Modifier.height(4.dp))
@@ -485,7 +520,9 @@ private fun ThreadChatPane(
   currentUid: String,
   messages: List<ChatMessageItem>,
   loading: Boolean,
+  error: String?,
   sending: Boolean,
+  onRetry: () -> Unit,
   onBack: () -> Unit,
   onSend: (String) -> Unit,
 ) {
@@ -533,6 +570,32 @@ private fun ThreadChatPane(
       }
     }
 
+    // Error bar if network/auth failed
+    if (!error.isNullOrBlank()) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .background(scheme.surfaceVariant)
+          .border(1.dp, scheme.outline)
+          .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = error,
+          style = MaterialTheme.typography.labelSmall,
+          color = scheme.onSurface,
+          modifier = Modifier.weight(1f),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+          text = "Retry",
+          style = MaterialTheme.typography.labelLarge,
+          modifier = Modifier.clickable(onClick = onRetry),
+        )
+      }
+    }
+
     // Message list
     if (loading && messages.isEmpty()) {
       Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -540,11 +603,28 @@ private fun ThreadChatPane(
       }
     } else if (messages.isEmpty()) {
       Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(
-          text = "No messages yet. Say hi to start the conversation!",
-          style = MaterialTheme.typography.bodyMedium,
-          color = scheme.onSurfaceVariant,
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          Text(
+            text = "No messages yet. Say hi to start the conversation!",
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+          )
+          Spacer(modifier = Modifier.height(12.dp))
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Hey everyone!", "Any study tips?").forEach { chip ->
+              Box(
+                modifier = Modifier
+                  .clip(CircleShape)
+                  .background(scheme.surfaceVariant)
+                  .border(1.dp, scheme.outline, CircleShape)
+                  .clickable { onSend(chip) }
+                  .padding(horizontal = 12.dp, vertical = 8.dp),
+              ) {
+                Text(chip, style = MaterialTheme.typography.labelMedium)
+              }
+            }
+          }
+        }
       }
     } else {
       LazyColumn(
@@ -555,58 +635,81 @@ private fun ThreadChatPane(
       ) {
         items(messages, key = { it.id }) { msg ->
           val isMine = msg.fromUid == currentUid
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
-          ) {
-            Column(
-              modifier = Modifier
-                .widthIn(max = 285.dp)
-                .clip(
-                  RoundedCornerShape(
-                    topStart = 16.dp,
-                    topEnd = 16.dp,
-                    bottomStart = if (isMine) 16.dp else 4.dp,
-                    bottomEnd = if (isMine) 4.dp else 16.dp,
-                  )
-                )
-                .background(if (isMine) scheme.primary else scheme.surface)
-                .border(
-                  1.5.dp,
-                  if (isMine) scheme.primary else scheme.outline,
-                  RoundedCornerShape(
-                    topStart = 16.dp,
-                    topEnd = 16.dp,
-                    bottomStart = if (isMine) 16.dp else 4.dp,
-                    bottomEnd = if (isMine) 4.dp else 16.dp,
-                  ),
-                )
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+          val isPending = msg.id.startsWith("local_")
+          StaggeredEntrance(index = 0) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
             ) {
-              if (!isMine) {
-                val badge = if (msg.authorRole == "admin") " · ADMIN" else ""
+              Column(
+                modifier = Modifier
+                  .widthIn(max = 285.dp)
+                  .clip(
+                    RoundedCornerShape(
+                      topStart = 16.dp,
+                      topEnd = 16.dp,
+                      bottomStart = if (isMine) 16.dp else 4.dp,
+                      bottomEnd = if (isMine) 4.dp else 16.dp,
+                    )
+                  )
+                  .background(if (isMine) scheme.primary else scheme.surface)
+                  .border(
+                    1.5.dp,
+                    if (isMine) scheme.primary else scheme.outline,
+                    RoundedCornerShape(
+                      topStart = 16.dp,
+                      topEnd = 16.dp,
+                      bottomStart = if (isMine) 16.dp else 4.dp,
+                      bottomEnd = if (isMine) 4.dp else 16.dp,
+                    ),
+                  )
+                  .padding(horizontal = 14.dp, vertical = 10.dp),
+              ) {
+                if (!isMine) {
+                  val badge = if (msg.authorRole == "admin") " · ADMIN" else ""
+                  Text(
+                    text = "${msg.senderName}$badge",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = scheme.onSurfaceVariant,
+                  )
+                  Spacer(modifier = Modifier.height(2.dp))
+                }
                 Text(
-                  text = "${msg.senderName}$badge",
-                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                  color = scheme.onSurfaceVariant,
+                  text = msg.text,
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = if (isMine) scheme.onPrimary else scheme.onSurface,
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-              }
-              Text(
-                text = msg.text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (isMine) scheme.onPrimary else scheme.onSurface,
-              )
-              if (msg.at > 0L) {
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
-                  text = formatShortTime(msg.at),
+                  text = if (isPending) "Sending…" else formatShortTime(msg.at),
                   style = MaterialTheme.typography.labelSmall,
                   color = if (isMine) scheme.onPrimary.copy(alpha = 0.7f) else scheme.onSurfaceVariant,
                 )
               }
             }
           }
+        }
+      }
+    }
+
+    // Quick reply strip
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .horizontalScroll(rememberScrollState())
+        .padding(horizontal = 12.dp, vertical = 6.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      listOf("Hi!", "Need help", "Thank you!", "Notes updated?").forEach { quick ->
+        Box(
+          modifier = Modifier
+            .clip(CircleShape)
+            .background(scheme.surfaceVariant)
+            .border(1.dp, scheme.outline, CircleShape)
+            .clickable { onSend(quick) }
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        ) {
+          Text(quick, style = MaterialTheme.typography.labelSmall)
         }
       }
     }

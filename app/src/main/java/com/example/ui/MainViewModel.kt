@@ -15,6 +15,7 @@ import com.example.data.CourseContentItem
 import com.example.data.CourseProgress
 import com.example.data.GamificationState
 import com.example.data.InboxMessageItem
+import com.example.data.LatestBatchUpload
 import com.example.data.LeaderboardEntry
 import com.example.data.LearnerLookupItem
 import com.example.data.LectureNoteItem
@@ -115,6 +116,7 @@ data class AppUiState(
   val threadMessages: List<ChatMessageItem> = emptyList(),
   val threadsLoading: Boolean = false,
   val messagesLoading: Boolean = false,
+  val threadError: String? = null,
   val sendingMessage: Boolean = false,
   val learnerResults: List<LearnerLookupItem> = emptyList(),
   val learnersLoading: Boolean = false,
@@ -124,11 +126,31 @@ data class AppUiState(
   val showReportDialog: Boolean = false,
   val reportPrefillSubject: String = "",
   val reportBusy: Boolean = false,
+  val showLeaderboardDialog: Boolean = false,
+  val leaderboardBusy: Boolean = false,
+  val latestEnrolledUpload: LatestBatchUpload? = null,
+  val confettiTick: Int = 0,
+  val blooperIndex: Int = 0,
+  val boopCount: Int = 0,
   val toastMessage: String? = null,
 ) {
   val unreadAlertsCount: Int
     get() = adminNotices.size + inboxItems.count { !it.read }
+
+  val currentBlooper: String
+    get() = STUDY_BLOOPERS[blooperIndex % STUDY_BLOOPERS.size]
 }
+
+private val STUDY_BLOOPERS = listOf(
+  "Blooper #1: Opened a 2-hour lecture at 2x speed. Now your brain thinks in chipmunk.",
+  "Blooper #2: Highlighted 98% of the PDF. Congratulations, the whole textbook is now neon.",
+  "Blooper #3: Said 'just 5 mins of scrolling' at 9:00 PM. Next lecture started at 1:47 AM.",
+  "Blooper #4: Studied hard for 18 minutes, rewarded self with a 4-hour documentary on snails.",
+  "Blooper #5: Confidently solved the question... using the formula from last chapter's meme.",
+  "Blooper #6: Kept 14 tabs of notes open so your RAM feels as stressed as exam week.",
+  "Blooper #7: Told yourself you'll wake up at 5 AM to revise. Snooze button filed a restraining order.",
+  "Blooper #8: Wrote 'IMPORTANT!!' in the margin, forgot why 30 seconds later.",
+)
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -337,6 +359,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     refreshDashboardProgress(profile)
     loadCommunity()
     refreshAlertsAndMessages()
+    syncLatestEnrolledUploadForWidget(profile)
     viewModelScope.launch {
       val showTg = repo.shouldShowTelegramPrompt(profile)
       _ui.update {
@@ -350,12 +373,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   private fun refreshWidgetFromProfile(profile: UserProfile?) {
     if (profile == null) return
+    val enrolled = profile.onboarding.batches.ifEmpty { enrolledIds.value }
     StreakWidgetProvider.saveAndRefresh(
       context = getApplication(),
       streak = profile.gamification.streakCurrent,
       xp = profile.gamification.xp,
       dailyMinutes = profile.onboarding.dailyMinutes,
+      enrolledIds = enrolled,
+      batches = _ui.value.batches,
     )
+  }
+
+  private fun syncLatestEnrolledUploadForWidget(profile: UserProfile? = (_ui.value.gate as? AuthGate.Ready)?.profile) {
+    val enrolled = profile?.onboarding?.batches?.ifEmpty { enrolledIds.value } ?: enrolledIds.value
+    if (enrolled.isEmpty()) return
+    viewModelScope.launch {
+      val catalog = _ui.value.batches.ifEmpty { runCatching { repo.getBatches(false) }.getOrDefault(emptyList()) }
+      refreshWidgetFromProfile(profile)
+      val latest = repo.fetchLatestEnrolledUpload(enrolled, catalog) ?: return@launch
+      _ui.update { it.copy(latestEnrolledUpload = latest) }
+      StreakWidgetProvider.saveLatestUpload(getApplication(), latest)
+    }
   }
 
   // ---- Onboarding ----
@@ -440,6 +478,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       runCatching { repo.getBatches(force) }
         .onSuccess { list ->
           _ui.update { it.copy(batches = list, batchesLoading = false) }
+          syncLatestEnrolledUploadForWidget()
         }
         .onFailure { e ->
           _ui.update { it.copy(batchesLoading = false, batchesError = e.message ?: "Catalog unavailable") }
@@ -664,7 +703,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     if (currentGate is AuthGate.Ready) {
       val updatedProfile = currentGate.profile.copy(gamification = g)
       _ui.update {
-        it.copy(gate = currentGate.copy(profile = updatedProfile))
+        it.copy(
+          gate = currentGate.copy(profile = updatedProfile),
+          confettiTick = it.confettiTick + 1,
+        )
       }
       refreshWidgetFromProfile(updatedProfile)
     }
@@ -884,6 +926,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         activeThread = thread,
         threadMessages = emptyList(),
         messagesLoading = true,
+        threadError = null,
       )
     }
     chatPollJob?.cancel()
@@ -891,12 +934,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       while (true) {
         runCatching { repo.getThreadMessages(thread.id) }
           .onSuccess { msgs ->
-            _ui.update { it.copy(threadMessages = msgs, messagesLoading = false) }
+            _ui.update { state ->
+              // Keep optimistic unsynced local messages if server hasn't echoed them yet
+              val existingIds = msgs.map { it.id }.toSet()
+              val pendingLocal = state.threadMessages.filter { it.id.startsWith("local_") && !existingIds.contains(it.id) }
+              val merged = (msgs + pendingLocal).sortedBy { it.at }
+              state.copy(threadMessages = merged, messagesLoading = false, threadError = null)
+            }
           }
-          .onFailure {
-            _ui.update { it.copy(messagesLoading = false) }
+          .onFailure { e ->
+            _ui.update {
+              it.copy(
+                messagesLoading = false,
+                threadError = e.message ?: "Could not load chat messages",
+              )
+            }
           }
-        delay(5000L)
+        delay(4500L)
       }
     }
   }
@@ -904,7 +958,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   fun closeThread() {
     chatPollJob?.cancel()
     chatPollJob = null
-    _ui.update { it.copy(activeThread = null, threadMessages = emptyList(), messagesLoading = false) }
+    _ui.update { it.copy(activeThread = null, threadMessages = emptyList(), messagesLoading = false, threadError = null) }
     refreshAlertsAndMessages()
   }
 
@@ -912,26 +966,121 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val thread = _ui.value.activeThread ?: return
     val clean = text.trim()
     if (clean.isEmpty()) return
+    val session = sessionFlow.value
+    val optimisticId = "local_${System.currentTimeMillis()}"
+    val optimistic = ChatMessageItem(
+      id = optimisticId,
+      fromUid = session.uid,
+      senderName = session.displayName.ifBlank { "You" },
+      authorRole = "user",
+      text = clean,
+      at = System.currentTimeMillis(),
+    )
+    _ui.update {
+      it.copy(
+        sendingMessage = true,
+        threadMessages = it.threadMessages + optimistic,
+        threadError = null,
+      )
+    }
     viewModelScope.launch {
-      _ui.update { it.copy(sendingMessage = true) }
       runCatching { repo.sendThreadMessage(thread.id, clean) }
-        .onSuccess {
-          val updated = runCatching { repo.getThreadMessages(thread.id) }.getOrNull()
-          _ui.update {
-            it.copy(
-              sendingMessage = false,
-              threadMessages = updated ?: it.threadMessages,
-            )
+        .onSuccess { sentItem ->
+          _ui.update { state ->
+            val replaced = state.threadMessages.map { if (it.id == optimisticId) sentItem else it }
+            state.copy(sendingMessage = false, threadMessages = replaced, threadError = null)
           }
         }
         .onFailure { e ->
-          _ui.update {
-            it.copy(
+          _ui.update { state ->
+            state.copy(
               sendingMessage = false,
+              threadMessages = state.threadMessages.filterNot { it.id == optimisticId },
+              threadError = e.message ?: "Failed to send message",
               toastMessage = e.message ?: "Could not send message",
             )
           }
         }
+    }
+  }
+
+  fun markInboxRead(inboxId: String) {
+    viewModelScope.launch {
+      _ui.update { state ->
+        state.copy(
+          inboxItems = state.inboxItems.map { item ->
+            if (item.id == inboxId) item.copy(read = true) else item
+          }
+        )
+      }
+      repo.markInboxRead(inboxId)
+    }
+  }
+
+  // ---- Leaderboard Privacy & Name ----
+
+  fun openLeaderboardDialog() {
+    _ui.update { it.copy(showLeaderboardDialog = true) }
+  }
+
+  fun dismissLeaderboardDialog() {
+    _ui.update { it.copy(showLeaderboardDialog = false) }
+  }
+
+  fun saveLeaderboardSettings(displayName: String, hidden: Boolean) {
+    viewModelScope.launch {
+      _ui.update { it.copy(leaderboardBusy = true) }
+      runCatching { repo.updateLeaderboardProfile(displayName, hidden) }
+        .onSuccess { (savedName, savedHidden) ->
+          val g = _ui.value.gate
+          val nextGate = if (g is AuthGate.Ready) {
+            g.copy(
+              session = g.session.copy(displayName = savedName),
+              profile = g.profile.copy(displayName = savedName, leaderboardHidden = savedHidden),
+            )
+          } else g
+          _ui.update {
+            it.copy(
+              gate = nextGate,
+              leaderboardBusy = false,
+              showLeaderboardDialog = false,
+              toastMessage = if (savedHidden) "Hidden from leaderboard" else "Leaderboard name updated to $savedName",
+            )
+          }
+          loadCommunity()
+        }
+        .onFailure { e ->
+          _ui.update {
+            it.copy(
+              leaderboardBusy = false,
+              toastMessage = e.message ?: "Could not update leaderboard settings",
+            )
+          }
+        }
+    }
+  }
+
+  // ---- Bloopers & Mascot Easter Egg ----
+
+  fun shuffleBlooper() {
+    _ui.update { it.copy(blooperIndex = it.blooperIndex + 1) }
+  }
+
+  fun boopMascot() {
+    _ui.update { state ->
+      val nextBoop = state.boopCount + 1
+      val burst = if (nextBoop % 5 == 0) state.confettiTick + 1 else state.confettiTick
+      val quip = when {
+        nextBoop == 1 -> "Hey! That tickles."
+        nextBoop % 5 == 0 -> "🎉 Party boop x$nextBoop! Here's confetti for studying!"
+        else -> STUDY_BLOOPERS[(nextBoop + state.blooperIndex) % STUDY_BLOOPERS.size]
+      }
+      state.copy(
+        boopCount = nextBoop,
+        blooperIndex = state.blooperIndex + 1,
+        confettiTick = burst,
+        toastMessage = quip,
+      )
     }
   }
 

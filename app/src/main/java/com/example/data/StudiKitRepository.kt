@@ -615,6 +615,77 @@ class StudiKitRepository(
 
   suspend fun markNotifiedIds(ids: Collection<String>) = store.markNotifiedIds(ids)
 
+  suspend fun markInboxRead(inboxId: String) {
+    val session = store.getSession()
+    if (!session.isSignedIn) return
+    val token = ensureFreshIdToken(session)
+    api.markInboxRead(
+      uid = session.uid,
+      inboxId = inboxId,
+      skSession = session.sessionToken.takeIf { it.isNotBlank() },
+      idToken = token,
+    )
+  }
+
+  // ---- Leaderboard Privacy & Display Name ----
+
+  suspend fun updateLeaderboardProfile(displayName: String, hidden: Boolean): Pair<String, Boolean> {
+    val session = store.getSession()
+    if (!session.isSignedIn) throw IllegalStateException("Please sign in first")
+    val headers = buildAuthHeaders(session)
+    val result = api.updateLeaderboardProfile(headers, displayName, hidden)
+    if (result.first.isNotBlank()) {
+      store.saveSession(session.copy(displayName = result.first))
+    }
+    return result
+  }
+
+  // ---- Latest Enrolled Upload Lookup (for Widget) ----
+
+  suspend fun fetchLatestEnrolledUpload(
+    batchIds: List<String>,
+    batchesCatalog: List<BatchItem>,
+  ): LatestBatchUpload? {
+    val targetIds = batchIds.filter { it.isNotBlank() }.distinct().take(2)
+    if (targetIds.isEmpty()) return null
+    val titleMap = batchesCatalog.associate { it.id to it.title }
+    var best: LatestBatchUpload? = null
+    var bestNumericId = -1L
+
+    for (courseId in targetIds) {
+      val root = runCatching { api.getCourseContent(courseId, "0") }.getOrNull() ?: continue
+      val candidates = mutableListOf<CourseContentItem>()
+      candidates.addAll(root.filter { !it.isFolder })
+      val folders = root.filter { it.isFolder }
+      folders.takeLast(2).forEach { folder ->
+        runCatching { api.getCourseContent(courseId, folder.entityId) }.getOrNull()?.let { nested ->
+          candidates.addAll(nested.filter { !it.isFolder })
+          val subFolders = nested.filter { it.isFolder }
+          subFolders.lastOrNull()?.let { sub ->
+            runCatching { api.getCourseContent(courseId, sub.entityId) }.getOrNull()?.let { deep ->
+              candidates.addAll(deep.filter { !it.isFolder })
+            }
+          }
+        }
+      }
+      for (item in candidates) {
+        val numId = item.entityId.toLongOrNull() ?: 0L
+        if (best == null || numId >= bestNumericId) {
+          bestNumericId = numId
+          best = LatestBatchUpload(
+            batchId = courseId,
+            batchTitle = titleMap[courseId] ?: "Batch $courseId",
+            itemTitle = item.title,
+            itemType = if (item.isPdf) "pdf" else "video",
+            entityId = item.entityId,
+            isNew = false,
+          )
+        }
+      }
+    }
+    return best
+  }
+
   // ---- Messaging System ----
 
   suspend fun getMyThreads(): List<ChatThreadSummary> {
@@ -630,16 +701,12 @@ class StudiKitRepository(
     return api.getThreadMessages(threadId, token)
   }
 
-  suspend fun sendThreadMessage(threadId: String, text: String) {
+  suspend fun sendThreadMessage(threadId: String, text: String): ChatMessageItem {
     val session = store.getSession()
     if (!session.isSignedIn) throw IllegalStateException("Please sign in to send messages")
     val token = ensureFreshIdToken(session)
     val senderName = session.displayName.ifBlank { "Learner" }
-    api.sendThreadMessage(threadId, session.uid, senderName, text, token)
-  }
-
-  fun buildDirectThreadId(otherUid: String): String {
-    throw IllegalStateException("Use startDirectThread(otherUid)")
+    return api.sendThreadMessage(threadId, session.uid, senderName, text, token)
   }
 
   suspend fun startDirectThread(otherUid: String): String {

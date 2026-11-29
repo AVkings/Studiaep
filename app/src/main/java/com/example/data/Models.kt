@@ -66,6 +66,7 @@ data class UserProfile(
   val provider: String = "",
   val banned: Boolean = false,
   val telegramVerified: Boolean = false,
+  val leaderboardHidden: Boolean = false,
   val onboarding: OnboardingState = OnboardingState(),
   val gamification: GamificationState = GamificationState(),
   val activity: Map<String, Int> = emptyMap(),
@@ -235,4 +236,14 @@ data class LearnerLookupItem(
   val uid: String,
   val name: String,
   val subtitle: String,
+)
+
+@Immutable
+data class LatestBatchUpload(
+  val batchId: String = "",
+  val batchTitle: String = "",
+  val itemTitle: String = "",
+  val itemType: String = "video",
+  val entityId: String = "",
+  val isNew: Boolean = false,
 )

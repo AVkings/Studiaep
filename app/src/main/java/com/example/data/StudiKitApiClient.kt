@@ -649,6 +649,26 @@ class StudiKitApiClient {
     }
   }
 
+  suspend fun updateLeaderboardProfile(
+    authHeaders: Map<String, String>,
+    displayName: String,
+    hidden: Boolean,
+  ): Pair<String, Boolean> {
+    val body = JSONObject()
+      .put("action", "update")
+      .put("displayName", displayName.trim().take(40))
+      .put("hidden", hidden)
+    val resp = requestJson(
+      method = "POST",
+      url = "$WORKER_BASE/api/auth/leaderboard",
+      body = body,
+      headers = authHeaders,
+    )
+    val savedName = resp.optString("displayName").ifBlank { displayName.trim().take(40) }
+    val savedHidden = if (resp.has("hidden")) resp.optBoolean("hidden", hidden) else hidden
+    return savedName to savedHidden
+  }
+
   suspend fun getCommunityPosts(idToken: String?, limit: Int = 20): List<CommunityPost> {
     val cfg = getConfig()
     val url = "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents:runQuery"
@@ -994,72 +1014,114 @@ class StudiKitApiClient {
     }
   }
 
+  suspend fun markInboxRead(uid: String, inboxId: String, skSession: String?, idToken: String?) {
+    if (!skSession.isNullOrBlank()) {
+      runCatching {
+        postPhoneProfile(skSession, "mark-inbox-read", JSONObject().put("id", inboxId))
+      }
+      return
+    }
+    val cfg = getConfig()
+    val url = "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents/users/${enc(uid)}/inbox/${enc(inboxId)}?updateMask.fieldPaths=read"
+    val headers = if (!idToken.isNullOrBlank()) mapOf("Authorization" to "Bearer $idToken") else emptyMap()
+    runCatching {
+      requestJson("PATCH", url, body = JSONObject().put("fields", mapToFirestoreFields(mapOf("read" to true))), headers = headers)
+    }
+  }
+
   // ---- Messaging System (Community, Admin Support, Direct Messages) ----
 
   suspend fun getMyThreads(uid: String, idToken: String?): List<ChatThreadSummary> {
     val cfg = getConfig()
     val headers = if (!idToken.isNullOrBlank()) mapOf("Authorization" to "Bearer $idToken") else emptyMap()
-    val out = mutableListOf(
-      ChatThreadSummary(
-        id = "community",
-        title = "Community Room",
-        subtitle = "Everyone can talk here",
-        kind = "community",
-      ),
-      ChatThreadSummary(
-        id = "support__$uid",
-        title = "Admin Support",
-        subtitle = "Private chat with the team",
-        kind = "support",
-      ),
+
+    var community = ChatThreadSummary(
+      id = "community",
+      title = "Community Room",
+      subtitle = "Everyone can talk here",
+      kind = "community",
+    )
+    var support = ChatThreadSummary(
+      id = "support__$uid",
+      title = "Admin Support",
+      subtitle = "Private chat with the team",
+      kind = "support",
     )
 
     runCatching {
-      val url = "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents:runQuery"
-      val query = JSONObject().put(
-        "structuredQuery",
-        JSONObject().apply {
-          put("from", JSONArray().put(JSONObject().put("collectionId", "threads")))
-          put(
-            "orderBy",
-            JSONArray().put(
-              JSONObject().apply {
-                put("field", JSONObject().put("fieldPath", "lastAt"))
-                put("direction", "DESCENDING")
-              }
-            )
-          )
-          put("limit", 40)
-        }
+      val cDoc = requestJson(
+        "GET",
+        "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents/threads/community",
+        headers = headers,
       )
-      val arr = requestJsonArray("POST", url, body = query, headers = headers)
-      for (i in 0 until arr.length()) {
-        val doc = arr.optJSONObject(i)?.optJSONObject("document") ?: continue
+      val plain = firestoreDocToJson(cDoc)
+      community = community.copy(
+        lastText = plain.optString("lastText"),
+        lastAt = plain.optLong("lastAt", 0L),
+      )
+    }
+
+    runCatching {
+      val sDoc = requestJson(
+        "GET",
+        "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents/threads/${enc("support__$uid")}",
+        headers = headers,
+      )
+      val plain = firestoreDocToJson(sDoc)
+      support = support.copy(
+        lastText = plain.optString("lastText"),
+        lastAt = plain.optLong("lastAt", 0L),
+      )
+    }
+
+    val dms = mutableListOf<ChatThreadSummary>()
+    runCatching {
+      val listUrl = "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents/threads?pageSize=100"
+      val resp = requestJson("GET", listUrl, headers = headers)
+      val docs = resp.optJSONArray("documents") ?: JSONArray()
+      for (i in 0 until docs.length()) {
+        val doc = docs.optJSONObject(i) ?: continue
         val tid = doc.optString("name").substringAfterLast("/")
         val plain = firestoreDocToJson(doc)
-        val lastText = plain.optString("lastText")
-        val lastAt = plain.optLong("lastAt", 0L)
         if (tid == "community") {
-          out[0] = out[0].copy(lastText = lastText, lastAt = lastAt)
+          community = community.copy(
+            lastText = plain.optString("lastText").ifBlank { community.lastText },
+            lastAt = maxOf(community.lastAt, plain.optLong("lastAt", 0L)),
+          )
         } else if (tid == "support__$uid") {
-          out[1] = out[1].copy(lastText = lastText, lastAt = lastAt)
+          support = support.copy(
+            lastText = plain.optString("lastText").ifBlank { support.lastText },
+            lastAt = maxOf(support.lastAt, plain.optLong("lastAt", 0L)),
+          )
         } else if (tid.startsWith("${uid}__") || tid.endsWith("__$uid")) {
           val other = tid.split("__").firstOrNull { it.isNotBlank() && it != uid }.orEmpty()
-          val label = other.replace(Regex("^phone_"), "+91 ").ifBlank { tid }
-          out.add(
+          val resolvedName = if (other.isNotBlank()) {
+            runCatching {
+              val uDoc = requestJson(
+                "GET",
+                "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents/users/${enc(other)}",
+                headers = headers,
+              )
+              val up = firestoreDocToJson(uDoc)
+              up.optString("displayName").ifBlank { up.optString("name") }
+            }.getOrDefault("")
+          } else ""
+          val fallbackLabel = other.replace(Regex("^phone_"), "+91 ").ifBlank { tid }
+          dms.add(
             ChatThreadSummary(
               id = tid,
-              title = plain.optString("name").takeIf { it.isNotBlank() } ?: label,
+              title = resolvedName.ifBlank { plain.optString("name").ifBlank { fallbackLabel } },
               subtitle = "Direct message",
-              lastText = lastText,
-              lastAt = lastAt,
+              lastText = plain.optString("lastText"),
+              lastAt = plain.optLong("lastAt", 0L),
               kind = "dm",
             )
           )
         }
       }
     }
-    return out
+
+    return listOf(community, support) + dms.sortedByDescending { it.lastAt }
   }
 
   suspend fun getThreadMessages(threadId: String, idToken: String?): List<ChatMessageItem> {
@@ -1077,32 +1139,61 @@ class StudiKitApiClient {
             JSONArray().put(
               JSONObject().apply {
                 put("field", JSONObject().put("fieldPath", "at"))
-                put("direction", "ASCENDING")
+                put("direction", "DESCENDING")
               }
             )
           )
-          put("limit", 100)
+          put("limit", 80)
         }
       )
     }
     val headers = if (!idToken.isNullOrBlank()) mapOf("Authorization" to "Bearer $idToken") else emptyMap()
-    val arr = requestJsonArray("POST", url, body = query, headers = headers)
-    return buildList {
-      for (i in 0 until arr.length()) {
-        val doc = arr.optJSONObject(i)?.optJSONObject("document") ?: continue
-        val mid = doc.optString("name").substringAfterLast("/")
-        val plain = firestoreDocToJson(doc)
-        add(
-          ChatMessageItem(
-            id = mid,
-            fromUid = plain.optString("from"),
-            senderName = plain.optString("name", "Learner"),
-            authorRole = plain.optString("authorRole", "user"),
-            text = plain.optString("text"),
-            at = plain.optLong("at", 0L),
+    val queried = runCatching {
+      val arr = requestJsonArray("POST", url, body = query, headers = headers)
+      buildList {
+        for (i in 0 until arr.length()) {
+          val doc = arr.optJSONObject(i)?.optJSONObject("document") ?: continue
+          val mid = doc.optString("name").substringAfterLast("/")
+          val plain = firestoreDocToJson(doc)
+          add(
+            ChatMessageItem(
+              id = mid,
+              fromUid = plain.optString("from"),
+              senderName = plain.optString("name", "Learner"),
+              authorRole = plain.optString("authorRole", "user"),
+              text = plain.optString("text"),
+              at = plain.optLong("at", 0L),
+            )
           )
-        )
-      }
+        }
+      }.reversed()
+    }
+    if (queried.isSuccess) return queried.getOrThrow()
+
+    // Fallback direct collection GET sorted locally by timestamp
+    val listUrl = "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents/threads/${enc(threadId)}/messages?pageSize=100"
+    return try {
+      val resp = requestJson("GET", listUrl, headers = headers)
+      val docs = resp.optJSONArray("documents") ?: return emptyList()
+      buildList {
+        for (i in 0 until docs.length()) {
+          val doc = docs.optJSONObject(i) ?: continue
+          val mid = doc.optString("name").substringAfterLast("/")
+          val plain = firestoreDocToJson(doc)
+          add(
+            ChatMessageItem(
+              id = mid,
+              fromUid = plain.optString("from"),
+              senderName = plain.optString("name", "Learner"),
+              authorRole = plain.optString("authorRole", "user"),
+              text = plain.optString("text"),
+              at = plain.optLong("at", 0L),
+            )
+          )
+        }
+      }.sortedBy { it.at }
+    } catch (e: ApiException) {
+      if (e.statusCode == 404) emptyList() else throw e
     }
   }
 
@@ -1112,10 +1203,10 @@ class StudiKitApiClient {
     senderName: String,
     text: String,
     idToken: String?,
-  ) {
+  ): ChatMessageItem {
     val cfg = getConfig()
     val clean = text.trim().take(1000)
-    if (clean.isEmpty()) return
+    if (clean.isEmpty()) throw ApiException("Message cannot be empty")
     val now = System.currentTimeMillis()
     val mid = "${now}_${seg().lowercase()}"
     val headers = if (!idToken.isNullOrBlank()) mapOf("Authorization" to "Bearer $idToken") else emptyMap()
@@ -1151,7 +1242,9 @@ class StudiKitApiClient {
     }
     val mask = summaryFields.keys.joinToString("&") { "updateMask.fieldPaths=${enc(it)}" }
     val threadUrl = "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents/threads/${enc(threadId)}?$mask"
-    requestJson("PATCH", threadUrl, body = JSONObject().put("fields", mapToFirestoreFields(summaryFields)), headers = headers)
+    runCatching {
+      requestJson("PATCH", threadUrl, body = JSONObject().put("fields", mapToFirestoreFields(summaryFields)), headers = headers)
+    }
 
     if (!isSupport && threadId != "community") {
       val other = threadId.split("__").firstOrNull { it.isNotBlank() && it != uid }
@@ -1171,6 +1264,7 @@ class StudiKitApiClient {
                   "text" to clean.take(200),
                   "at" to now,
                   "read" to false,
+                  "kind" to "general",
                   "thread" to threadId,
                 )
               ),
@@ -1180,24 +1274,27 @@ class StudiKitApiClient {
         }
       }
     }
+
+    return ChatMessageItem(
+      id = mid,
+      fromUid = uid,
+      senderName = senderName.take(40),
+      authorRole = "user",
+      text = clean,
+      at = now,
+    )
   }
 
   suspend fun searchLearners(queryText: String, currentUid: String, idToken: String?): List<LearnerLookupItem> {
     val cfg = getConfig()
-    val url = "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents:runQuery"
-    val query = JSONObject().put(
-      "structuredQuery",
-      JSONObject().apply {
-        put("from", JSONArray().put(JSONObject().put("collectionId", "users")))
-        put("limit", 40)
-      }
-    )
+    val url = "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents/users?pageSize=200"
     val headers = if (!idToken.isNullOrBlank()) mapOf("Authorization" to "Bearer $idToken") else emptyMap()
-    val arr = requestJsonArray("POST", url, body = query, headers = headers)
+    val resp = requestJson("GET", url, headers = headers)
+    val docs = resp.optJSONArray("documents") ?: JSONArray()
     val q = queryText.trim().lowercase()
     return buildList {
-      for (i in 0 until arr.length()) {
-        val doc = arr.optJSONObject(i)?.optJSONObject("document") ?: continue
+      for (i in 0 until docs.length()) {
+        val doc = docs.optJSONObject(i) ?: continue
         val uid = doc.optString("name").substringAfterLast("/")
         if (uid.isBlank() || uid == currentUid) continue
         val plain = firestoreDocToJson(doc)
@@ -1206,11 +1303,11 @@ class StudiKitApiClient {
         val mobile = plain.optString("mobile")
         val label = name.ifBlank { email.ifBlank { if (mobile.isNotBlank()) "+91 $mobile" else uid } }
         val sub = email.ifBlank { if (mobile.isNotBlank()) "+91 $mobile" else "Learner" }
-        if (q.isEmpty() || label.lowercase().contains(q) || sub.lowercase().contains(q)) {
+        if (q.isEmpty() || label.lowercase().contains(q) || sub.lowercase().contains(q) || mobile.contains(q)) {
           add(LearnerLookupItem(uid = uid, name = label.take(40), subtitle = sub))
         }
       }
-    }.take(15)
+    }.take(20)
   }
 
   // ---- Report Issue (contact_messages collection) ----
@@ -1290,6 +1387,7 @@ class StudiKitApiClient {
       provider = p.optString("provider"),
       banned = p.optBoolean("banned", false),
       telegramVerified = p.optBoolean("telegramVerified", false),
+      leaderboardHidden = p.optBoolean("leaderboardHidden", false),
       onboarding = OnboardingState(
         done = o.optBoolean("done", false),
         batches = batches,

@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,11 +33,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -60,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.CommunityPost
 import com.example.data.LeaderboardEntry
 import com.example.ui.FocusUiState
+import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.StatPill
 import com.example.ui.components.TactileButton
 import com.example.ui.components.TactileCard
@@ -68,12 +77,15 @@ import com.example.ui.components.TactileCard
 fun CommunityScreen(
   currentUid: String,
   isGuest: Boolean,
+  myDisplayName: String,
+  leaderboardHidden: Boolean,
   leaderboard: List<LeaderboardEntry>,
   posts: List<CommunityPost>,
   loading: Boolean,
   focusState: FocusUiState,
   focusSessionsToday: Int,
   onRefresh: () -> Unit,
+  onOpenLeaderboardSettings: () -> Unit,
   onPublishPost: (String, String) -> Unit,
   onVotePoll: (String, String) -> Unit,
   onSelectFocusMode: (Int) -> Unit,
@@ -156,7 +168,12 @@ fun CommunityScreen(
 
     Spacer(modifier = Modifier.height(10.dp))
 
-    when (tab) {
+    AnimatedContent(
+      targetState = tab,
+      transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+      label = "communityTabTransition",
+    ) { activeTab ->
+    when (activeTab) {
       0 -> {
         if (loading && leaderboard.isEmpty()) {
           Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -185,50 +202,90 @@ fun CommunityScreen(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
+            if (!isGuest) {
+              item {
+                TactileCard(
+                  onClick = onOpenLeaderboardSettings,
+                  modifier = Modifier.testTag("leaderboard_privacy_card"),
+                ) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                  ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                      Icon(
+                        imageVector = if (leaderboardHidden) Icons.Default.VisibilityOff else Icons.Default.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                      )
+                      Spacer(modifier = Modifier.width(10.dp))
+                      Column {
+                        Text(
+                          text = if (leaderboardHidden) "Hidden from Leaderboard" else "Shown as: ${myDisplayName.ifBlank { "Learner" }}",
+                          style = MaterialTheme.typography.titleSmall,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                          text = "Tap to change your leaderboard name or opt out",
+                          style = MaterialTheme.typography.labelSmall,
+                          color = scheme.onSurfaceVariant,
+                        )
+                      }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Edit", style = MaterialTheme.typography.labelLarge)
+                  }
+                }
+              }
+            }
             itemsIndexed(leaderboard, key = { idx, it -> "${idx}_${it.uid}" }) { idx, entry ->
               val isMe = entry.uid == currentUid
-              TactileCard(
-                selected = isMe,
-                containerColor = if (isMe) scheme.primary else scheme.surface,
-              ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  verticalAlignment = Alignment.CenterVertically,
+              StaggeredEntrance(index = idx) {
+                TactileCard(
+                  selected = isMe,
+                  containerColor = if (isMe) scheme.primary else scheme.surface,
                 ) {
-                  Box(
-                    modifier = Modifier
-                      .size(34.dp)
-                      .clip(CircleShape)
-                      .background(if (isMe) scheme.onPrimary else scheme.surfaceVariant)
-                      .border(1.dp, scheme.outline, CircleShape),
-                    contentAlignment = Alignment.Center,
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                   ) {
-                    Text(
-                      text = "#${idx + 1}",
-                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                      color = if (isMe) scheme.primary else scheme.onSurface,
+                    Box(
+                      modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (isMe) scheme.onPrimary else scheme.surfaceVariant)
+                        .border(1.dp, scheme.outline, CircleShape),
+                      contentAlignment = Alignment.Center,
+                    ) {
+                      Text(
+                        text = "#${idx + 1}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = if (isMe) scheme.primary else scheme.onSurface,
+                      )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = entry.name + if (isMe) " (You)" else "",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (isMe) scheme.onPrimary else scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                      Text(
+                        text = "${entry.streak}d streak",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isMe) scheme.onPrimary.copy(alpha = 0.75f) else scheme.onSurfaceVariant,
+                      )
+                    }
+                    StatPill(
+                      icon = Icons.Default.Bolt,
+                      value = "${entry.xp} XP",
+                      inverted = !isMe,
                     )
                   }
-                  Spacer(modifier = Modifier.width(12.dp))
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                      text = entry.name + if (isMe) " (You)" else "",
-                      style = MaterialTheme.typography.titleMedium,
-                      color = if (isMe) scheme.onPrimary else scheme.onSurface,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                      text = "${entry.streak}d streak",
-                      style = MaterialTheme.typography.labelSmall,
-                      color = if (isMe) scheme.onPrimary.copy(alpha = 0.75f) else scheme.onSurfaceVariant,
-                    )
-                  }
-                  StatPill(
-                    icon = Icons.Default.Bolt,
-                    value = "${entry.xp} XP",
-                    inverted = !isMe,
-                  )
                 }
               }
             }
@@ -350,6 +407,11 @@ fun CommunityScreen(
         // Focus Pomodoro Timer
         val totalSecs = (if (focusState.onBreak) focusState.breakMinutes else focusState.focusMinutes) * 60
         val progress = if (totalSecs > 0) 1f - (focusState.remainingSeconds.toFloat() / totalSecs) else 0f
+        val animatedSweep by animateFloatAsState(
+          targetValue = progress * 360f,
+          animationSpec = tween(400),
+          label = "focusSweep",
+        )
         val mins = focusState.remainingSeconds / 60
         val secs = focusState.remainingSeconds % 60
 
@@ -403,7 +465,7 @@ fun CommunityScreen(
               drawArc(
                 color = fill,
                 startAngle = -90f,
-                sweepAngle = progress * 360f,
+                sweepAngle = animatedSweep,
                 useCenter = false,
                 topLeft = Offset(stroke / 2, stroke / 2),
                 size = Size(size.width - stroke, size.height - stroke),
@@ -481,6 +543,7 @@ fun CommunityScreen(
           }
         }
       }
+    }
     }
   }
 

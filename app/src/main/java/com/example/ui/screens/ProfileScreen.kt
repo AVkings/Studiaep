@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -66,6 +67,7 @@ fun ProfileScreen(
   onOpenTelegram: () -> Unit,
   onRequestNotifications: () -> Unit,
   onCheckUpdates: () -> Unit,
+  onOpenLeaderboardSettings: () -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
   val context = LocalContext.current
@@ -167,6 +169,28 @@ fun ProfileScreen(
         Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text("Edit Batches & Learning Plan", style = MaterialTheme.typography.labelLarge)
+      }
+
+      TactileCard(
+        onClick = onOpenLeaderboardSettings,
+        modifier = Modifier.testTag("profile_leaderboard_card"),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(Icons.Default.Leaderboard, contentDescription = null)
+          Spacer(modifier = Modifier.width(12.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text("Leaderboard Name & Privacy", style = MaterialTheme.typography.titleMedium)
+            Text(
+              if (profile?.leaderboardHidden == true) "Hidden from leaderboard (opted out)"
+              else "Visible as ${displayName.take(30)} · Tap to edit or opt out",
+              style = MaterialTheme.typography.labelSmall,
+              color = scheme.onSurfaceVariant,
+            )
+          }
+        }
       }
     }
 

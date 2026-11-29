@@ -12,6 +12,6 @@
     <string name="nav_msgs">Msgs</string>
     <string name="nav_community">Ranks</string>
     <string name="nav_profile">Profile</string>
-    <string name="widget_streak_title">StudiKitEZ Streak</string>
-    <string name="widget_streak_description">Shows your current study streak and XP right on your home screen.</string>
+    <string name="widget_streak_title">StudiKitEZ Streak &amp; Course Updates</string>
+    <string name="widget_streak_description">Shows your study streak, XP, and latest lecture or PDF note uploaded for your enrolled courses.</string>
 </resources>

@@ -11,9 +11,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -84,6 +87,7 @@ import com.example.data.AuthGate
 import com.example.notifications.NotificationHelper
 import com.example.ui.MainViewModel
 import com.example.ui.components.BrandMark
+import com.example.ui.components.MonochromeConfettiBurst
 import com.example.ui.components.TactileButton
 import com.example.ui.components.TactileCard
 import com.example.ui.screens.AppUpdateDialog
@@ -92,6 +96,7 @@ import com.example.ui.screens.BatchDetailScreen
 import com.example.ui.screens.BatchesScreen
 import com.example.ui.screens.CommunityScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LeaderboardSettingsDialog
 import com.example.ui.screens.MsgsScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.PdfReaderScreen
@@ -100,6 +105,7 @@ import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ReportIssueDialog
 import com.example.ui.screens.TelegramPromptDialog
 import com.example.ui.theme.StudiKitEZTheme
+import com.example.util.TelegramLauncher
 
 private object Routes {
   const val HOME = "home"
@@ -201,10 +207,9 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
 
   LaunchedEffect(ui.telegramUrlToOpen) {
     val rawUrl = ui.telegramUrlToOpen ?: return@LaunchedEffect
-    if (rawUrl.startsWith("https://") || rawUrl.startsWith("http://")) {
-      runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl)))
-      }
+    val openedInApp = TelegramLauncher.openTelegramUrl(context, rawUrl)
+    if (!openedInApp && (rawUrl.startsWith("https://") || rawUrl.startsWith("http://"))) {
+      Toast.makeText(context, "Telegram app not installed — opening in browser", Toast.LENGTH_SHORT).show()
     }
     viewModel.consumeTelegramUrl()
   }
@@ -368,6 +373,20 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
           onDismiss = viewModel::dismissReportDialog,
         )
       }
+
+      if (ui.showLeaderboardDialog) {
+        val readyProfile = (ui.gate as? AuthGate.Ready)?.profile
+        val currentName = readyProfile?.displayName?.ifBlank { session.displayName } ?: session.displayName
+        LeaderboardSettingsDialog(
+          initialName = currentName,
+          initialHidden = readyProfile?.leaderboardHidden ?: false,
+          busy = ui.leaderboardBusy,
+          onSave = viewModel::saveLeaderboardSettings,
+          onDismiss = viewModel::dismissLeaderboardDialog,
+        )
+      }
+
+      MonochromeConfettiBurst(triggerKey = ui.confettiTick)
     }
   }
 }
@@ -400,6 +419,10 @@ private fun MainAppNavigation(
         navController = navController,
         startDestination = Routes.HOME,
         modifier = modifier,
+        enterTransition = { fadeIn(tween(220)) + scaleIn(initialScale = 0.98f, animationSpec = tween(220)) },
+        exitTransition = { fadeOut(tween(160)) },
+        popEnterTransition = { fadeIn(tween(220)) },
+        popExitTransition = { fadeOut(tween(160)) },
       ) {
         composable(Routes.HOME) {
           HomeScreen(
@@ -413,6 +436,8 @@ private fun MainAppNavigation(
             availableUpdate = ui.availableUpdate,
             unreadAlertsCount = ui.unreadAlertsCount,
             showTelegramBanner = ui.showTelegramBanner,
+            latestUpload = ui.latestEnrolledUpload,
+            blooperText = ui.currentBlooper,
             onOpenBatch = { batch ->
               viewModel.openBatch(batch)
               navController.navigate(Routes.BATCH_DETAIL)
@@ -435,6 +460,8 @@ private fun MainAppNavigation(
             },
             onOpenTelegram = viewModel::openTelegramPromptDialog,
             onOpenReportIssue = { viewModel.openReportDialog() },
+            onShuffleBlooper = viewModel::shuffleBlooper,
+            onBoopMascot = viewModel::boopMascot,
           )
         }
 
@@ -456,12 +483,15 @@ private fun MainAppNavigation(
           CommunityScreen(
             currentUid = session.uid,
             isGuest = isGuest,
+            myDisplayName = profile?.displayName?.ifBlank { session.displayName } ?: session.displayName,
+            leaderboardHidden = profile?.leaderboardHidden ?: false,
             leaderboard = ui.leaderboard,
             posts = ui.posts,
             loading = ui.communityLoading,
             focusState = ui.focus,
             focusSessionsToday = focusToday,
             onRefresh = viewModel::loadCommunity,
+            onOpenLeaderboardSettings = viewModel::openLeaderboardDialog,
             onPublishPost = viewModel::publishPost,
             onVotePoll = viewModel::votePoll,
             onSelectFocusMode = viewModel::selectFocusMode,
@@ -479,6 +509,7 @@ private fun MainAppNavigation(
             threadMessages = ui.threadMessages,
             threadsLoading = ui.threadsLoading,
             messagesLoading = ui.messagesLoading,
+            threadError = ui.threadError,
             sendingMessage = ui.sendingMessage,
             adminNotices = ui.adminNotices,
             inboxItems = ui.inboxItems,
@@ -489,6 +520,7 @@ private fun MainAppNavigation(
             onCloseThread = viewModel::closeThread,
             onSendMessage = viewModel::sendThreadMessage,
             onDismissNotice = viewModel::dismissAdminNotice,
+            onMarkInboxRead = viewModel::markInboxRead,
             onSearchLearners = viewModel::searchLearners,
             onStartDirectChat = viewModel::startDirectChat,
             onOpenReportIssue = { viewModel.openReportDialog() },
@@ -511,6 +543,7 @@ private fun MainAppNavigation(
             onOpenTelegram = viewModel::openTelegramPromptDialog,
             onRequestNotifications = onRequestNotifications,
             onCheckUpdates = { viewModel.checkForAppUpdate(userInitiated = true) },
+            onOpenLeaderboardSettings = viewModel::openLeaderboardDialog,
           )
         }
 

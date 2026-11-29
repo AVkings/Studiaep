@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -22,6 +24,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +42,7 @@ import com.example.BuildConfig
 import com.example.data.AppVersionInfo
 import com.example.ui.components.TactileButton
 import com.example.ui.components.TactileCard
+import com.example.util.TelegramLauncher
 
 @Composable
 fun ReportIssueDialog(
@@ -225,8 +230,9 @@ fun TelegramPromptDialog(
         Spacer(modifier = Modifier.height(8.dp))
         TactileButton(
           onClick = {
-            runCatching {
-              context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/studikitesz")))
+            val openedInApp = TelegramLauncher.openTelegramUrl(context, "https://t.me/studikitesz")
+            if (!openedInApp) {
+              Toast.makeText(context, "Telegram app not installed — opening in browser", Toast.LENGTH_SHORT).show()
             }
           },
           primary = false,
@@ -244,6 +250,100 @@ fun TelegramPromptDialog(
           modifier = Modifier.fillMaxWidth().testTag("tg_not_now_button"),
         ) {
           Text("Not now", style = MaterialTheme.typography.labelLarge)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun LeaderboardSettingsDialog(
+  initialName: String,
+  initialHidden: Boolean,
+  busy: Boolean,
+  onSave: (displayName: String, hidden: Boolean) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val scheme = MaterialTheme.colorScheme
+  var name by remember(initialName) { mutableStateOf(initialName) }
+  var hidden by remember(initialHidden) { mutableStateOf(initialHidden) }
+
+  Dialog(onDismissRequest = onDismiss) {
+    TactileCard(selected = true) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(Icons.Default.Leaderboard, contentDescription = null)
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("Leaderboard Privacy", style = MaterialTheme.typography.titleLarge)
+        }
+        IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+          Icon(Icons.Default.Close, contentDescription = "Close leaderboard settings")
+        }
+      }
+      Spacer(modifier = Modifier.height(8.dp))
+      Text(
+        "Customize how your name appears on the global XP board or opt out anytime.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = scheme.onSurfaceVariant,
+      )
+      Spacer(modifier = Modifier.height(12.dp))
+      OutlinedTextField(
+        value = name,
+        onValueChange = { name = it.take(40) },
+        label = { Text("Leaderboard Display Name") },
+        singleLine = true,
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth().testTag("lb_name_input"),
+        shape = RoundedCornerShape(14.dp),
+      )
+      Spacer(modifier = Modifier.height(12.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Hide my name (Opt out)", style = MaterialTheme.typography.titleSmall)
+          Text(
+            if (hidden) "Hidden from public leaderboard" else "Visible on public leaderboard",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+        Switch(
+          checked = hidden,
+          onCheckedChange = { hidden = it },
+          enabled = !busy,
+          modifier = Modifier.testTag("lb_opt_out_switch"),
+          colors = SwitchDefaults.colors(
+            checkedThumbColor = scheme.onPrimary,
+            checkedTrackColor = scheme.primary,
+          ),
+        )
+      }
+      Spacer(modifier = Modifier.height(16.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        TactileButton(
+          onClick = onDismiss,
+          primary = false,
+          enabled = !busy,
+          modifier = Modifier.weight(1f),
+        ) {
+          Text("Cancel", style = MaterialTheme.typography.labelLarge)
+        }
+        TactileButton(
+          onClick = { onSave(name.trim(), hidden) },
+          enabled = name.trim().length >= 2 && !busy,
+          modifier = Modifier.weight(1f).testTag("lb_save_button"),
+        ) {
+          Text(if (busy) "Saving…" else "Save", style = MaterialTheme.typography.labelLarge)
         }
       }
     }
