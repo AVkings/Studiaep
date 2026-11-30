@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,8 +40,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -308,12 +316,9 @@ fun ProfileScreen(
       }
     }
 
-    TactileCard(
-      onClick = {
-        val url = "${StudiKitApiClient.SITE_BASE}/qr.html?data=${Uri.encode(session.uid.ifBlank { profile?.uid.orEmpty() })}"
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-      },
-    ) {
+    var showQr by remember { mutableStateOf(false) }
+    val qrPayload = session.uid.ifBlank { profile?.uid.orEmpty() }
+    TactileCard(onClick = { showQr = true }) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -323,12 +328,36 @@ fun ProfileScreen(
         Column {
           Text("QR Share (Profile)", style = MaterialTheme.typography.titleMedium)
           Text(
-            "Share your profile via QR code",
+            "Show your profile QR in-app",
             style = MaterialTheme.typography.labelSmall,
             color = scheme.onSurfaceVariant,
           )
         }
       }
+    }
+    if (showQr) {
+      AlertDialog(
+        onDismissRequest = { showQr = false },
+        title = { Text("Your Profile QR") },
+        text = {
+          Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            Text(qrPayload.ifBlank { "Not signed in" }, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(8.dp))
+            val bmp = remember(qrPayload) { generateQrBitmap(qrPayload) }
+            if (bmp != null) {
+              Image(bitmap = bmp.asImageBitmap(), contentDescription = "QR", modifier = Modifier.size(220.dp))
+            } else {
+              Text("QR unavailable", color = scheme.onSurfaceVariant)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            TactileButton(onClick = {
+              val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+              cm.setPrimaryClip(android.content.ClipData.newPlainText("profile", qrPayload))
+            }, modifier = Modifier.fillMaxWidth()) { Text("Copy profile id") }
+          }
+        },
+        confirmButton = { TextButton(onClick = { showQr = false }) { Text("Close") } },
+      )
     }
 
     TactileCard(
@@ -395,4 +424,21 @@ fun ProfileScreen(
       }
     }
   }
+}
+
+
+private fun generateQrBitmap(content: String): android.graphics.Bitmap? {
+  if (content.isBlank()) return null
+  return try {
+    val hints = java.util.EnumMap<com.google.zxing.EncodeHintType, Any>(com.google.zxing.EncodeHintType::class.java)
+    hints[com.google.zxing.EncodeHintType.MARGIN] = 1
+    val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(content, com.google.zxing.BarcodeFormat.QR_CODE, 512, 512, hints)
+    val w = matrix.width
+    val h = matrix.height
+    val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.RGB_565)
+    for (x in 0 until w) for (y in 0 until h) {
+      bmp.setPixel(x, y, if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+    }
+    bmp
+  } catch (e: Exception) { null }
 }

@@ -111,6 +111,8 @@ data class AppUiState(
   val showUpdateDialog: Boolean = false,
   val adminNotices: List<AdminNoticeItem> = emptyList(),
   val forceMessageText: String? = null,
+  val banned: Boolean = false,
+  val bannedReason: String = "",
   val inboxItems: List<InboxMessageItem> = emptyList(),
   val threads: List<ChatThreadSummary> = emptyList(),
   val activeThread: ChatThreadSummary? = null,
@@ -196,7 +198,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       checkForAppUpdate()
       if (gate is AuthGate.Ready) {
         onReadyStateSynced(gate.profile)
-        refreshAlertsAndMessages()
+        _ui.update { it.copy(banned = gate.profile.banned, bannedReason = if (gate.profile.banned) "Your account has been suspended." else "") }
+        if (!gate.profile.banned) refreshAlertsAndMessages()
       }
     }
   }

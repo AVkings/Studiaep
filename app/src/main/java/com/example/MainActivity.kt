@@ -371,6 +371,15 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
         )
       }
 
+      if (ui.banned) {
+        AlertDialog(
+          onDismissRequest = { },
+          title = { Text("Account Suspended") },
+          text = { Text(ui.bannedReason.ifBlank { "Your account has been suspended. Contact support if you believe this is a mistake." }) },
+          confirmButton = { TextButton(onClick = { }) { Text("OK") } },
+        )
+      }
+
       if (ui.showTelegramDialog && ui.gate is AuthGate.Ready) {
         TelegramPromptDialog(
           onVerifyWithBot = viewModel::startTelegramVerification,

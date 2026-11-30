@@ -48,8 +48,8 @@ class StudiKitApiClient {
   companion object {
     const val WORKER_BASE = "https://studikitesz.studikitesz.workers.dev"
     const val SITE_BASE = "https://studikitesz.pages.dev"
-    const val APP_VERSION = "1.1"
-    const val APP_API_KEY = "skapp_de4ba16b977dde3a466e88c187fb12c798fe8ec5c6de04e3"
+    const val APP_VERSION = "1.2"
+    const val APP_API_KEY = "skapp_08d3819611b343bdb42af0c67aaee7d25b4c0b9f40adb528"
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
   }
 
