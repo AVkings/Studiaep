@@ -871,9 +871,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
-  fun dismissUpdateDialog() {
-    _ui.update { it.copy(showUpdateDialog = false) }
-  }
+  // Compulsory update: cannot be dismissed.
+  fun dismissUpdateDialog() { /* no-op */ }
 
   // ---- Admin Notifications & Messaging System ----
 

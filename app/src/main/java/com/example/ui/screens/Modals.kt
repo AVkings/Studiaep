@@ -134,7 +134,8 @@ fun AppUpdateDialog(
     it.startsWith("https://") || it.startsWith("http://")
   } ?: "https://studikitesz.pages.dev"
 
-  Dialog(onDismissRequest = onDismiss) {
+  // Compulsory update: cannot be dismissed.
+  Dialog(onDismissRequest = { }) {
     TactileCard(selected = true) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -144,10 +145,7 @@ fun AppUpdateDialog(
         Row(verticalAlignment = Alignment.CenterVertically) {
           Icon(Icons.Default.SystemUpdate, contentDescription = null)
           Spacer(modifier = Modifier.width(8.dp))
-          Text("New Version Ready", style = MaterialTheme.typography.titleLarge)
-        }
-        IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
-          Icon(Icons.Default.Close, contentDescription = "Close update dialog")
+          Text("Update Required", style = MaterialTheme.typography.titleLarge)
         }
       }
       Spacer(modifier = Modifier.height(8.dp))
@@ -167,7 +165,6 @@ fun AppUpdateDialog(
       TactileButton(
         onClick = {
           runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))) }
-          onDismiss()
         },
         modifier = Modifier.fillMaxWidth().testTag("update_download_button"),
       ) {
@@ -176,13 +173,11 @@ fun AppUpdateDialog(
         Text("Download Update", style = MaterialTheme.typography.labelLarge)
       }
       Spacer(modifier = Modifier.height(8.dp))
-      TactileButton(
-        onClick = onDismiss,
-        primary = false,
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Text("Later", style = MaterialTheme.typography.labelLarge)
-      }
+      Text(
+        "This update is required to continue using StudiKitEZ.",
+        style = MaterialTheme.typography.bodySmall,
+        color = scheme.onSurfaceVariant,
+      )
     }
   }
 }
