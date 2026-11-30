@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Widgets
@@ -300,6 +301,29 @@ fun ProfileScreen(
           Text("Home Screen Streak Widget", style = MaterialTheme.typography.titleMedium)
           Text(
             "Long-press your home screen -> Widgets -> StudiKitEZ Streak to pin your daily streak & XP.",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+
+    TactileCard(
+      onClick = {
+        val url = "${StudiKitApiClient.SITE_BASE}/qr.html?data=${Uri.encode(session.uid.ifBlank { profile?.uid.orEmpty() })}"
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+      },
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Default.QrCode, contentDescription = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column {
+          Text("QR Share (Profile)", style = MaterialTheme.typography.titleMedium)
+          Text(
+            "Share your profile via QR code",
             style = MaterialTheme.typography.labelSmall,
             color = scheme.onSurfaceVariant,
           )

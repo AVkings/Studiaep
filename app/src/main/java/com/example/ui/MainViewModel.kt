@@ -195,6 +195,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       checkForAppUpdate()
       if (gate is AuthGate.Ready) {
         onReadyStateSynced(gate.profile)
+        refreshAlertsAndMessages()
       }
     }
   }
