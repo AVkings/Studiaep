@@ -48,6 +48,8 @@ class StudiKitApiClient {
   companion object {
     const val WORKER_BASE = "https://studikitesz.studikitesz.workers.dev"
     const val SITE_BASE = "https://studikitesz.pages.dev"
+    const val APP_VERSION = "1.1"
+    const val APP_API_KEY = "skapp_de4ba16b977dde3a466e88c187fb12c798fe8ec5c6de04e3"
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
   }
 
@@ -1522,6 +1524,8 @@ class StudiKitApiClient {
     val builder = Request.Builder()
       .url(url)
       .addHeader("Accept", "application/json")
+    builder.addHeader("X-SK-App-Version", APP_VERSION)
+    builder.addHeader("X-SK-App-Key", APP_API_KEY)
     headers.forEach { (k, v) -> if (v.isNotBlank()) builder.addHeader(k, v) }
     val reqBody = body?.toString()?.toRequestBody(JSON_MEDIA)
     when (method.uppercase()) {
