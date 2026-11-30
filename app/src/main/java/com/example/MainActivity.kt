@@ -63,7 +63,9 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -355,6 +357,17 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
         AppUpdateDialog(
           update = ui.availableUpdate!!,
           onDismiss = viewModel::dismissUpdateDialog,
+        )
+      }
+
+      ui.forceMessageText?.let { msg ->
+        AlertDialog(
+          onDismissRequest = { },
+          title = { Text("Important Message") },
+          text = { Text(msg) },
+          confirmButton = {
+            TextButton(onClick = viewModel::dismissForceMessage) { Text("OK") }
+          },
         )
       }
 

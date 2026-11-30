@@ -587,6 +587,27 @@ class StudiKitRepository(
     return runCatching { api.getActiveNotices(session.uid, token) }.getOrDefault(emptyList())
   }
 
+  suspend fun getForceMessage(): String? {
+    val session = store.getSession()
+    if (!session.isSignedIn) return null
+    val token = ensureFreshIdToken(session)
+    val doc = runCatching { api.getForceMessage(session.uid, token) }.getOrNull() ?: return null
+    val fields = doc.optJSONObject("fields") ?: return null
+    fun fieldStr(k: String): String {
+      val v = fields.optJSONObject(k) ?: return ""
+      return v.optString("stringValue").ifBlank { v.optString("integerValue") }
+    }
+    fun fieldBool(k: String, d: Boolean): Boolean {
+      val v = fields.optJSONObject(k) ?: return d
+      return if (v.has("booleanValue")) v.optBoolean("booleanValue", d) else d
+    }
+    val text = fieldStr("text").takeIf { it.isNotBlank() } ?: fieldStr("message").takeIf { it.isNotBlank() }
+    val active = fieldBool("active", true)
+    val released = fieldBool("released", false)
+    val allowLeave = fieldBool("allowLeave", false)
+    return if (active && !released && !allowLeave && !text.isNullOrBlank()) text else null
+  }
+
   suspend fun dismissNotice(noticeId: String) {
     val session = store.getSession()
     if (!session.isSignedIn) return

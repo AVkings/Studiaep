@@ -884,6 +884,17 @@ class StudiKitApiClient {
 
   // ---- Admin Notices & Inbox ----
 
+  suspend fun getForceMessage(uid: String, idToken: String?): org.json.JSONObject? {
+    val cfg = getConfig()
+    val url = "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents/forceMsgs/${enc(uid)}"
+    val headers = if (!idToken.isNullOrBlank()) mapOf("Authorization" to "Bearer $idToken") else emptyMap()
+    return try {
+      requestJson("GET", url, headers = headers)
+    } catch (e: ApiException) {
+      null
+    }
+  }
+
   suspend fun getActiveNotices(uid: String, idToken: String?): List<AdminNoticeItem> {
     val cfg = getConfig()
     val headers = if (!idToken.isNullOrBlank()) mapOf("Authorization" to "Bearer $idToken") else emptyMap()

@@ -110,6 +110,7 @@ data class AppUiState(
   val availableUpdate: AppVersionInfo? = null,
   val showUpdateDialog: Boolean = false,
   val adminNotices: List<AdminNoticeItem> = emptyList(),
+  val forceMessageText: String? = null,
   val inboxItems: List<InboxMessageItem> = emptyList(),
   val threads: List<ChatThreadSummary> = emptyList(),
   val activeThread: ChatThreadSummary? = null,
@@ -883,12 +884,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       val notices = repo.getActiveNotices()
       val inbox = repo.getInbox()
       val threads = repo.getMyThreads()
+      val forceText = repo.getForceMessage()
       _ui.update {
         it.copy(
           adminNotices = notices,
           inboxItems = inbox,
           threads = threads,
           threadsLoading = false,
+          forceMessageText = forceText,
         )
       }
 
@@ -909,6 +912,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repo.markNotifiedIds(unnotified)
       }
     }
+  }
+
+  fun dismissForceMessage() {
+    _ui.update { it.copy(forceMessageText = null) }
   }
 
   fun dismissAdminNotice(noticeId: String) {
