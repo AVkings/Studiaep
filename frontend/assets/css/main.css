@@ -1095,3 +1095,51 @@ body { background: var(--bg); color: var(--ink); }
   .hero h1 { font-size: 1.45rem; }
   .btn { min-height: 40px; padding: .5rem .8rem; }
 }
+
+
+/* ===== Mobile UX pass (improve ui for mobile users) ===== */
+@media (max-width: 640px) {
+  .site-header { top: 0; }
+  .nav-links { display: none; }
+  .menu-btn { display: inline-flex; }
+  .page { padding-top: .85rem; padding-bottom: calc(var(--dock-h) + 1.6rem); }
+  .wrap { padding-left: .85rem; padding-right: .85rem; }
+  .btn, .iconbtn, .qpill, .chip, .conv-item, .post-act, .tab, .tabs button { min-height: 42px; }
+  .btn-sm { min-height: 36px; }
+  .input, .field input, .field select, .field textarea, textarea, select { font-size: 16px; }
+  .chat-compose .input { font-size: 16px; }
+  .bubble-row .bubble, .chat-row .bubble { max-width: 88%; font-size: .95rem; }
+  .msg-layout { display: block; }
+  img, video, canvas, iframe, table { max-width: 100%; }
+  body { overflow-x: hidden; }
+  .hero-actions { flex-direction: column; align-items: stretch; }
+  .hero-actions .btn { width: 100%; }
+  .hero .hero-actions { gap: .5rem; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .cards { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .site-header, .page, .dock { padding-left: max(.85rem, env(safe-area-inset-left)); padding-right: max(.85rem, env(safe-area-inset-right)); }
+  .dock { padding-bottom: calc(.45rem + env(safe-area-inset-bottom)); }
+  #toast-root { left: max(.6rem, env(safe-area-inset-left)); right: max(.6rem, env(safe-area-inset-right)); bottom: calc(var(--dock-h) + .8rem + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 420px) {
+  .cards { grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .hero-stats { flex-direction: row; }
+}
+
+/* app download bar sits above the mobile dock */
+.app-dl-bar { bottom: 0; }
+@media (max-width: 959px) {
+  .app-dl-bar { bottom: var(--dock-h, 56px); }
+  body { padding-bottom: calc(var(--dock-h) + 44px); }
+}
+
+/* prevent horizontal overflow from account button */
+.nav-actions, .av-menu, .av-btn { max-width: 100%; overflow: hidden; }
+.nav-actions { flex-wrap: wrap; }
+.av-btn { max-width: 2.6rem; padding: .25rem; }
+@media (max-width: 640px) {
+  .nav-actions { gap: .25rem !important; }
+  .av-name { display: none !important; }
+  .auth-area { max-width: 40vw; overflow: hidden; }
+  body { overflow-x: hidden; }
+}

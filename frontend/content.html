@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <base href="/" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23111827%27/%3E%3Cpath d=%27M14 18h9l9 22 9-22h9L38 50h-12L14 18z%27 fill=%27white%27/%3E%3C/svg%3E" />
 <title>Course — StudiKitEZ</title>
@@ -19,7 +19,7 @@
 <meta name="twitter:description" content="Browse lessons, notes and live classes on StudiKitEZ." />
 <meta name="twitter:image" content="https://dylnd2lqy6eys.cloudfront.net/1770981347/admin_v2/uploads/courses/thumbnail/7275359_125_abhay%2010th%20banner%20app%202026.png" />
 <link rel="canonical" href="https://studikitesz.pages.dev/course/" />
-<meta name="sk-backend" content="https://studikitesz.avnishrajurkar6.workers.dev" />
+<meta name="sk-backend" content="" />
 <meta name="theme-color" content="#090909" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -35,6 +35,7 @@
   .crumbs a { color: var(--muted); text-decoration: none; } .crumbs a:hover { color: var(--primary-dark); }
   .liverow { display: flex; gap: 0.9rem; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.9rem 1rem; }
 </style>
+<script src="assets/js/seo.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -297,13 +298,12 @@
     });
     document.getElementById("panel-overview").hidden = t !== "overview";
     document.getElementById("panel-content").hidden = t !== "content";
-    document.getElementById("panel-live").hidden = t !== "live";
-    if (t === "live") loadLive();
+    document.getElementById("panel-live").hidden = t !== "live"; if (t === "live") startLivePolling(); else stopLivePolling();
   }
   document.querySelectorAll("#live-tabs button").forEach(function (b) {
     b.addEventListener("click", function () {
       document.querySelectorAll("#live-tabs button").forEach(function (x) { x.classList.toggle("on", x === b); });
-      liveTab = b.dataset.lt; loadLive();
+      liveTab = b.dataset.lt; loadLive(); startLivePolling();
     });
   });
   function fmtT(ts) {
@@ -313,13 +313,17 @@
     if (n < 1e10) n *= 1000;
     return new Date(n).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" });
   }
+  var liveTimer = null;
+  function startLivePolling() { stopLivePolling(); loadLive(); liveTimer = setInterval(function () { if (document.visibilityState === "visible" && !document.getElementById("panel-live").hidden) loadLive(); }, 15000); }
+  function stopLivePolling() { if (liveTimer) { clearInterval(liveTimer); liveTimer = null; } }
   async function loadLive() {
     var list = document.getElementById("live-list");
-    list.innerHTML = '<div class="spinner" role="status" aria-label="Loading"></div>';
+    if (!list.querySelector(".liverow")) list.innerHTML = '<div class="spinner" role="status" aria-label="Loading"></div>';
     var ck = "sk_live_" + courseId + "_" + liveTab;
     try {
-      var key = await fb.mintKey();
-      var arr = await api.live(courseId, liveTab, key.key, key.deviceId);
+      var key = null;
+      try { key = await fb.mintKey(); } catch (e) { key = null; }   // key optional now
+      var arr = await api.live(courseId, liveTab, key && key.key, key && key.deviceId);
       try { localStorage.setItem(ck, JSON.stringify({ at: Date.now(), items: arr })); } catch (e) {}
       if (!arr.length) {
         var label = liveTab === "1" ? "live" : liveTab === "0" ? "upcoming" : "completed";

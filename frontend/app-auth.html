@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Authorize app — StudiKitEZ</title>
-<meta name="sk-backend" content="https://studikitesz.avnishrajurkar6.workers.dev" />
+<meta name="sk-backend" content="" />
 <meta name="theme-color" content="#090909" />
 <script src="assets/js/theme.js"></script>
 <link rel="stylesheet" href="assets/css/main.css" />
+<script src="assets/js/seo.js"></script>
 </head>
 <body>
 <div class="onboard-shell"><div class="ob-card" style="max-width:34rem;margin:0 auto;padding:2rem 1rem 6rem">
@@ -18,7 +19,7 @@
   <p class="muted" style="margin:0 0 1.4rem;font-size:.9rem;line-height:1.5">
     The app will be able to access your account to verify your session, complete required onboarding,
     and use features like your leaderboard profile. You can revoke access anytime. A temporary
-    authorization code is generated for <b id="redirect-uri">the app</b>, is single-use, and expires in a few minutes.
+    authorization code is generated for <b id="redirect-uri">the app</b>, is single-use, and expires in 30 minutes.
   </p>
   <div class="ob-actions">
     <a class="btn btn-ghost" href="dashboard.html">Cancel</a><span class="spacer"></span>
@@ -52,10 +53,15 @@
     try {
       var headers = await fb.authHeaders();
       headers["Content-Type"] = "application/json";
-      var backend = (window.__SK__ && window.__SK__.backendBaseUrl) || "https://studikitesz.avnishrajurkar6.workers.dev";
+      if (window.SK.api && window.SK.api.ensureSite) { try { await window.SK.api.ensureSite(); } catch (e) {} }
+      var st = "";
+      try { st = localStorage.getItem("sk_site_token") || ""; } catch (e) { st = ""; }
+      if (st) headers["X-SK-Site"] = st;
+      var backend = (window.__SK__ && window.__SK__.backendBaseUrl) || "https://studikitesz.studikitesz.workers.dev";
       var resp = await fetch(backend + "/api/auth/app-login", {
         method: "POST", headers: headers,
-        body: JSON.stringify({ action: "create", app: appId, redirect: redirect, state: state })
+        body: JSON.stringify({ action: "create", app: appId, redirect: redirect, state: state }),
+        credentials: "include"
       });
       var data = await resp.json();
       if (!resp.ok || !data || !data.code) throw new Error((data && data.error) || "Could not create authorization");
@@ -68,7 +74,7 @@
           '<pre style="user-select:all;padding:1rem;border-radius:14px;background:var(--surface-3);word-break:break-all">' + code + '</pre>';
         try { location.href = redirectUrl; } catch (e) {}
       } else {
-        result.innerHTML = '<p class="muted">Paste this temporary code in the app. It is single-use and expires in a few minutes:</p>' +
+        result.innerHTML = '<p class="muted">Paste this temporary code in the app. It is single-use and expires in 30 minutes:</p>' +
           '<pre style="user-select:all;padding:1rem;border-radius:14px;background:var(--surface-3);word-break:break-all">' + code + '</pre>';
       }
     } catch (e) {

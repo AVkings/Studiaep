@@ -2,7 +2,11 @@
    POST /api/auth/app-login
      { action: "create", app, redirect, state }  -> { code, expiresAt, redirect }
         called on the website by a signed-in user; code is temporary, single-use,
-        expires in a few minutes, and is deleted on redemption.
+        expires in 30 minutes, and is deleted on redemption. A backend sweep
+        (api/cron/maintenance) also deletes every app-auth doc from Firestore
+        30 minutes after it is created, and any expired/used doc is lazily
+        removed on access. Firestore-native TTL can additionally be enabled on
+        the `app_auth_codes.expiresAt` field.
      { action: "exchange", code }                 -> { session, uid, provider }
         called by the app; redeems + DELETES the temporary code and returns a
         backend-signed session (x-sk-session), same as phone users. */
@@ -12,7 +16,7 @@ const crypto = require('crypto');
 const { sendJson, sendOptions, requireMethod, readJsonBody, rateLimit, sanitizeText } = require('../../lib/http');
 const { authorize, mintSession } = require('../../lib/verify');
 
-const TTL_MS = 5 * 60 * 1000; // a few minutes
+const TTL_MS = 30 * 60 * 1000; // 30 minutes; app-auth docs deleted after this
 let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch (e) { firestore = null; }
 
@@ -71,10 +75,13 @@ module.exports = async function handler(req, res) {
       const expiresAt = Number(field(fields, 'expiresAt') || 0);
       const uid = String(field(fields, 'uid') || '');
       const provider = String(field(fields, 'provider') || 'google');
-      // Temporary code is deleted after a few minutes / on redemption.
+      // Temporary code is deleted on redemption / expiry / lazily on access.
       try { await firestore.deleteDocument('app_auth_codes', code); } catch (e) { /* best effort */ }
       if (used) return sendJson(req, res, 409, { success: false, error: 'Code already used' });
       if (!uid) return sendJson(req, res, 404, { success: false, error: 'Code invalid' });
+      const createdAt = Number(field(fields, 'createdAt') || 0);
+      const hardExpiry = (createdAt ? createdAt + TTL_MS : expiresAt);
+      if (hardExpiry && Date.now() > hardExpiry) return sendJson(req, res, 410, { success: false, error: 'Code expired' });
       if (expiresAt && Date.now() > expiresAt) return sendJson(req, res, 410, { success: false, error: 'Code expired' });
       // verify still not banned
       // (authorize would need a session; re-check user record directly)

@@ -85,6 +85,7 @@ window.SK.fb = (function () {
       if (phoneDoc && phoneDoc.banned === true) { location.href = "banned.html"; throw new Error("banned"); }
       if (!phoneDoc) await syncPhone(u.mobile);
       startBanWatch(u.uid);
+      try { if (window.SK && window.SK.api && window.SK.api.session) window.SK.api.session("create").catch(function () {}); } catch (e) {}
       return u;
     }
     await ensure();
@@ -96,6 +97,7 @@ window.SK.fb = (function () {
       else { var f = S.sAuth.currentUser || {}; await S._fs.setDoc(ref, Object.assign({}, base, { email: f.email || u.email || "", displayName: f.displayName || "", photoURL: f.photoURL || "", provider: "google" })); }
     } else { await S._fs.setDoc(ref, { lastLoginAt: S._fs.serverTimestamp() }, { merge: true }); }
     startBanWatch(u.uid);
+    try { if (window.SK && window.SK.api && window.SK.api.session) window.SK.api.session("create").catch(function () {}); } catch (e) {}
     return u;
   }
   var banTimer = null;
@@ -276,7 +278,33 @@ window.SK.fb = (function () {
         }
       }
     } catch (e) {}
+    trackStreak();
   }
+  /* Server-authoritative daily streak. Throttled; failures are silent. */
+  var streakAt = 0, lastStreakDay = "";
+  function trackStreak() {
+    var today = dayKey();
+    if (today === lastStreakDay && Date.now() - streakAt < 60000) return;
+    streakAt = Date.now(); lastStreakDay = today;
+    try { if (window.SK.api && window.SK.api.streak) window.SK.api.streak("touch").catch(function () {}); } catch (e) {}
+  }
+  /* Active-time tracking: XP is only awarded after >= 10 minutes of active
+     engagement (page visible) per the product rule. */
+  var activeMs = 0;
+  try { activeMs = parseInt(localStorage.getItem("sk_active_ms") || "0", 10) || 0; } catch (e) {}
+  var activeTimer = null;
+  function startActiveTracking() {
+    if (activeTimer) return;
+    activeTimer = setInterval(function () {
+      if (document.visibilityState !== "visible") return;
+      activeMs = Math.min(activeMs + 30000, 24 * 3600000);
+      try { localStorage.setItem("sk_active_ms", String(activeMs)); } catch (e) {}
+    }, 30000);
+  }
+  function activeMinutes() { return Math.floor(activeMs / 60000); }
+  try { startActiveTracking(); } catch (e) {}
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") startActiveTracking(); });
+
   /* Merge device activity with the account copy. Local wins on conflict so a
      phone that was offline still keeps its streak when it reconnects. */
   async function activityMap(uid, days) {
@@ -349,17 +377,15 @@ window.SK.fb = (function () {
     progCache[uid + "_" + courseId] = p;
     activity(o.done && !old.done ? 5 : 1);
     if (o.done && !old.done) {
+      /* XP only after >= 10 minutes of active engagement. */
+      var mins = (typeof activeMinutes === "function") ? activeMinutes() : 0;
       var uref = S._fs.doc(S.sDb, "users", uid), us = await S._fs.getDoc(uref);
       var g = (us.exists() && us.data().gamification) || { xp: 0, streak: { current: 0, best: 0, lastActiveDay: "" } };
-      g.xp = (g.xp || 0) + (o.type === "pdf" ? 5 : 10);
-      var today = dayKey(), yest = dayKey(new Date(Date.now() - 86400000)), st = g.streak || { current: 0, best: 0, lastActiveDay: "" };
-      if (st.lastActiveDay !== today) {
-        st.current = st.lastActiveDay === yest ? (st.current || 0) + 1 : 1;
-        st.best = Math.max(st.best || 0, st.current); st.lastActiveDay = today;
+      if (mins >= 10) {
+        g.xp = (g.xp || 0) + (o.type === "pdf" ? 5 : 10);
       }
-      g.streak = st;
       await S._fs.setDoc(uref, { gamification: g }, { merge: true });
-      try { localStorage.setItem("sk_last_done", today); } catch (e) {}
+      try { localStorage.setItem("sk_last_done", dayKey()); } catch (e) {}
     }
     syncActivity(uid).catch(function () {});
   }
@@ -552,16 +578,58 @@ window.SK.fb = (function () {
       }
     }
   }
+  /* Realtime community/DM chat. Order DESC + reverse so the NEWEST messages
+     are always inside the query window (orderBy asc + limit hides new ones —
+     the "need to refresh" bug). De-dup by message id, reconnect, and fall back
+     to polling for phone users / blocked snapshot listeners. */
   function watchThread(thread, cb) {
-    var off = null, dead = false;
-    ensure().then(function () {
+    var off = null, dead = false, seen = {}, order = [], lastCb = null;
+    var POLL_MS = 4000, LIMIT = 200;
+    function emit(arr) {
+      /* arr ascending; emit only unseen; keep stable order. */
+      arr.forEach(function (m) {
+        var id = m._id || ((m.at || 0) + "_" + (m.from || "") + "_" + (m.text || "").slice(0, 24));
+        if (seen[id]) return;
+        seen[id] = true; order.push(id); cb(m);
+      });
+      if (order.length > 2000) order.splice(0, order.length - 2000);
+    }
+    async function loadOnce() {
       if (dead) return;
-      var q = S._fs.query(S._fs.collection(S.sDb, "threads", thread, "messages"), S._fs.orderBy("at", "asc"), S._fs.limit(100));
-      off = S._fs.onSnapshot(q, function (snap) {
-        snap.docChanges().forEach(function (c) { if (c.type === "added") cb(c.doc.data()); });
-      }, function () { cb(null); });
-    }).catch(function () { cb(null); });
-    return function () { dead = true; try { if (off) off(); } catch (e) {} };
+      try {
+        await ensure(); if (dead) return;
+        var q = S._fs.query(S._fs.collection(S.sDb, "threads", thread, "messages"), S._fs.orderBy("at", "desc"), S._fs.limit(LIMIT));
+        var snap = await S._fs.getDocs(q); if (dead) return;
+        var all = []; snap.forEach(function (d) { var v = d.data() || {}; v._id = d.id; all.push(v); });
+        all.reverse(); emit(all);
+      } catch (e) { /* keep trying */ }
+    }
+    var phone = phoneLocal();
+    // Realtime snapshot listener (Firebase-auth users).
+    if (!phone) {
+      ensure().then(function () {
+        if (dead) return;
+        var q = S._fs.query(S._fs.collection(S.sDb, "threads", thread, "messages"), S._fs.orderBy("at", "desc"), S._fs.limit(LIMIT));
+        var firstDone = false;
+        off = S._fs.onSnapshot(q, function (snap) {
+          var all = []; snap.forEach(function (d) { var v = d.data() || {}; v._id = d.id; all.push(v); });
+          if (!firstDone) {
+            firstDone = true; all.reverse(); emit(all); return;   // initial full list
+          }
+          /* Live updates: newly added docs. */
+          snap.docChanges().forEach(function (c) {
+            if (c.type === "added") { var v = c.doc.data() || {}; v._id = c.doc.id; emit([v]); }
+          });
+          /* Also reconcile (covers modified/removed + anything missed). */
+          all.reverse(); emit(all);
+        }, function () { /* listener error -> polling fallback continues */ });
+      }).catch(function () { /* fall back to polling */ });
+    }
+    // Universal safety net: periodic reconcile (no manual refresh needed).
+    var timer = setInterval(loadOnce, POLL_MS);
+    loadOnce();
+    void lastCb;
+    return function () { dead = true; clearInterval(timer); try { if (off) off(); } catch (e) {} };
   }
   async function myThreads() {
     try {
@@ -863,6 +931,8 @@ window.SK.fb = (function () {
     var n = {
       title: String((data && data.title) || "Notice").slice(0, 120),
       body: String((data && data.body) || "").slice(0, 1200),
+      image: String((data && data.image) || "").slice(0, 500),
+     videoUrl: String((data && data.videoUrl) || (data && data.video) || "").slice(0, 500),
       link: String((data && data.link) || "").slice(0, 300),
       audience: (data && data.audience === "user") ? "user" : "all",
       uid: (data && data.audience === "user") ? String(data.uid || "") : "",
@@ -1195,7 +1265,7 @@ window.SK.fb = (function () {
     syncPhone: syncPhone, syncGoogle: syncGoogle, saveProfile: saveProfile, checkPhone: checkPhone, mintKey: mintKey,
     prefs: prefs, saveOnboarding: saveOnboarding, myBatches: myBatches, mainBatch: mainBatch, setMainBatch: setMainBatch,
     progress: progress, saveProgress: saveProgress, gamification: gamification,
-    activity: activity, activityMap: activityMap, syncActivity: syncActivity, dayKey: dayKey,
+    activity: activity, activityMap: activityMap, syncActivity: syncActivity, dayKey: dayKey, trackStreak: trackStreak, activeMinutes: activeMinutes, startActiveTracking: startActiveTracking,
     captureReferral: captureReferral, consumeReferral: consumeReferral, claimRewards: claimRewards, myReferrals: myReferrals,
     focusJoin: focusJoin, focusRoster: focusRoster, focusRooms: focusRooms, sendRoomChat: sendRoomChat, watchRoomChat: watchRoomChat,
     studyLog: studyLog, saveNote: saveNote, listNotes: listNotes, sendChat: sendChat, listChat: listChat,

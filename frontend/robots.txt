@@ -1,0 +1,28 @@
+# StudiKitEZ — 100% SEO friendly. Crawl public pages; keep private app areas out.
+User-agent: *
+Allow: /
+
+# Private / app-only / no-SEO-value areas
+Disallow: /admin.html
+Disallow: /app-auth.html
+Disallow: /app.html
+Disallow: /onboarding.html
+Disallow: /dashboard.html
+Disallow: /msgs.html
+Disallow: /focus.html
+Disallow: /forcemsg.html
+Disallow: /banned.html
+Disallow: /maintenance.html
+Disallow: /generate.html
+Disallow: /api/
+Disallow: /functions/
+
+# Public pages are explicitly allowed
+Allow: /index.html
+Allow: /contact.html
+Allow: /posts.html
+Allow: /course/
+Allow: /app.html
+Allow: /login.html
+
+Sitemap: https://studikitesz.pages.dev/sitemap.xml

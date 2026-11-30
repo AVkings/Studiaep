@@ -63,5 +63,15 @@ export async function onRequestGet(context) {
         element.setAttribute("href", canonicalUrl);
       }
     })
+    
+    .on("head", { element: function (element) {
+      element.append('<script type="application/ld+json">' + JSON.stringify({
+        "@context": "https://schema.org", "@type": "Course",
+        name: title, description: description,
+        provider: { "@type": "Organization", name: "StudiKitEZ", url: requestUrl.origin },
+        image: image, url: canonicalUrl, isAccessibleForFree: true, inLanguage: "en",
+        offers: { "@type": "Offer", price: "0", priceCurrency: "INR" }
+      }).replace(/</g, "\\u003c") + '</script>', { html: true });
+    } })
     .transform(pageResponse);
 }

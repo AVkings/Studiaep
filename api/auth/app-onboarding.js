@@ -5,7 +5,7 @@
    sign-in number), batches (>=1). Phone-number users CAN fill contactMobile. */
 'use strict';
 
-const { sendJson, sendOptions, requireMethod, readJsonBody, sanitizeText, validIndianMobile } = require('../../lib/http');
+const { sendJson, sendOptions, requireMethod, readJsonBody, sanitizeText, validIndianMobile, validEmail } = require('../../lib/http');
 const { authorize } = require('../../lib/verify');
 const firestore = require('../../lib/firestore-admin');
 
@@ -21,11 +21,13 @@ module.exports = async function handler(req, res) {
 
     const displayName = sanitizeText(body.displayName, 40).replace(/\s+/g, ' ');
     const contactMobile = validIndianMobile(body.contactMobile || body.mobile || '');
+    const email = validEmail(body.email || '');
     const batches = Array.isArray(body.batches)
       ? body.batches.map((id) => sanitizeText(id, 20)).filter(Boolean).slice(0, 12)
       : [];
 
     if (displayName.length < 2) throw Object.assign(new Error('Enter your name to finish onboarding'), { status: 400 });
+    if (!email) throw Object.assign(new Error('Enter a valid email to finish onboarding'), { status: 400 });
     if (!contactMobile) throw Object.assign(new Error('Enter a valid 10-digit Indian contact number'), { status: 400 });
     if (!batches.length) throw Object.assign(new Error('Choose at least one batch to finish onboarding'), { status: 400 });
 
@@ -46,6 +48,7 @@ module.exports = async function handler(req, res) {
       displayName: encString(displayName),
       name: encString(displayName),
       contactMobile: encString(contactMobile),
+      email: encString(email),
       onboarding: {
         mapValue: {
           fields: {
@@ -62,7 +65,7 @@ module.exports = async function handler(req, res) {
         },
       },
       updatedAt: { integerValue: String(now) },
-    }, ['displayName', 'name', 'contactMobile', 'onboarding', 'updatedAt']);
+    }, ['displayName', 'name', 'contactMobile', 'email', 'onboarding', 'updatedAt']);
 
     return sendJson(req, res, 200, { success: true, onboarding });
   } catch (err) {

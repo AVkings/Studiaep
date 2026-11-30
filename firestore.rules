@@ -3,9 +3,11 @@ service cloud.firestore {
   match /databases/{db}/documents {
     /* StudiKitEZ supports phone learners who authenticate with a signed
        server-side session instead of Firebase Auth, so reads stay open and
-       *profile* writes stay open — but privilege, ban and subscription fields
-       are locked to admins. Admin status comes from users/{uid}.role, which
-       /api/auth/is-admin self-heals for allowlisted emails. */
+       *profile* writes stay open — but privilege, ban, subscription, telegram
+       and app-auth fields are locked to the SERVER (service account) / admins.
+       Admin status comes from users/{uid}.role, which /api/auth/is-admin
+       self-heals for allowlisted emails. Real "only our website" protection =
+       Firestore rules + Firebase API-key referrer restrictions + App Check. */
     function isAdmin() {
       return request.auth != null
         && exists(/databases/$(db)/documents/users/$(request.auth.uid))
@@ -15,14 +17,26 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if true;
       allow create: if !('role' in request.resource.data) || request.resource.data.role != 'admin' || isAdmin();
+      // Per-user ownership: a normal (Google) user may only touch THEIR OWN
+      // document and only the profile fields below. Phone users are gated by
+      // the backend (service account) for anything sensitive; frontend phone
+      // writes are limited to the same allow-list. Admins bypass.
       allow update: if isAdmin()
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-             'displayName', 'name', 'photoURL', 'email', 'mobile', 'contactMobile', 'provider',
-             'onboarding', 'updatedAt', 'lastLoginAt', 'createdAt',
-             'activity', 'activityAt', 'gamification', 'prefs',
-             'referralFreeUntil', 'telegram', 'telegramVerified', 'telegramId',
-             'telegramUsername', 'telegramFirstName', 'telegramLinkedAt'
-           ]);
+        || (request.auth != null && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                 'displayName', 'name', 'photoURL', 'email', 'mobile', 'contactMobile', 'provider',
+                 'onboarding', 'updatedAt', 'lastLoginAt', 'createdAt',
+                 'activity', 'activityAt', 'gamification', 'prefs', 'streak',
+                 'referralFreeUntil']))
+        || (request.auth == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                 'displayName', 'name', 'photoURL', 'email', 'mobile', 'contactMobile', 'provider',
+                 'onboarding', 'updatedAt', 'lastLoginAt', 'createdAt',
+                 'activity', 'activityAt', 'gamification', 'prefs', 'streak',
+                 'referralFreeUntil']));
+      // NOTE: telegramVerified / telegramId / telegram / telegramLinkedAt
+      //       / role / banned / strikes / referralFreeUntil-admin are NOT
+      //       user-writable — the server (service account) sets them.
       allow delete: if false;
 
       match /inbox/{msg} {
@@ -76,8 +90,11 @@ service cloud.firestore {
     match /telegram_links/{token} {
       allow read, write: if false;                 // service account only
     }
+    match /telegram_users/{tgId} {
+      allow read, write: if false;                 // reverse map; service account only
+    }
     match /app_auth_codes/{code} {
-      allow read, write: if false;                 // temporary app auth codes; service account only
+      allow read, write: if false;                 // temporary app auth codes; service account only; deleted after 30 min
     }
     match /app/{ver} { allow read, write: if true; }
     match /contact_messages/{id} { allow read, write: if true; }

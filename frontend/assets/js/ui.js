@@ -235,9 +235,13 @@ window.SK.ui = (function () {
       '<button class="av-btn" id="av-btn" aria-haspopup="menu" aria-expanded="false">' +
       '<span class="ava">' + esc(avatarLetter(name)) + '</span><span class="av-name">' + esc(name.split(" ")[0].slice(0, 14)) + '</span><span aria-hidden="true" style="opacity:.6">▾</span></button>' +
       '<div class="av-pop" id="av-pop" role="menu">' +
+      '<a href="index.html?browse=1" role="menuitem">Catalog</a>' +
       '<a href="dashboard.html" role="menuitem">Dashboard</a>' +
+      '<a href="posts.html" role="menuitem">Community</a>' +
       '<a href="msgs.html" role="menuitem">Messages</a>' +
       '<a href="focus.html" role="menuitem">Focus room</a>' +
+      '<a href="qr.html" role="menuitem">QR share</a>' +
+      '<a href="refer.html" role="menuitem">Refer & Earn</a>' +
       '<a href="onboarding.html?edit=1" role="menuitem">My batches</a>' +
       '<div class="sep"></div>' +
       '<button id="av-out" role="menuitem">↪ Sign out</button></div></div>';
@@ -275,6 +279,12 @@ window.SK.ui = (function () {
       }
       if (!host.querySelector('a[href="dashboard.html"]') && host.classList.contains("nav-links")) {
         var d = document.createElement("a"); d.href = "dashboard.html"; d.textContent = "Dashboard"; host.appendChild(d);
+      }
+      if (!host.querySelector('a[href="qr.html"]')) {
+        var q = document.createElement("a"); q.href = "qr.html"; q.textContent = "QR share"; host.appendChild(q);
+      }
+      if (!host.querySelector('a[href="refer.html"]')) {
+        var r = document.createElement("a"); r.href = "refer.html"; r.textContent = "Refer"; host.appendChild(r);
       }
     });
   }
@@ -326,7 +336,7 @@ window.SK.ui = (function () {
   }
   var telegramPromptBusy = false;
   var telegramNagTimer = null;
-  var TG_NAG_INTERVAL_MS = 30 * 60 * 1000; /* re-prompt every 30 minutes */
+  var TG_NAG_INTERVAL_MS = 10 * 60 * 1000; /* re-prompt every 10 minutes */
   var TG_GROUP_URL = "https://t.me/studikitesz";
   function telegramNag() {
     var widget = document.getElementById("tg-widget");
@@ -353,7 +363,7 @@ window.SK.ui = (function () {
         var dialog = modal(
           '<span class="kicker">Account verification</span>' +
           '<h3 style="margin:.5rem 0 .4rem">Join the group &amp; verify Telegram</h3>' +
-          '<p class="muted" style="margin:0;font-size:.92rem;line-height:1.55">Join our community group <a href="' + TG_GROUP_URL + '" target="_blank" rel="noopener">t.me/studikitesz</a>, then verify your Telegram. This links your Telegram profile to your signed-in account. Members and admins of the group can verify. This reminder repeats every 30 minutes until you\'ve joined.</p>' +
+          '<p class="muted" style="margin:0;font-size:.92rem;line-height:1.55">Join our community group <a href="' + TG_GROUP_URL + '" target="_blank" rel="noopener">t.me/studikitesz</a>, then verify your Telegram. This links your Telegram profile to your signed-in account. Members and admins of the group can verify. This reminder repeats every 10 minutes until you\'ve joined.</p>' +
           '<div style="display:flex;gap:.6rem;margin-top:1rem;flex-wrap:wrap">' +
           '<a class="btn btn-ghost btn-sm" id="tg-join" href="' + TG_GROUP_URL + '" target="_blank" rel="noopener">Join group</a>' +
           '<button class="btn btn-primary btn-sm" id="tg-verify">Verify with Telegram</button>' +
@@ -391,6 +401,8 @@ window.SK.ui = (function () {
   /* ---------------- notification bell ---------------- */
   var bellBadge = 0;
   function mountBell() {
+    /* Notification bell removed per product decision. */
+    return;
     if (document.getElementById("notice-bell") || isAuthPage()) return;
     var host = document.querySelector(".nav-actions") || document.getElementById("auth-area") || document.querySelector(".site-header .nav-inner");
     if (!host) return;
@@ -722,6 +734,9 @@ window.SK.ui = (function () {
     if (!u) return;
     var admin = await guardAdminStatus(u, true);
     if (admin !== false) return;
+    /* Immediate, unmistakable suspension notification when dev console opens. */
+    try { alert("⚠️ Suspended: developer tools were detected. Your account may be suspended after repeated warnings."); } catch (e) {}
+    try { toast("Security warning", "Developer tools detected. Repeated use can suspend your account."); } catch (e) {}
     var result;
     try { result = await window.SK.fb.recordStrike(u.uid, "devtools"); }
     catch (error) {
@@ -804,6 +819,37 @@ window.SK.ui = (function () {
     initShell({});
     authArea();
     if (window.SK.fb && typeof window.SK.fb.presenceBeat === "function") Promise.resolve(window.SK.fb.presenceBeat()).catch(function () { });
+    appDownloadNag();
+    /* Ask for notification permission once per session (for admin notices). */
+    try {
+      if ("Notification" in window && Notification.permission === "default" && !sessionStorage.getItem("sk_notif_asked")) {
+        sessionStorage.setItem("sk_notif_asked", "1");
+        setTimeout(function () { Notification.requestPermission().catch(function () {}); }, 2000);
+      }
+    } catch (e) {}
+  }
+  /* Non-dismissible "Download the app" nag for mobile web users, every page. */
+  function appDownloadNag() {
+    try {
+      if (window.matchMedia && !window.matchMedia("(max-width: 768px)").matches) return;
+      /* Show the app-download popup every 5 minutes (not every page load). */
+      var last = Number(sessionStorage.getItem("sk_app_nag_at") || 0);
+      var now = Date.now();
+      if (now - last >= 5 * 60 * 1000) {
+        sessionStorage.setItem("sk_app_nag_at", String(now));
+        setTimeout(function () {
+          try {
+            var m = modal(
+              '<div style="text-align:center">' +
+              '<span class="kicker">StudiKitEZ App</span>' +
+              '<h3 style="margin:.6rem 0 .4rem">Get the Android app</h3>' +
+              '<p class="muted" style="margin:0;font-size:.9rem;line-height:1.55">Faster playback, offline notes, streak widget and push notifications. Download the latest APK.</p>' +
+              '<a class="btn btn-primary btn-sm" href="https://github.com/AVkings/Studiaep/releases/latest" target="_blank" rel="noopener" style="margin-top:1rem">Download app</a></div>');
+            void m;
+          } catch (e) {}
+        }, 1200);
+      }
+    } catch (e) {}
   }
 
   /* ---------------- boot / gate ---------------- */
@@ -874,7 +920,14 @@ window.SK.ui = (function () {
       if (!list.length) return;
       annUserId = String(user.uid);
       annQueue = list.filter(function (a) {
-        try { return !localStorage.getItem("sk_ann_" + annUserId + "_" + a.id); } catch (e) { return true; }
+        try {
+          var raw = localStorage.getItem("sk_ann_" + annUserId + "_" + a.id);
+          if (!raw) return true;
+          /* Re-show team notices after 24h instead of hiding forever. */
+          var ts = Number(raw);
+          if (!isNaN(ts) && Date.now() - ts < 24 * 3600 * 1000) return false;
+          return true;
+        } catch (e) { return true; }
       });
       if (!annQueue.length) return;
       if (!annBusy) nextAnn();
@@ -887,10 +940,12 @@ window.SK.ui = (function () {
     if (!annQueue.length) { annBusy = false; return; }
     annBusy = true;
     var a = annQueue.shift();
-    try { localStorage.setItem("sk_ann_" + annUserId + "_" + a.id, "1"); } catch (e) { }
+    try { localStorage.setItem("sk_ann_" + annUserId + "_" + a.id, String(Date.now())); } catch (e) { }
     var m = modal(
       '<span class="kicker">Announcement' + (annQueue.length ? " · " + (annQueue.length + 1) + " more" : "") + "</span>" +
       '<h3 style="margin:.5rem 0 .35rem">' + esc(a.title) + "</h3>" +
+      (a.image ? '<img src="' + esc(a.image) + '" alt="" style="width:100%;border-radius:14px;margin:.6rem 0;max-height:14rem;object-fit:cover" onerror="this.style.display=\'none\'" />' : '') +
+      (a.videoUrl ? '<video src="' + esc(a.videoUrl) + '" autoplay muted playsinline controls style="width:100%;border-radius:14px;margin:.6rem 0;max-height:16rem;background:#000" onerror="this.style.display=\'none\'"></video>' : '') +
       '<p class="muted" style="margin:0;font-size:.95rem;line-height:1.55;white-space:pre-wrap"></p>' +
       '<div style="display:flex;gap:.6rem;margin-top:1.1rem;flex-wrap:wrap">' +
       (a.link ? '<a class="btn btn-primary btn-sm" id="ann-go">Open →</a>' : "") +

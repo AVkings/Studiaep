@@ -5,7 +5,10 @@ import { api, fetch } from "sdk";
 
 export const GROUP_ID = "@studikitesz";
 export const GROUP_INVITE = "https://t.me/studikitesz";
-export const VERIFY_URL = "https://studikitesz.avnishrajurkar6.workers.dev/api/telegram/verify";
+const API_BASE = "https://studikitesz.studikitesz.workers.dev";
+export const VERIFY_URL = API_BASE + "/api/telegram/verify";
+export const UNLINK_URL = API_BASE + "/api/telegram/unlink";
+export const ME_URL = API_BASE + "/api/telegram/me";
 /* Optional: set the same value as TELEGRAM_BOT_SECRET in Vercel. Leave empty to
    rely on the single-use token alone. */
 export const BOT_SECRET = "";
@@ -76,10 +79,49 @@ export async function verifyToken(token, from) {
     if (response.ok && result && result.verified) return { ok: true };
     if (response.status === 404 || response.status === 410) return { ok: false, reason: "expired" };
     if (response.status === 409) return { ok: false, reason: "used" };
-    return { ok: false, reason: "failed" };
+    if (response.status === 403) return { ok: false, reason: "conflict", detail: (result && result.error) || "" };
+    return { ok: false, reason: "failed", detail: (result && result.error) || "" };
   } catch (error) {
     console.error("verifyToken failed", error && error.message);
     return { ok: false, reason: "offline" };
+  }
+}
+
+/* Opt out of telegram verification: remove the link from BOTH sides. */
+export async function unlink(from) {
+  try {
+    const headers = { "Content-Type": "application/json" };
+    if (BOT_SECRET) headers["x-sk-bot-secret"] = BOT_SECRET;
+    const response = await fetch(UNLINK_URL, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ telegramUserId: String(from.id) }),
+    });
+    const result = await response.json().catch(() => null);
+    if (response.ok && result && result.success) return { ok: true, wasLinked: !!(result.account || result.uid || result.wasLinked) };
+    return { ok: false };
+  } catch (error) {
+    console.error("unlink failed", error && error.message);
+    return { ok: false };
+  }
+}
+
+/* /me : who is this telegram user + which StudiKitEZ account is linked. */
+export async function whoami(from) {
+  try {
+    const headers = { "Content-Type": "application/json" };
+    if (BOT_SECRET) headers["x-sk-bot-secret"] = BOT_SECRET;
+    const response = await fetch(ME_URL, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ telegramUserId: String(from.id) }),
+    });
+    const result = await response.json().catch(() => null);
+    if (response.ok && result && result.success) return result;
+    return null;
+  } catch (error) {
+    console.error("whoami failed", error && error.message);
+    return null;
   }
 }
 
@@ -89,5 +131,6 @@ export function verifyMessage(result) {
   if (result.reason === "used") return "This link was already used. Request a fresh link from your StudiKitEZ account.";
   if (result.reason === "missing") return "Open the verification link from your signed-in StudiKitEZ account to link Telegram.";
   if (result.reason === "offline") return "Verification is temporarily unavailable. Please try again in a minute.";
+  if (result.reason === "conflict") return "🔒 This Telegram account is already linked to a different StudiKitEZ account. Send /signout there first, then verify again.";
   return "We couldn't verify this account. Request a fresh link from StudiKitEZ.";
 }

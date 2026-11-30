@@ -2,17 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23111827%27/%3E%3Cpath d=%27M14 18h9l9 22 9-22h9L38 50h-12L14 18z%27 fill=%27white%27/%3E%3C/svg%3E" />
 <meta name="theme-color" content="#090909" />
 <title>Admin — StudiKitEZ</title>
 <meta name="generator" content="AVkings Engine" />
 <meta name="robots" content="noindex, nofollow" />
-<meta name="sk-backend" content="https://studikitesz.avnishrajurkar6.workers.dev" />
+<meta name="sk-backend" content="" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <script src="assets/js/theme.js"></script>
 <link rel="stylesheet" href="assets/css/main.css" />
+<script src="assets/js/seo.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -69,7 +70,7 @@
       </div>
       <div class="tbl-wrap" style="margin-top:.7rem;max-height:24rem;overflow-y:auto">
         <table class="tbl">
-          <thead><tr><th>User</th><th>Status</th><th>Subscription</th><th>Actions</th></tr></thead>
+          <thead><tr><th>User</th><th>Status</th><th>Last active</th><th>Subscription</th><th>Actions</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
       </div>
@@ -139,6 +140,8 @@
       <p class="sub" style="margin-top:.5rem">Notices appear in every user's notification bell. Target everyone or one user, with a timer and view limit.</p>
       <input class="input" id="nt-title" placeholder="Notice title" style="font-size:.84rem;margin-top:.6rem" />
       <textarea class="input" id="nt-body" rows="2" placeholder="Message" style="font-size:.84rem;margin-top:.4rem"></textarea>
+      <input class="input" id="nt-image" placeholder="Banner image URL (optional, for popup)" style="font-size:.84rem;margin-top:.4rem" />
+      <input class="input" id="nt-video" placeholder="Video URL (optional, auto-plays on entry)" style="font-size:.84rem;margin-top:.4rem" />
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;margin-top:.5rem">
         <input class="input" id="nt-uid" placeholder="User ID (blank = all)" style="font-size:.8rem" />
         <input class="input" id="nt-hours" type="number" min="0" max="8760" value="0" placeholder="Hours" style="font-size:.8rem" />
@@ -282,7 +285,7 @@
       var tr = document.createElement("tr");
       tr.innerHTML =
         "<td><div style='font-weight:700'></div><div class='mono muted' style='font-size:.68rem'></div></td>" +
-        "<td></td><td></td>" +
+        "<td></td><td class='mono muted' style='font-size:.68rem'></td><td></td>" +
         "<td><div style='display:flex;gap:.4rem;flex-wrap:wrap;align-items:center'>" +
         "<button class='btn " + (u.banned ? "btn-secondary" : "btn-danger") + " btn-sm' data-a='ban'>" + (u.banned ? "Unban" : "Ban") + "</button>" +
         "<select class='input' data-a='plan' style='min-height:34px;font-size:.75rem;padding:.2rem .4rem'><option value=''>Plan…</option><option value='trial'>Trial 24h</option><option value='monthly'>Monthly 30d</option><option value='lifetime'>Lifetime</option><option value='__revoke__'>Revoke</option></select>" +
@@ -294,7 +297,8 @@
       tr.children[0].children[0].textContent = u.displayName || "(no name)";
       tr.children[0].children[1].textContent = u.email || u.mobile || u.id;
       tr.children[1].innerHTML = (u.banned ? '<span class="chip bad">banned</span>' : '<span class="chip">ok</span>') + (u.role === "admin" ? ' <span class="chip adm">admin</span>' : "") + (u.leaderboardSuspended ? ' <span class="chip bad">leaderboard suspended</span>' : "");
-      tr.children[2].innerHTML = subLabel(u);
+      tr.children[2].textContent = u.lastLoginAt ? timeAgo(u.lastLoginAt) : "—";
+      tr.children[3].innerHTML = subLabel(u);
       var leaderboardButton = tr.querySelector("[data-a='leaderboard']");
       if (u.role === "admin") {
         leaderboardButton.disabled = true;
@@ -354,12 +358,12 @@
     else more.style.display = "none";
   }
   function loadUsers() {
-    document.getElementById("rows").innerHTML = "<tr><td colspan='4' class='muted'>Loading…</td></tr>";
+    document.getElementById("rows").innerHTML = "<tr><td colspan='5' class='muted'>Loading…</td></tr>";
     F.getDocs(F.query(F.collection(db, "users"), F.orderBy("lastLoginAt", "desc"), F.limit(200))).then(function (snap) {
       users = [];
       snap.forEach(function (d) {
         var v = d.data() || {};
-        users.push({ id: d.id, email: v.email || "", mobile: v.mobile || "", displayName: v.displayName || "", banned: !!v.banned, role: v.role || "user", leaderboardSuspended: v.leaderboardSuspended === true, subscription: v.subscription || null });
+        users.push({ id: d.id, email: v.email || "", mobile: v.mobile || "", displayName: v.displayName || "", banned: !!v.banned, role: v.role || "user", leaderboardSuspended: v.leaderboardSuspended === true, subscription: v.subscription || null, lastLoginAt: v.lastLoginAt || v.activityAt || 0 });
       });
       renderStats(); render();
     }).catch(function () {
@@ -709,13 +713,15 @@
     var hours = Math.max(0, Math.min(8760, Number(document.getElementById("nt-hours").value) || 0));
     var views = Math.max(0, Math.min(999, Number(document.getElementById("nt-views").value) || 0));
     try {
+      var image = document.getElementById("nt-image").value.trim();
+      var video = document.getElementById("nt-video").value.trim();
       await fb.createNotice({
-        title: title, body: body,
+        title: title, body: body, image: image, videoUrl: video,
         audience: uid ? "user" : "all", uid: uid,
         expiresAt: hours ? Date.now() + hours * 3600000 : 0, maxViews: views
       });
       ui.toast("Published ✓", uid ? "Sent to one user" : "Sent to everyone");
-      ["nt-title", "nt-body", "nt-uid"].forEach(function (id) { document.getElementById(id).value = ""; });
+      ["nt-title", "nt-body", "nt-uid", "nt-image", "nt-video"].forEach(function (id) { document.getElementById(id).value = ""; });
       loadNotices();
     } catch (e) { ui.toast("Failed", (e && e.message) || "Write denied"); }
   });

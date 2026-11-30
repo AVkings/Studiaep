@@ -1,13 +1,13 @@
 /* Local dev only: serves frontend/ as web root. Never serves dotfiles.
    /api/* requests are proxied to the backend so localhost works end-to-end.
    Usage: node dev-server.js [port]   (default 8090)
-   Env: BACKEND=https://...  (default https://studikites.vercel.app) */
+   Env: BACKEND=https://...  (default https://studikitesz.studikitesz.workers.dev) */
 const http = require("http");
 const https = require("https");
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.join(__dirname, "frontend");
-const BACKEND = (process.env.BACKEND || "https://studikites.vercel.app").replace(/\/+$/, "");
+const BACKEND = (process.env.BACKEND || "https://studikitesz.studikitesz.workers.dev").replace(/\/+$/, "");
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",

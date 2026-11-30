@@ -6,12 +6,22 @@
   var meta = document.querySelector('meta[name="sk-backend"]');
   var override = "";
   try {
-    override = window.__SK_BACKEND_BASE_URL__ || (meta && meta.getAttribute("content")) || localStorage.getItem("sk_backend") || "";
+    // Same-origin by default (proxied via Pages function). Only honor an
+    // explicit override that points at a known first-party backend; never read
+    // a stale `sk_backend` from localStorage (it would bypass the same-origin
+    // cookie gate and break config loading).
+    // Same-origin by default (Pages function proxies /api/*). Honor only an
+    // explicit global override or meta; never a stale localStorage value.
+    override = window.__SK_BACKEND_BASE_URL__ || (meta && meta.getAttribute("content")) || "";
   } catch (e) { override = ""; }
-  window.__SK__.backendBaseUrl = String(override || "").replace(/\/+$/, "");
+  // Default to the Worker (cross-origin) now that the site token is sent as a
+  // header (immune to third-party cookie blocking). Empty meta keeps this.
+  var fallbackBackend = "https://studikitesz.studikitesz.workers.dev";
+  window.__SK__.backendBaseUrl = String(override || fallbackBackend).replace(/\/+$/, "");
   window.__SK__.batchesUrl = "batches.json";
   window.__SK__.telegramUrl = "https://t.me/Studikitesbot";
   window.__SK__.brand = "AVkings";
+  window.__SK__.siteUrl = window.__SK__.siteUrl || "https://studikitesz.pages.dev";
 
   /* Keep the early theme choice in place; theme.js sets it before styles load. */
   try {

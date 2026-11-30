@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23111827%27/%3E%3Cpath d=%27M14 18h9l9 22 9-22h9L38 50h-12L14 18z%27 fill=%27white%27/%3E%3C/svg%3E" />
 <title>Dashboard — StudiKitEZ</title>
 <meta name="description" content="Your learning home: progress, streaks, new lessons and the community lounge." />
-<meta name="sk-backend" content="https://studikitesz.avnishrajurkar6.workers.dev" />
+<meta name="sk-backend" content="" />
 <meta name="theme-color" content="#090909" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -24,10 +24,15 @@
   .lesson-row .txt { flex:1; min-width:0; }
   .lesson-row .txt b { font-size:.86rem; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .chat-mini { display:flex; flex-direction:column; gap:.4rem; max-height:15rem; overflow-y:auto; padding-right:.2rem; }
+  .heat { overflow-x:auto; max-width:100%; }
+  #leaderboard { overflow-x:auto; max-width:100%; }
+  #heatmap { overflow-x:auto; max-width:100%; }
   .remind-row { display:flex; align-items:center; gap:.6rem; margin-top:.7rem; }
+  @media (max-width: 640px) { .heat, #heatmap, #leaderboard { overflow-x:auto; -webkit-overflow-scrolling:touch; } .stat-grid { grid-template-columns: repeat(2,1fr); } .bento { display:block; } }
   .day-pill { display:inline-flex; align-items:center; gap:.35rem; border-radius:999px; padding:.3rem .7rem; background:var(--accent-soft); color:#97590a; font-size:.78rem; font-weight:800; }
   @media (prefers-color-scheme: dark) { .day-pill { color:#ffc46b; } }
 </style>
+<script src="assets/js/seo.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -65,8 +70,9 @@
         <h1 id="greet">Namaste, learner </h1>
         <p id="sub">Small steps every day add up. Here's where you left off.</p>
         <div class="hero-actions">
-          <a class="btn btn-primary" id="continue-btn" href="index.html">Continue learning →</a>
-          <a class="btn btn-secondary" href="onboarding.html?edit=1">My batches</a>
+          <a class="btn btn-primary" id="continue-btn" href="index.html?browse=1">Continue learning →</a>
+          <button class="btn btn-secondary" id="change-batches" type="button">Change my batches</button>
+          <a class="btn btn-secondary" href="index.html?browse=1">Browse catalog</a>
           <span class="day-pill" id="streak-pill">0 day streak</span>
         </div>
       </div>
@@ -82,9 +88,19 @@
 
   <div class="bento">
     <section class="panel span-8 reveal" aria-labelledby="cont-title">
-      <div class="row-head" style="justify-content:space-between"><div><span class="kicker">Continue learning</span><h2 id="cont-title" style="font-size:1.1rem">Pick up where you left off</h2></div><a class="btn btn-ghost btn-sm" href="index.html">All batches →</a></div>
+      <div class="row-head" style="justify-content:space-between"><div><span class="kicker">Continue learning</span><h2 id="cont-title" style="font-size:1.1rem">Pick up where you left off</h2></div><a class="btn btn-ghost btn-sm" href="index.html?browse=1">All batches →</a></div>
       <div id="continue-body" style="margin-top:.7rem"><div class="skel" style="height:5rem;border-radius:12px"></div></div>
     </section>
+
+    <!-- Quick batch-change modal -->
+    <div id="batch-modal" style="display:none;position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);place-items:center;padding:1rem">
+      <div class="panel" style="max-width:34rem;width:100%;max-height:80vh;overflow:auto">
+        <div class="row-head" style="justify-content:space-between"><h3 style="margin:0">Change my batches</h3><button class="btn btn-ghost btn-sm" id="batch-modal-close" type="button">✕</button></div>
+        <p class="muted" style="font-size:.82rem;margin:.4rem 0 .8rem">Pick the batches you're studying. Saves instantly — no full onboarding.</p>
+        <div id="batch-modal-list" style="display:grid;gap:.4rem;max-height:52vh;overflow:auto"></div>
+        <div class="act-bar" style="margin-top:.8rem"><button class="btn btn-primary btn-sm" id="batch-modal-save" type="button">Save</button><button class="btn btn-ghost btn-sm" id="batch-modal-cancel" type="button">Cancel</button></div>
+      </div>
+    </div>
 
     <section class="panel span-4 reveal" aria-labelledby="streak-title">
       <span class="kicker warm">Consistency</span><h2 id="streak-title" style="font-size:1.1rem">Your activity</h2>
@@ -243,6 +259,22 @@
       console.warn(e);
     }
     ui.load(false);
+    /* Referral nudge popup (once per session). */
+    try {
+      if (!sessionStorage.getItem("sk_ref_nag")) {
+        sessionStorage.setItem("sk_ref_nag", "1");
+        setTimeout(function () {
+          var m = ui.modal(
+            '<span class="kicker">Refer & Earn</span>' +
+            '<h3 style="margin:.5rem 0 .4rem">Invite friends, earn digital rewards</h3>' +
+            '<p class="muted" style="margin:0;font-size:.9rem;line-height:1.55">Share your referral link. When a friend signs in and learns, you earn <b>1 free premium day</b> (a digital reward). <a href="refer.html">Open Refer &amp; Earn →</a></p>' +
+            '<div style="display:flex;gap:.6rem;margin-top:1rem;flex-wrap:wrap"><a class="btn btn-primary btn-sm" href="refer.html">Refer now</a><button class="btn btn-ghost btn-sm" id="ref-nag-x">Later</button></div>'
+          );
+          var x = m && m.querySelector("#ref-nag-x");
+          if (x) x.addEventListener("click", function () { try { ui.closeModal(); } catch (e) {} });
+        }, 1500);
+      }
+    } catch (e) {}
   }
 
   async function heatmap() {
@@ -456,6 +488,42 @@
       }
     });
   }
+  async function batchModal() {
+    var modal = document.getElementById("batch-modal");
+    var list = document.getElementById("batch-modal-list");
+    modal.style.display = "grid";
+    list.innerHTML = '<div class="muted">Loading batches…</div>';
+    var d = await fb.userDoc(user.uid).catch(function () { return null; });
+    var o = (d && d.onboarding) || {};
+    var mine = Array.isArray(o.batches) ? o.batches.map(String) : [];
+    var displayName = String((d && (d.displayName || d.name)) || (user && user.displayName) || "").trim();
+    var contactMobile = String((d && (d.contactMobile || (o && o.contactMobile))) || "").replace(/\D/g, "").slice(-10);
+    var all = await api.allBatches().catch(function () { return []; });
+    list.innerHTML = "";
+    all.forEach(function (b) {
+      var row = document.createElement("label");
+      row.style.cssText = "display:flex;align-items:center;gap:.6rem;padding:.5rem .6rem;border:1px solid var(--line);border-radius:12px;cursor:pointer";
+      var cb = document.createElement("input");
+      cb.type = "checkbox"; cb.value = b.id; cb.checked = mine.indexOf(String(b.id)) >= 0;
+      var txt = document.createElement("span"); txt.textContent = b.title; txt.style.cssText = "font-size:.85rem;font-weight:600";
+      row.appendChild(cb); row.appendChild(txt);
+      list.appendChild(row);
+    });
+    document.getElementById("batch-modal-close").onclick = document.getElementById("batch-modal-cancel").onclick = function () { modal.style.display = "none"; };
+    document.getElementById("batch-modal-save").onclick = async function () {
+      var btn = this; btn.disabled = true;
+      try {
+        var sel = Array.from(list.querySelectorAll("input[type=checkbox]:checked")).map(function (x) { return x.value; });
+        if (!sel.length) { ui.toast("Pick at least one batch", "Choose one or more batches"); btn.disabled = false; return; }
+        await fb.saveOnboarding(user.uid, { displayName: displayName || "Learner", contactMobile: contactMobile, batches: sel });
+        ui.toast("Saved", "Your batches were updated");
+        modal.style.display = "none";
+        location.reload();
+      } catch (e) { ui.toast("Could not save", e.message || "Try again"); btn.disabled = false; }
+    };
+  }
+  document.getElementById("change-batches").addEventListener("click", batchModal);
+
   async function preferences() {
     var d = await fb.userDoc(user.uid).catch(function () { return null; });
     var o = (d && d.onboarding) || {};

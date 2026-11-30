@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23111827%27/%3E%3Cpath d=%27M14 18h9l9 22 9-22h9L38 50h-12L14 18z%27 fill=%27white%27/%3E%3C/svg%3E" />
 <title>StudiKitEZ — Learn something great today</title>
 <meta name="description" content="Curated batches, free first lectures, live classes and notes. Learn calmly with StudiKitEZ." />
-<meta name="sk-backend" content="https://studikitesz.avnishrajurkar6.workers.dev" />
+<meta name="sk-backend" content="" />
 <meta name="theme-color" content="#090909" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="StudiKitEZ" />
@@ -126,6 +126,7 @@
     .hero-art { aspect-ratio:1.7; min-height:0; }
   }
 </style>
+<script src="assets/js/seo.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -204,11 +205,23 @@
 (function () {
   var ui = SK.ui, api = SK.api, fb = SK.fb;
   var all = [], shown = 24, filter = "", query = "";
-  /* Signed-in learners land on their dashboard; ?browse=1 keeps the catalog. */
-  if (!/[?&]browse=1/.test(location.search)) {
-    fb.currentUser().then(function (u) {
-      if (u) { location.replace("dashboard.html"); }
-    }).catch(function () {});
+  /* Signed-in learners land on their dashboard ONCE per session on a bare
+     home visit; but they can ALWAYS view other courses: ?browse=1, #catalog,
+     any course link, or the persistent "Catalog" nav keep the catalog open.
+     Never hijack when the user clearly wants to browse; use location.assign
+     (not replace) so Back still works. */
+  var wantsCatalog = /[?&](browse|catalog)=?1?/.test(location.search) || location.hash === "#catalog" || /catalog/i.test(location.hash);
+  if (!wantsCatalog) {
+    var alreadyRouted = false;
+    try { alreadyRouted = sessionStorage.getItem("sk_home_routed") === "1"; } catch (e) {}
+    if (!alreadyRouted) {
+      fb.currentUser().then(function (u) {
+        if (u) {
+          try { sessionStorage.setItem("sk_home_routed", "1"); } catch (e) {}
+          location.assign("dashboard.html");
+        }
+      }).catch(function () {});
+    }
   }
   ui.boot({ status: "Loading catalog…" }).catch(function () {});
   ui.nav(); ui.telegram(); ui.telegramNag();

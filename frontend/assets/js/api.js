@@ -5,6 +5,25 @@ window.SK = window.SK || {};
 window.SK.api = (function () {
   function base() { return (window.__SK__ && window.__SK__.backendBaseUrl) || ""; }
 
+  /* First-party site cookie bootstrap (backend issues signed `sk_site`). */
+  var siteBootPromise = null;
+  var siteToken = "";
+  try { siteToken = localStorage.getItem("sk_site_token") || ""; } catch (e) { siteToken = ""; }
+  function ensureSite(force) {
+    if (force) siteBootPromise = null;
+    if (siteBootPromise && !force) return siteBootPromise;
+    siteBootPromise = fetch(base() + "/api/site/boot", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "include",
+      cache: "no-store"
+    }).then(function (r) { return r.json().catch(function(){return {};}); }).then(function (j) {
+      if (j && j.token) { siteToken = j.token; try { localStorage.setItem("sk_site_token", j.token); } catch (e) {} }
+      return true;
+    }).catch(function () { siteBootPromise = null; return false; });
+    return siteBootPromise;
+  }
+
   async function req(method, path, opts) {
     opts = opts || {};
     var url = base() + path;
@@ -15,18 +34,38 @@ window.SK.api = (function () {
     var c = new AbortController();
     var timer = setTimeout(function () { c.abort(); }, opts.timeout || 20000);
     try {
+      // Ensure first-party site cookie before hitting protected /api routes.
+      if (path.indexOf("/api/") === 0 || url.indexOf("/api/") >= 0) {
+        try { await ensureSite(); } catch (e) {}
+      }
       var res = await fetch(url, {
         method: method,
         headers: Object.assign(
           { Accept: "application/json" },
+          siteToken ? { "X-SK-Site": siteToken } : {},
           opts.body !== undefined ? { "Content-Type": "application/json" } : {},
           opts.headers || {}
         ),
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
         signal: c.signal,
-        credentials: "omit",
+        credentials: "include",
         cache: "no-store"
       });
+      // Stale session (e.g. after secret rotation) -> clear and re-login.
+      if (res.status === 401) {
+        try {
+          var txt = await res.clone().text();
+          if (/invalid session/i.test(txt)) {
+            try { localStorage.removeItem("sk_session"); localStorage.removeItem("studybee_token"); localStorage.removeItem("studybee_mobile"); } catch (e) {}
+          }
+        } catch (e) {}
+      }
+      // If rejected for missing site cookie, re-boot once and retry.
+      if (res.status === 403 && !opts._retried) {
+        try { await ensureSite(true); } catch (e) {}
+        clearTimeout(timer);
+        return req(method, path, Object.assign({}, opts, { _retried: true }));
+      }
       var text = await res.text();
       var json = null;
       try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
@@ -143,9 +182,20 @@ window.SK.api = (function () {
 
   function live(courseId, type, key, deviceId, headers) {
     return req("GET", "/api/media/live", {
-      params: { course_id: String(courseId), type: String(type || "1"), key: key, device_id: deviceId },
+      params: { course_id: String(courseId), type: String(type == null ? "1" : type), key: key || "", device_id: deviceId || "" },
       headers: headers
-    }).then(function (j) { return Array.isArray(j.data) ? j.data : []; });
+    }).then(function (j) {
+      var data = j.data || {};
+      var t = String(type == null ? "1" : type);
+      if (Array.isArray(data)) return data;                                  // tolerate array shape
+      if (t === "0") return Array.isArray(data.upcoming_classes) ? data.upcoming_classes : [];
+      if (t === "2") return Array.isArray(data.live_classes) ? data.live_classes : [];
+      return Array.isArray(data.live_classes) ? data.live_classes : [];
+    });
+  }
+  /* Full schedule {success,course_id,counts,data:{live_classes,upcoming_classes}} (livex.php shape). */
+  function liveSchedule(courseId, headers) {
+    return req("GET", "/api/media/live", { params: { course_id: String(courseId), _t: String(Date.now()) }, headers: headers });
   }
 
   function sendOtp(mobile, deviceId) { return req("POST", "/api/auth/send-otp", { body: { mobile: mobile, deviceId: deviceId } }); }
@@ -256,6 +306,16 @@ window.SK.api = (function () {
     } catch (e) { return []; }
   }
 
+  /* Server-authoritative daily streak counter. */
+  async function session(action) {
+    var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
+    return req("POST", "/api/auth/session", { headers: headers, body: { action: action || "create" }, timeout: 12000 });
+  }
+  async function streak(action, data) {
+    var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
+    return req("POST", "/api/auth/streak", { headers: headers, body: Object.assign({ action: action || "touch" }, data || {}), timeout: 12000 });
+  }
+
   /* Server-side strike counter (devtools guard). */
   async function strike(reason) {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
@@ -267,11 +327,11 @@ window.SK.api = (function () {
   }
 
   return {
-    request: req, getConfig: getConfig, catalog: catalog, allBatches: allBatches,
-    content: content, play: play, live: live,
+    request: req, ensureSite: ensureSite, getConfig: getConfig, catalog: catalog, allBatches: allBatches,
+    content: content, play: play, live: live, liveSchedule: liveSchedule, session: session,
     sendOtp: sendOtp, verifyOtp: verifyOtp, isAdmin: isAdmin, createTelegramLink: createTelegramLink,
     updateLeaderboardProfile: updateLeaderboardProfile, suspendLeaderboardUser: suspendLeaderboardUser,
-    phoneProfile: phoneProfile, aiChat: aiChat, brand: brand, strike: strike,
+    phoneProfile: phoneProfile, aiChat: aiChat, brand: brand, strike: strike, streak: streak,
     freePreviewId: freePreviewId, isFreePreview: isFreePreview,
     deviceId: deviceId, validMobile: validMobile, fmtDur: fmtDur, parseLinks: parseLinks
   };

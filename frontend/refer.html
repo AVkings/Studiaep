@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Refer & Earn — StudiKitEZ</title>
+<meta name="description" content="Refer friends to StudiKitEZ. When they sign in and learn, you earn digital rewards — free premium days." />
+<meta name="sk-backend" content="" />
+<meta name="theme-color" content="#090909" />
+<script src="assets/js/theme.js"></script>
+<link rel="stylesheet" href="assets/css/main.css" />
+<script src="assets/js/seo.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="nav-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">S</span><span>StudiKitEZ</span></a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="index.html?browse=1">Catalog</a><a href="dashboard.html">Dashboard</a>
+      <a href="refer.html" class="on">Refer & Earn</a>
+    </nav>
+    <span class="nav-spacer"></span>
+    <span class="nav-actions" id="auth-area"></span>
+    <button class="iconbtn menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false">☰</button>
+  </div>
+  <nav class="mobile-menu" id="mobile-menu" aria-label="Mobile">
+    <a href="index.html?browse=1">Catalog</a><a href="dashboard.html">Dashboard</a><a href="refer.html" class="on">Refer & Earn</a>
+  </nav>
+</header>
+
+<main class="page" id="main"><div class="wrap" style="max-width:44rem">
+  <section class="panel anim-rise" style="padding:clamp(1.2rem,4vw,2rem)">
+    <span class="kicker">Refer & Earn</span>
+    <h1 style="margin:.3rem 0 .4rem">Invite friends, earn digital rewards</h1>
+    <p class="muted" style="margin:.2rem 0 1rem">Share your referral link. When a friend signs in and starts learning, you earn <b>1 free premium day</b> per referral — a digital reward added to your account. The more you refer, the more you earn.</p>
+
+    <div class="support-box" style="margin:1rem 0">
+      <b style="font-size:.8rem">Your referral link</b>
+      <div id="ref-link" class="mono" style="margin:.4rem 0;word-break:break-all;font-size:.78rem">Loading…</div>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+        <button class="btn btn-primary btn-sm" id="ref-copy" type="button">Copy link</button>
+        <button class="btn btn-secondary btn-sm" id="ref-share" type="button">Share</button>
+        <button class="btn btn-ghost btn-sm" id="ref-claim" type="button">Claim rewards</button>
+      </div>
+    </div>
+
+    <div class="stat-grid" style="margin:1rem 0">
+      <section class="panel stat-card"><div class="row"><span class="stat-ico">R</span><span class="stat-label">Referrals</span></div><span class="stat-num" id="ref-count">0</span></section>
+      <section class="panel stat-card"><div class="row"><span class="stat-ico warm">★</span><span class="stat-label">Free days earned</span></div><span class="stat-num" id="ref-days">0</span></section>
+    </div>
+
+    <h3 style="margin:1.2rem 0 .4rem;font-size:1rem">How it works</h3>
+    <ol style="margin:0;padding-left:1.2rem;color:var(--muted);font-size:.9rem;line-height:1.7">
+      <li>Copy your referral link and share it with friends.</li>
+      <li>They open the link, <b>sign in</b> and complete onboarding.</li>
+      <li>Each verified sign-in counts as one referral.</li>
+      <li>Claim your rewards here — you get <b>1 free premium day</b> per referral (digital reward).</li>
+    </ol>
+    <p class="muted" style="font-size:.78rem;margin-top:.8rem">Rewards are digital (premium access days) and added to your account automatically. Self-referrals are not counted.</p>
+  </section>
+</div></main>
+
+<div id="toast-root" aria-live="polite"></div>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/firebase.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>
+(function () {
+  var ui = SK.ui, fb = SK.fb;
+  ui.boot({ login: true, status: "Loading referrals…" }).catch(function () {});
+  ui.nav(); ui.authArea();
+  fb.requireLogin("refer.html").then(function (u) {
+    ui.load(false);
+    var link = (window.__SK__.siteUrl || location.origin) + "/?ref=" + encodeURIComponent(u.uid);
+    document.getElementById("ref-link").textContent = link;
+    document.getElementById("ref-copy").addEventListener("click", function () {
+      (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { ui.toast("Copied", "Share it anywhere"); }).catch(function () { prompt("Copy link:", link); });
+    });
+    document.getElementById("ref-share").addEventListener("click", function () {
+      if (navigator.share) navigator.share({ title: "StudiKitEZ", text: "Learn with me on StudiKitEZ — first lecture free.", url: link }).catch(function () {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { ui.toast("Copied", "Share it anywhere"); });
+    });
+    document.getElementById("ref-claim").addEventListener("click", async function () {
+      var n = await fb.claimRewards().catch(function () { return 0; });
+      ui.toast(n ? ("Claimed " + n + " reward(s)") : "No new rewards", n ? "Free days added to your account" : "Share your link to earn more");
+      loadStats();
+    });
+    async function loadStats() {
+      var r = await fb.myReferrals().catch(function () { return { count: 0, freeDaysLeft: 0 }; });
+      document.getElementById("ref-count").textContent = r.count || 0;
+      document.getElementById("ref-days").textContent = r.freeDaysLeft || 0;
+    }
+    loadStats();
+  }).catch(function () { ui.load(false); });
+})();
+</script>
+</body>
+</html>
