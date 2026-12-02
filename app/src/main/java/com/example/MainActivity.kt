@@ -72,6 +72,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -181,6 +182,7 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
   val focusToday by viewModel.focusSessionsToday.collectAsStateWithLifecycle()
   val session by viewModel.sessionFlow.collectAsStateWithLifecycle()
   val lifecycleOwner = LocalLifecycleOwner.current
+  val latestUi = rememberUpdatedState(ui)
 
   val snackbarHostState = remember { SnackbarHostState() }
   val scheme = MaterialTheme.colorScheme
@@ -191,6 +193,17 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) viewModel.onAppForeground()
       if (event == Lifecycle.Event.ON_PAUSE) viewModel.onAppBackground()
+      if (event == Lifecycle.Event.ON_STOP) {
+        val currentUi = latestUi.value
+        if (currentUi.gate != AuthGate.Loading) {
+          val profile = when (val gate = currentUi.gate) {
+            is AuthGate.Ready -> gate.profile
+            is AuthGate.NeedsOnboarding -> gate.profile
+            else -> null
+          }
+          LauncherIconController.apply(context, profile, currentUi.profileEffects)
+        }
+      }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -227,15 +240,6 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
         notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
       }
     }
-  }
-
-  LaunchedEffect(ui.gate, ui.profileEffects) {
-    val profile = when (val gate = ui.gate) {
-      is AuthGate.Ready -> gate.profile
-      is AuthGate.NeedsOnboarding -> gate.profile
-      else -> null
-    }
-    LauncherIconController.apply(context, profile, ui.profileEffects)
   }
 
   LaunchedEffect(ui.telegramUrlToOpen) {

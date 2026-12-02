@@ -14,6 +14,7 @@ object LauncherIconController {
     "ice" to "MainActivityIce",
     "rose" to "MainActivityRose",
   )
+  private val aliasPackage = MainActivity::class.java.name.substringBeforeLast('.')
 
   fun apply(context: Context, profile: UserProfile?, effects: List<ProfileEffectPreset>) {
     val effectId = profile
@@ -26,7 +27,13 @@ object LauncherIconController {
       else -> effects.firstOrNull { it.id == effectId }?.let { nearestPalette(it.startColor) } ?: "none"
     }
     val manager = context.packageManager
-    val selected = ComponentName(context, "${context.packageName}.${aliases.getValue(icon)}")
+    val selectedAlias = aliases.getValue(icon)
+    if (aliases.all { (key, alias) ->
+        isEnabled(context, manager, alias) == (key == icon)
+      }) {
+      return
+    }
+    val selected = ComponentName(context, "$aliasPackage.$selectedAlias")
     manager.setComponentEnabledSetting(
       selected,
       PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
@@ -34,10 +41,21 @@ object LauncherIconController {
     )
     aliases.filterKeys { it != icon }.values.forEach { alias ->
       manager.setComponentEnabledSetting(
-        ComponentName(context, "${context.packageName}.$alias"),
+        ComponentName(context, "$aliasPackage.$alias"),
         PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
         PackageManager.DONT_KILL_APP,
       )
+    }
+  }
+
+  private fun isEnabled(context: Context, manager: PackageManager, alias: String): Boolean {
+    val component = ComponentName(context, "$aliasPackage.$alias")
+    return when (manager.getComponentEnabledSetting(component)) {
+      PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+      PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+      PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+      PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED -> false
+      else -> alias == aliases.getValue("none")
     }
   }
 
