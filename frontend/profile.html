@@ -12,7 +12,7 @@
 <script src="assets/js/seo.js"></script>
 <style>
   .profile-hero { display:flex; gap:1.2rem; align-items:center; flex-wrap:wrap; }
-  .profile-ava { width:5.5rem; height:5.5rem; border-radius:50%; display:grid; place-items:center; font-weight:900; font-size:2rem; color:#fff; background:linear-gradient(140deg,var(--primary),var(--pink)); flex:none; }
+  .profile-ava { width:5.5rem; height:5.5rem; border-radius:50%; display:grid; place-items:center; font-weight:900; font-size:2rem; color:#fff; background:var(--primary); flex:none; }
   .profile-ava.verified { box-shadow:0 0 0 3px var(--success); }
   .verified-tick { display:inline-flex; align-items:center; gap:.25rem; font-size:.72rem; font-weight:800; color:var(--success); background:var(--success-soft); border-radius:999px; padding:.15rem .5rem; }
   .like-btn { transition: transform .25s cubic-bezier(.34,1.56,.64,1); }
@@ -21,6 +21,7 @@
   @keyframes burst { 0% { opacity:1; transform:translate(-50%,-50%) scale(.6); } 100% { opacity:0; transform:translate(-50%,-120%) scale(1.6); } }
   .color-dot { width:1.6rem; height:1.6rem; border-radius:50%; border:2px solid var(--line); cursor:pointer; }
   .color-dot.on { border-color:var(--primary); box-shadow:var(--ring); }
+  .premium-detail { font-size:.75rem; margin:.3rem 0 0; color:var(--muted); }
   @media (max-width:640px) { .profile-hero { flex-direction:column; align-items:flex-start; } .profile-ava { width:4.5rem; height:4.5rem; font-size:1.6rem; } }
 </style>
 </head>
@@ -94,22 +95,38 @@
     var font = d.profileFont || "default";
     var nameColor = d.nameColor || "";
     var tickColor = d.tickColor || "";
+    var profileEffect = d.profileEffect || "none";
     var verified = d.telegramVerified === true || d.role === "admin";
     var likes = Number(d.likes || 0);
     var sub = d.subscription || null;
-    var premium = d.role === "admin" || !!(sub && (sub.active === true || sub.plan) && (!sub.expiry || Number(sub.expiry) > Date.now()));
+    var expiry = sub && Number(sub.expiry);
+    if (expiry && expiry < 1e10) expiry *= 1000;
+    var premium = d.role === "admin" || !!(sub && (sub.active === true || sub.plan) && (!expiry || expiry > Date.now()));
     var name = d.displayName || d.name || "Learner";
-    var fontCss = FONTS[font] || FONTS.default;
+    var premiumLabel = d.role === "admin" ? "Admin access" : "Premium member";
+    var premiumPlan = sub && sub.plan ? String(sub.plan) : "";
+    var expiryLabel = expiry ? new Date(expiry).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
+    var allBatches = [];
+    try { allBatches = await api.allBatches(); } catch (e) { console.error("Could not resolve profile batches", e); }
+    var batches = (d.onboarding && d.onboarding.batches) || [];
+    var batchLabels = batches.map(function (batchValue) {
+      var batchId = batchValue && typeof batchValue === "object" ? (batchValue.id || batchValue.courseId) : batchValue;
+      var batch = allBatches.find(function (item) { return String(item.id) === String(batchId); });
+      if (batch) return batch.title || batch.name || "";
+      if (batchValue && typeof batchValue === "object") return batchValue.title || batchValue.name || "";
+      return /^\D/.test(String(batchId)) ? String(batchId) : "";
+    }).filter(Boolean);
 
     var html = '<section class="profile-cover anim-rise">' +
       '<div class="profile-hero">' +
         '<div class="profile-ava ' + (verified ? "verified" : "") + '" style="background:' + ui.esc(color) + (verified && tickColor ? ";box-shadow:0 0 0 3px " + ui.esc(tickColor) : "") + '">' + ui.esc(String(name).charAt(0).toUpperCase()) + '</div>' +
         '<div style="flex:1;min-width:0">' +
           '<div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">' +
-            '<h1 style="margin:0;font-size:1.6rem;font-family:' + fontCss + (nameColor ? ";color:" + ui.esc(nameColor) : "") + '">' + ui.esc(name) + '</h1>' +
+            '<h1 id="profile-name" style="margin:0;font-size:1.6rem">' + ui.esc(name) + '</h1>' +
             (verified ? '<span class="verified-tick" style="' + (tickColor ? "background:" + ui.esc(tickColor) : "") + '">✓ Verified</span>' : '') +
-            (premium ? '<span class="premium-badge">★ Premium</span>' : '') +
+            (premium ? '<span class="premium-badge">' + ui.esc(premiumLabel) + '</span>' : '') +
           '</div>' +
+          (premium ? '<p class="premium-detail">' + ui.esc(premiumPlan ? premiumPlan + " plan" : premiumLabel) + (expiryLabel ? ' · Active through ' + ui.esc(expiryLabel) : '') + '</p>' : '') +
           (d.username ? '<div class="muted" style="font-size:.82rem;margin:.2rem 0">@' + ui.esc(d.username) + '</div>' : '') +
           (d.bio ? '<p class="muted" style="font-size:.86rem;margin:.35rem 0 0;white-space:pre-wrap">' + ui.esc(d.bio) + '</p>' : '') +
           '<div class="profile-stats">' +
@@ -118,7 +135,7 @@
             '<div><b>' + likes + '</b><span>Likes</span></div>' +
           '</div>' +
         '</div>' +
-        (isMe ? '<a class="btn btn-ghost btn-sm" href="qr.html">QR share</a>' : '<button class="btn btn-primary btn-sm like-btn" id="like-btn" type="button">♥ Like</button>') +
+        (isMe ? '<a class="btn btn-ghost btn-sm" href="qr.html">QR share</a>' : '<button class="btn btn-primary btn-sm like-btn" id="like-btn" type="button">Like</button>') +
       '</div>' +
     '</section>';
 
@@ -149,22 +166,33 @@
             ['','#16b364','#6d5ef8','#0ea5e9','#f59e0b','#ff5c8a'].map(function (c) {
               return '<span class="color-dot ' + (c === tickColor ? "on" : "") + '" data-color="' + c + '" style="background:' + (c || "transparent") + ';' + (c ? "" : "border-style:dashed") + '"></span>';
             }).join("") + '</div>'
+          + '<label class="field" for="pf-effect" style="margin-top:.6rem">Name effect</label>' +
+          '<select class="input" id="pf-effect">' +
+            '<option value="none"' + (profileEffect === "none" ? " selected" : "") + '>None</option>' +
+            '<option value="gold"' + (profileEffect === "gold" ? " selected" : "") + '>Gold shimmer</option>' +
+            '<option value="ice"' + (profileEffect === "ice" ? " selected" : "") + '>Ice glow</option>' +
+            '<option value="rose"' + (profileEffect === "rose" ? " selected" : "") + '>Rose shimmer</option>' +
+          '</select>'
         ) : (
-          '<div class="premium-locked" style="margin-top:.8rem"><b style="font-size:.9rem">Premium styles</b><p class="muted" style="font-size:.8rem;margin:.2rem 0 .6rem">Choose your font, name colour and verified-tick colour. Start a 7-day free trial from your dashboard.</p><a class="btn btn-primary btn-sm" href="dashboard.html">Open dashboard →</a></div>'
+          '<div class="premium-locked" style="margin-top:.8rem"><b style="font-size:.9rem">Premium styles</b><p class="muted" style="font-size:.8rem;margin:.2rem 0 .6rem">Choose a font, colour, or animated name effect. Start a 7-day free trial from your dashboard.</p><a class="btn btn-primary btn-sm" href="dashboard.html">Open dashboard →</a></div>'
         )) +
         '<button class="btn btn-primary btn-sm btn-block" id="pf-save" style="margin-top:.8rem">Save profile</button>' +
         '<p class="mono muted" id="pf-status" style="font-size:.68rem;min-height:1em;margin:.4rem 0 0"></p>' +
       '</section>';
     }
 
-    var batches = (d.onboarding && d.onboarding.batches) || [];
-    if (batches.length) {
+    if (batchLabels.length) {
       html += '<section class="dash-section anim-rise" style="margin-top:1rem"><span class="section-kicker">Batches</span><div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem">' +
-        batches.map(function (b) { return '<span class="chip on">' + ui.esc(b) + '</span>'; }).join("") +
+        batchLabels.map(function (b) { return '<span class="chip on">' + ui.esc(b) + '</span>'; }).join("") +
         '</div></section>';
+    }
+    if (isMe) {
+      html += '<section class="dash-section anim-rise" style="margin-top:1rem"><div class="sec-head"><span class="section-kicker">Your study activity</span><span class="muted" id="profile-activity-meta" style="font-size:.75rem">Loading activity…</span></div><div class="heat" id="profile-heatmap" aria-label="Activity over the last 12 weeks"></div></section>';
     }
 
     root.innerHTML = html;
+    ui.applyProfileStyle(document.getElementById("profile-name"), d);
+    if (isMe) loadActivity(targetUid);
 
     var likeBtn = document.getElementById("like-btn");
     if (likeBtn) likeBtn.addEventListener("click", async function () {
@@ -185,7 +213,7 @@
     });
 
     if (isMe) {
-      var sel = { color: color, font: font, name: nameColor, tick: tickColor };
+      var sel = { color: color, font: font, name: nameColor, tick: tickColor, effect: profileEffect };
       function bindSwatch(id, key) {
         var wrap = document.getElementById(id);
         if (!wrap) return;
@@ -201,6 +229,8 @@
       bindSwatch("sw-tick", "tick");
       var fontSel = document.getElementById("pf-font");
       if (fontSel) fontSel.addEventListener("change", function () { sel.font = fontSel.value; });
+      var effectSel = document.getElementById("pf-effect");
+      if (effectSel) effectSel.addEventListener("change", function () { sel.effect = effectSel.value; });
       var saveBtn = document.getElementById("pf-save");
       if (saveBtn) saveBtn.addEventListener("click", async function () {
         var status = document.getElementById("pf-status");
@@ -211,7 +241,7 @@
             bio: document.getElementById("pf-bio").value,
             username: document.getElementById("pf-username").value
           };
-          if (premium) { payload.profileFont = sel.font; payload.nameColor = sel.name; payload.tickColor = sel.tick; }
+          if (premium) { payload.profileFont = sel.font; payload.nameColor = sel.name; payload.tickColor = sel.tick; payload.profileEffect = sel.effect; }
           var r = await api.customize(payload);
           if (r && r.success) {
             status.textContent = "Saved ✓";
@@ -222,6 +252,28 @@
           status.textContent = e.message || "Couldn't save"; saveBtn.disabled = false;
         }
       });
+    }
+  }
+  async function loadActivity(targetUid) {
+    var host = document.getElementById("profile-heatmap");
+    var meta = document.getElementById("profile-activity-meta");
+    if (!host || !meta) return;
+    try {
+      var summary = await fb.activitySummary(targetUid, 84);
+      var map = summary.map || {};
+      var today = new Date(), html = "";
+      var start = new Date(today); start.setDate(start.getDate() - 83);
+      for (var pad = 0; pad < start.getDay(); pad++) html += '<span style="opacity:.25" aria-hidden="true"></span>';
+      for (var day = new Date(start); day <= today; day.setDate(day.getDate() + 1)) {
+        var key = fb.dayKey(day), count = Number(map[key]) || 0;
+        var level = count <= 0 ? 0 : count < 3 ? 1 : count < 6 ? 2 : count < 10 ? 3 : 4;
+        html += '<span data-l="' + level + '" title="' + ui.esc(key) + ' · ' + count + ' activities" aria-label="' + ui.esc(key) + ': ' + count + ' activities"></span>';
+      }
+      host.innerHTML = html;
+      meta.textContent = (summary.active || 0) + " active days · " + (summary.streak || 0) + " day streak";
+    } catch (e) {
+      meta.textContent = "Activity unavailable";
+      console.error("Could not load profile activity", e);
     }
   }
 })();

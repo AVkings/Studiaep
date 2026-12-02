@@ -39,21 +39,40 @@
 </header>
 
 <main class="page" id="main"><div class="wrap">
-  <section class="focus-hero anim-rise">
+  <section id="room-lobby" class="focus-hero anim-rise">
     <div class="dash-hero-top">
       <div>
         <span class="section-kicker">Pomodoro · together</span>
         <h1 style="margin:.3rem 0 .2rem">Study together.</h1>
         <p class="muted" style="margin:0">Focus, rest, repeat. No video, no audio — just quiet accountability.</p>
       </div>
-      <div class="seg" id="mode-seg" role="tablist" aria-label="Session length">
-        <button data-m="25" class="on">25 / 5</button>
-        <button data-m="50">50 / 10</button>
-        <button data-m="90">90 / 15</button>
+    </div>
+    <div class="room-create">
+      <label class="section-kicker" for="room-name">Create a room or join with its name</label>
+      <div class="room-create-row">
+        <input class="input" id="room-name" placeholder="e.g. evening-study" aria-label="Room name" style="font-size:.88rem" />
+        <button class="btn btn-primary" id="room-join">Open room</button>
+      </div>
+      <p class="mono muted" style="font-size:.7rem;margin:.55rem 0 0">Anyone can create a room. Share its invite link so friends join the same timer.</p>
+    </div>
+  </section>
+
+  <section id="room-workspace" class="room-workspace" hidden>
+    <div class="room-workspace-head">
+      <div><span class="section-kicker">Focus room</span><h1 id="active-room-name" style="margin:.15rem 0 0"></h1></div>
+      <div class="room-head-actions">
+        <button class="btn btn-secondary btn-sm" id="room-invite" type="button">Copy invite link</button>
+        <button class="btn btn-ghost btn-sm" id="room-back" type="button">All rooms</button>
       </div>
     </div>
-    <div class="focus-timer-grid">
-      <div style="text-align:center">
+    <div class="room-workspace-grid">
+      <section class="room-clock-panel" aria-label="Focus timer">
+        <span class="section-kicker">Choose a session</span>
+        <div class="seg" id="mode-seg" role="tablist" aria-label="Session length">
+          <button data-m="25" class="on">25 / 5</button>
+          <button data-m="50">50 / 10</button>
+          <button data-m="90">90 / 15</button>
+        </div>
         <div class="timer-wrap">
           <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
             <circle class="bg" cx="100" cy="100" r="90" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0" />
@@ -63,54 +82,48 @@
         </div>
         <div class="mono muted" id="phase" style="font-size:.72rem;letter-spacing:.14em">READY · FOCUS NEXT</div>
         <div class="mono muted" id="sess-dots" style="font-size:.72rem;margin-top:.35rem;letter-spacing:.2em" aria-label="Sessions completed today"></div>
-        <div style="display:flex;gap:.5rem;justify-content:center;margin-top:1rem;flex-wrap:wrap">
+        <div class="room-timer-actions">
           <button class="btn btn-primary" id="t-start">Start</button>
           <button class="btn btn-secondary" id="t-reset">Reset</button>
           <button class="btn btn-ghost" id="t-sound" aria-pressed="false">Sound: off</button>
         </div>
         <div class="mono muted" style="font-size:.68rem;margin-top:.8rem" id="t-stats">sign in to track sessions</div>
-      </div>
-      <div class="glass-card" style="padding:1rem">
-        <span class="section-kicker">Your room</span>
-        <div class="row" style="gap:.5rem;margin:.5rem 0 .3rem">
-          <input class="input" id="room-name" placeholder="e.g. night-owls" aria-label="Room name" style="font-size:.88rem" />
-          <button class="btn btn-primary btn-sm" id="room-join">Create / join</button>
-        </div>
-        <button class="btn btn-secondary btn-sm btn-block" id="room-invite" type="button">🔗 Copy invite link</button>
-        <p class="mono muted" style="font-size:.65rem;margin:.55rem 0 0">Anyone can create a room. Share the invite link so friends join the same timer.</p>
-        <div class="divider"></div>
-        <span class="section-kicker">In this room <span class="live-dot"></span></span>
-        <div class="avatar-stack" id="avatars" style="margin:.4rem 0 .6rem"></div>
-        <div class="mono muted" id="member-line" style="font-size:.72rem">— studying</div>
-      </div>
+      </section>
+      <aside class="room-side-panel">
+        <section class="dash-section" aria-label="People in this room">
+          <div class="sec-head"><span class="section-kicker">Studying now</span><span class="live-dot"></span></div>
+          <div class="avatar-stack" id="avatars" style="margin:.4rem 0 .6rem"></div>
+          <div class="mono muted" id="member-line" style="font-size:.72rem">Waiting for members</div>
+          <div id="room-members" class="room-members"></div>
+        </section>
+        <section class="dash-section" aria-label="Room chat">
+          <div class="sec-head"><span class="section-kicker">Room chat</span></div>
+          <div id="room-msgs" class="room-messages" aria-live="polite"></div>
+          <div class="room-chat-composer">
+            <input class="input" id="room-input" placeholder="Message the room…" maxlength="300" aria-label="Room message" />
+            <button class="btn btn-primary btn-sm" id="room-send" aria-label="Send message">Send</button>
+          </div>
+          <p class="mono muted" id="room-chat-note" style="font-size:.65rem;display:none;margin:.5rem 0 0">Chat unavailable — check connection.</p>
+        </section>
+      </aside>
     </div>
   </section>
 
-  <div class="dash-shell" style="margin-top:1rem">
+  <div id="rooms-lobby" class="dash-shell" style="margin-top:1rem">
     <div>
-      <section class="dash-section anim-rise" aria-label="Room chat">
-        <div class="sec-head"><span class="section-kicker">Room chat · live</span></div>
-        <div id="room-msgs" style="max-height:20rem;overflow-y:auto;display:flex;flex-direction:column;gap:.5rem" aria-live="polite"></div>
-        <div style="display:flex;gap:.5rem;margin-top:.6rem">
-          <input class="input" id="room-input" placeholder="Message the room…" maxlength="300" aria-label="Room message" />
-          <button class="btn btn-primary btn-sm" id="room-send" aria-label="Send message">➤</button>
-        </div>
-        <p class="mono muted" id="room-chat-note" style="font-size:.65rem;display:none;margin:.5rem 0 0">chat unavailable — check connection</p>
-      </section>
-
       <section class="dash-section anim-rise" aria-label="All rooms">
-        <div class="sec-head"><span class="section-kicker">All rooms</span></div>
+        <div class="sec-head"><span class="section-kicker">Open rooms</span></div>
         <div id="rooms" class="cards"></div>
       </section>
     </div>
     <aside class="dash-side">
       <section class="dash-section anim-rise">
-        <span class="section-kicker">How it works</span>
+        <span class="section-kicker">A calmer study session</span>
         <ul class="muted" style="font-size:.82rem;line-height:1.7;padding-left:1.1rem;margin:.4rem 0 0">
-          <li>Create a room with any name you like.</li>
-          <li>Share the invite link — friends join the same timer.</li>
-          <li>Finish a focus block to log study time and earn XP.</li>
-          <li>Stay kind: room chat is visible to everyone inside.</li>
+          <li>Set a focus length and start the timer.</li>
+          <li>Invite friends to share the same room.</li>
+          <li>Completed focus blocks are added to your study log.</li>
+          <li>Keep the room chat kind and on topic.</li>
         </ul>
       </section>
     </aside>
@@ -136,7 +149,8 @@
   ui.load(true);
   fb.requireLogin("focus.html").then(function (u) {
     user = u; ui.authArea(); stats();
-    joinRoom(); listRooms();
+    if (roomId) joinRoom();
+    else listRooms();
     ui.load(false);
   }).catch(function () { ui.load(false); });
   var BREAKS = { 25: 5, 50: 10, 90: 15 };
@@ -209,7 +223,7 @@
             localStorage.setItem(sessKey(), String((parseInt(localStorage.getItem(sessKey()) || "0", 10) || 0) + 1));
           } catch (e) {}
           renderDots();
-          ui.toast("Focus block done ✓", focusMin + " min logged — take " + breakMin + " off");
+          ui.toast("Focus block done", focusMin + " min logged — take " + breakMin + " off");
           stats();
         } else { ui.toast("Break over", "Back to focus "); stats(); }
         onBreak = !onBreak;
@@ -234,8 +248,8 @@
   }
   paint();
 
-  var roomId = "room-1";
-  try { roomId = (new URLSearchParams(location.search).get("room") || "").trim().slice(0, 40) || "room-1"; } catch (e) {}
+  var roomId = "";
+  try { roomId = (new URLSearchParams(location.search).get("room") || "").trim().slice(0, 40); } catch (e) {}
   document.getElementById("room-name").value = roomId;
   function inviteLink(id) {
     return location.origin + location.pathname + "?room=" + encodeURIComponent(id || roomId);
@@ -243,25 +257,43 @@
   async function copyInvite(id) {
     var link = inviteLink(id);
     try {
-      if (navigator.clipboard) { await navigator.clipboard.writeText(link); ui.toast("Invite copied ✓", "Share it with friends"); }
+      if (navigator.clipboard) { await navigator.clipboard.writeText(link); ui.toast("Invite copied", "Share it with friends"); }
       else prompt("Copy invite link:", link);
     } catch (e) { prompt("Copy invite link:", link); }
   }
   document.getElementById("room-invite").addEventListener("click", function () { copyInvite(); });
   async function joinRoom() {
-    roomId = (document.getElementById("room-name").value.trim() || "room-1").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 40) || "room-1";
+    roomId = document.getElementById("room-name").value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 40);
+    if (!roomId) { ui.toast("Room name required", "Enter a room name to create or join one"); return; }
     document.getElementById("room-name").value = roomId;
-    try { history.replaceState(null, "", location.pathname + "?room=" + encodeURIComponent(roomId)); } catch (e) {}
-    subChat();
     if (!user) { ui.toast("Sign in required", "Rooms need an account"); renderRoster([]); return; }
     try {
       await fb.focusJoin(roomId);
-      ui.toast("Room ready ✓", roomId);
+      try { history.replaceState(null, "", location.pathname + "?room=" + encodeURIComponent(roomId)); } catch (e) {}
+      document.getElementById("active-room-name").textContent = roomId;
+      document.getElementById("room-lobby").hidden = true;
+      document.getElementById("rooms-lobby").hidden = true;
+      document.getElementById("room-workspace").hidden = false;
+      subChat();
       pollRoster(); listRooms();
-    } catch (e) { ui.toast("Join failed", ""); }
+      ui.toast("Room ready", roomId);
+    } catch (e) { ui.toast("Join failed", e.message || "Could not join this room"); }
   }
   document.getElementById("room-join").addEventListener("click", joinRoom);
+  document.getElementById("room-name").addEventListener("keydown", function (e) { if (e.key === "Enter") joinRoom(); });
+  document.getElementById("room-back").addEventListener("click", function () {
+    if (chatOff) { try { chatOff(); } catch (e) {} chatOff = null; }
+    if (rosterTimer) { clearTimeout(rosterTimer); rosterTimer = null; }
+    document.getElementById("room-workspace").hidden = true;
+    document.getElementById("room-lobby").hidden = false;
+    document.getElementById("rooms-lobby").hidden = false;
+    document.getElementById("room-name").value = "";
+    roomId = "";
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    listRooms();
+  });
   var chatOff = null;
+  var rosterTimer = null;
   function subChat() {
     try { if (chatOff) chatOff(); } catch (e) {}
     chatOff = null;
@@ -293,6 +325,9 @@
         el.querySelector("span").textContent = m.text || "";
       }
       host.appendChild(el);
+      if (!isAdminMsg && m.uid && fb.profileStyle) {
+        fb.profileStyle(m.uid).then(function (style) { ui.applyProfileStyle(el.querySelector("div"), style); }).catch(function () {});
+      }
       while (host.children.length > 60) host.removeChild(host.firstChild);
       host.scrollTop = host.scrollHeight;
     });
@@ -309,17 +344,24 @@
   document.getElementById("room-input").addEventListener("keydown", function (e) { if (e.key === "Enter") sendRoomMsg(); });
   function renderRoster(members) {
     var av = document.getElementById("avatars"); av.innerHTML = "";
+    var list = document.getElementById("room-members"); list.innerHTML = "";
     members.slice(0, 12).forEach(function (m) {
       var s = document.createElement("span");
       s.textContent = String(m.name || "?").charAt(0).toUpperCase();
       s.title = m.name || "";
       av.appendChild(s);
+      var row = document.createElement("div");
+      row.className = "room-member";
+      row.textContent = m.name || "Learner";
+      list.appendChild(row);
+      if (m.uid && fb.profileStyle) fb.profileStyle(m.uid).then(function (style) { ui.applyProfileStyle(row, style); }).catch(function () {});
     });
     document.getElementById("member-line").textContent = members.length ? members.length + " studying now" : "empty — you could be first";
   }
   async function pollRoster() {
+    if (document.getElementById("room-workspace").hidden) return;
     renderRoster(await fb.focusRoster(roomId));
-    setTimeout(function () { if (document.body.contains(document.getElementById("avatars"))) pollRoster(); }, 15000);
+    rosterTimer = setTimeout(function () { pollRoster(); }, 15000);
   }
   async function listRooms() {
     var host = document.getElementById("rooms");
@@ -331,8 +373,8 @@
       var n = Object.keys(m).filter(function (k) { return now - ((m[k] || {}).at || 0) < 90000; }).length;
       var el = document.createElement("div");
       el.className = "room-card anim-rise";
-      el.innerHTML = '<span class="room-glow" aria-hidden="true"></span><b></b><div class="room-meta"><span class="live-dot"></span> ' + n + ' studying now</div>' +
-        '<div class="room-actions"><button class="btn btn-primary btn-sm" data-a="open">Open</button><button class="btn btn-ghost btn-sm" data-a="invite">🔗 Invite</button></div>';
+      el.innerHTML = '<b></b><div class="room-meta"><span class="live-dot"></span> ' + n + ' studying now</div>' +
+        '<div class="room-actions"><button class="btn btn-primary btn-sm" data-a="open">Open</button><button class="btn btn-ghost btn-sm" data-a="invite">Invite</button></div>';
       el.querySelector("b").textContent = r.name || r.id;
       el.querySelector("[data-a='open']").addEventListener("click", function () {
         document.getElementById("room-name").value = r.id || r.name; joinRoom();

@@ -19,6 +19,21 @@ window.SK.ui = (function () {
     return String(s === null || s === undefined ? "" : s)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
+  function applyProfileStyle(el, profile) {
+    if (!el) return;
+    profile = profile || {};
+    var fonts = {
+      default: "inherit", jakarta: "'Plus Jakarta Sans', system-ui, sans-serif",
+      inter: "Inter, system-ui, sans-serif", mono: "ui-monospace, monospace",
+      serif: "Georgia, 'Times New Roman', serif", rounded: "'Nunito', system-ui, sans-serif",
+      display: "var(--font-display)"
+    };
+    var effect = ["gold", "ice", "rose"].indexOf(profile.profileEffect) >= 0 ? profile.profileEffect : "";
+    ["gold", "ice", "rose"].forEach(function (name) { el.classList.remove("profile-effect-" + name); });
+    el.style.fontFamily = fonts[profile.profileFont] || fonts.default;
+    el.style.color = /^#[0-9a-f]{6}$/i.test(String(profile.nameColor || "")) ? profile.nameColor : "";
+    if (effect) el.classList.add("profile-effect-" + effect);
+  }
   function courseSlug(title) {
     return String(title || "course").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
       .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "course";
@@ -1195,7 +1210,7 @@ window.SK.ui = (function () {
   function toggleTheme() { setTheme(currentTheme() === "dark" ? "light" : "dark"); return currentTheme(); }
 
   return {
-    esc: esc, toast: toast, nav: nav, gateNav: gateNav, gatePage: gatePage, boot: boot,
+    esc: esc, applyProfileStyle: applyProfileStyle, toast: toast, nav: nav, gateNav: gateNav, gatePage: gatePage, boot: boot,
     reveal: reveal, botUrl: botUrl, telegram: telegram, telegramNag: telegramNag,
     announcePopup: announcePopup, modal: modal, closeModal: closeModal, authArea: authArea,
     skeleton: skeleton, load: load, countUp: countUp, confetti: confetti, initShell: initShell,

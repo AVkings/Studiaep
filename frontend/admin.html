@@ -100,11 +100,17 @@
       <p class="muted" style="font-size:.78rem;margin:.2rem 0 .6rem">Add a lesson to any batch. YouTube is embedded using its supported player; HTTPS MP4, WebM and HLS links play in the StudiKitEZ player.</p>
       <input class="input" id="cc-course" placeholder="Batch / course id — e.g. 123" style="margin-bottom:.5rem;font-size:.85rem" />
       <input class="input" id="cc-title" placeholder="Lesson title" style="margin-bottom:.5rem;font-size:.85rem" />
+      <select class="input" id="cc-parent" style="margin-bottom:.5rem;font-size:.85rem"><option value="">Batch root</option></select>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.5rem">
+        <button class="btn btn-secondary btn-sm" id="cc-folder">Create folder</button>
+        <button class="btn btn-primary btn-sm" id="cc-add">Publish lesson</button>
+      </div>
       <select class="input" id="cc-source" style="margin-bottom:.5rem;font-size:.85rem"><option value="youtube">YouTube</option><option value="other">Other video source</option></select>
       <input class="input" id="cc-url" placeholder="HTTPS video URL" style="margin-bottom:.5rem;font-size:.85rem" />
       <input class="input" id="cc-fallback" placeholder="After live ends: recording URL (optional)" style="margin-bottom:.5rem;font-size:.85rem" />
       <label style="display:flex;align-items:center;gap:.5rem;font-size:.85rem;margin:.3rem 0 .7rem"><input type="checkbox" id="cc-live" /> Currently live</label>
-      <button class="btn btn-primary btn-sm" id="cc-add">Publish lesson</button>
+      <button class="btn btn-danger btn-sm" id="cc-delete-course" style="margin-top:.25rem">Delete all StudiKitEZ content in this batch</button>
+      <p class="muted" style="font-size:.72rem;margin:.35rem 0 0">This removes only folders and lessons added here; it does not delete the upstream course.</p>
       <div style="margin-top:1rem">
         <span class="kicker">Published lessons</span>
         <div id="cc-list" style="display:flex;flex-direction:column;gap:.5rem"></div>
@@ -714,42 +720,93 @@
     if (!list) return;
     list.innerHTML = '<div class="muted" style="font-size:.75rem">Loading…</div>';
     try {
-      var r = await api.customAdmin({ action: "list" }).catch(function () { return { lessons: [] }; });
+      var r = await api.customAdmin({ action: "list" });
       var lessons = (r && r.lessons) || [];
-      list.innerHTML = lessons.length ? "" : '<div class="muted" style="font-size:.75rem">Nothing published yet.</div>';
-      lessons.forEach(function (c) {
+      var courseId = document.getElementById("cc-course").value.trim();
+      var folders = lessons.filter(function (c) {
+        return c.kind === "folder" && String(c.courseId) === courseId;
+      });
+      var parentSelect = document.getElementById("cc-parent");
+      var selectedParent = parentSelect.value;
+      parentSelect.innerHTML = '<option value="">Batch root</option>';
+      folders.forEach(function (folder) {
+        var option = document.createElement("option");
+        option.value = folder.id;
+        option.textContent = folder.title || "Untitled folder";
+        parentSelect.appendChild(option);
+      });
+      if (folders.some(function (folder) { return folder.id === selectedParent; })) parentSelect.value = selectedParent;
+      var visible = courseId ? lessons.filter(function (c) { return String(c.courseId) === courseId; }) : lessons;
+      list.innerHTML = visible.length ? "" : '<div class="muted" style="font-size:.75rem">Nothing published yet.</div>';
+      visible.forEach(function (c) {
         var el = document.createElement("div");
         el.className = "row-card";
         el.style.padding = ".55rem .75rem";
+        var isFolder = c.kind === "folder";
         el.innerHTML = '<div style="font-weight:700;font-size:.85rem"></div><div class="mono muted" style="font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>' +
           '<div class="act-bar"><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener">Preview</a><button class="btn btn-ghost btn-sm" data-a="del">Delete</button></div>';
         el.querySelector("div").textContent = c.title || "(no title)";
         var isLive = c.isLive === true || (c.isLive === undefined && c.kind === "live");
-        el.querySelectorAll("div")[1].textContent = (isLive ? "LIVE NOW" : "VIDEO") + " · " + (c.sourceType || "legacy") + " · batch " + (c.courseId || "—") + " · " + (c.videoUrl || "");
-        el.querySelector("a").href = "watch.html?id=" + encodeURIComponent(c.id);
-        var liveButton = document.createElement("button");
-        liveButton.className = "btn btn-ghost btn-sm";
-        liveButton.textContent = isLive ? "Mark ended" : "Mark live";
-        liveButton.addEventListener("click", async function () {
-          try {
-            await api.customAdmin({ action: "set-live", id: c.id, isLive: !isLive });
-            ui.toast(isLive ? "Live ended" : "Live now", c.title || "Lesson updated");
-            loadCustom();
-          } catch (e) { ui.toast("Failed", e.message || "Could not update live status"); }
-        });
-        el.querySelector(".act-bar").insertBefore(liveButton, el.querySelector("[data-a='del']"));
+        el.querySelectorAll("div")[1].textContent = (isFolder ? "FOLDER" : (isLive ? "LIVE NOW" : "VIDEO")) +
+          " · batch " + (c.courseId || "—") + (c.parentId ? " · nested" : "") +
+          (isFolder ? "" : " · " + (c.sourceType || "legacy") + " · " + (c.videoUrl || ""));
+        var preview = el.querySelector("a");
+        if (isFolder) {
+          preview.textContent = "Folder";
+          preview.removeAttribute("href");
+          preview.removeAttribute("target");
+        } else {
+          preview.href = "watch.html?id=" + encodeURIComponent(c.id);
+        }
+        if (!isFolder) {
+          var liveButton = document.createElement("button");
+          liveButton.className = "btn btn-ghost btn-sm";
+          liveButton.textContent = isLive ? "Mark ended" : "Mark live";
+          liveButton.addEventListener("click", async function () {
+            try {
+              await api.customAdmin({ action: "set-live", id: c.id, isLive: !isLive });
+              ui.toast(isLive ? "Live ended" : "Live now", c.title || "Lesson updated");
+              loadCustom();
+            } catch (e) { ui.toast("Failed", e.message || "Could not update live status"); }
+          });
+          el.querySelector(".act-bar").insertBefore(liveButton, el.querySelector("[data-a='del']"));
+        }
         el.querySelector("[data-a='del']").addEventListener("click", async function () {
-          if (!confirm("Delete this lesson?")) return;
+          if (!confirm(isFolder ? "Delete this folder and every custom item nested inside it?" : "Delete this lesson?")) return;
           try {
             await api.customAdmin({ action: "delete", id: c.id });
-            ui.toast("Deleted", "Lesson removed");
+            ui.toast("Deleted", isFolder ? "Folder and nested items removed" : "Lesson removed");
             loadCustom();
-          } catch (e) { ui.toast("Failed", "Delete denied"); }
+          } catch (e) { ui.toast("Failed", e.message || "Delete denied"); }
         });
         list.appendChild(el);
       });
-    } catch (e) { list.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load.</div>'; }
+    } catch (e) {
+      list.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load: ' + ui.esc(e.message || "request failed") + '</div>';
+    }
   }
+  document.getElementById("cc-course").addEventListener("change", loadCustom);
+  document.getElementById("cc-folder").addEventListener("click", async function () {
+    var courseId = document.getElementById("cc-course").value.trim();
+    var title = document.getElementById("cc-title").value.trim();
+    if (!courseId || !title) return ui.toast("Missing fields", "Batch and folder name are required");
+    try {
+      await api.customAdmin({ action: "create-folder", courseId: courseId, title: title, parentId: document.getElementById("cc-parent").value });
+      document.getElementById("cc-title").value = "";
+      ui.toast("Folder created", "It is available in this batch");
+      await loadCustom();
+    } catch (e) { ui.toast("Failed", e.message || "Could not create folder"); }
+  });
+  document.getElementById("cc-delete-course").addEventListener("click", async function () {
+    var courseId = document.getElementById("cc-course").value.trim();
+    if (!courseId) return ui.toast("Missing batch", "Enter a batch / course ID first");
+    if (!confirm("Permanently delete all StudiKitEZ folders and lessons for batch " + courseId + "? The upstream course will not be changed.")) return;
+    try {
+      var result = await api.customAdmin({ action: "delete-course", courseId: courseId });
+      ui.toast("Batch content deleted", (result.deleted || 0) + " custom items removed");
+      await loadCustom();
+    } catch (e) { ui.toast("Failed", e.message || "Could not delete custom batch content"); }
+  });
   var ccAdd = document.getElementById("cc-add");
   if (ccAdd) ccAdd.addEventListener("click", async function () {
     var courseId = document.getElementById("cc-course").value.trim();
@@ -760,7 +817,7 @@
     var isLive = document.getElementById("cc-live").checked;
     if (!courseId || !title || !videoUrl) return ui.toast("Missing fields", "Batch, title and URL are required");
     try {
-      await api.customAdmin({ action: "create", courseId: courseId, title: title, videoUrl: videoUrl, fallbackUrl: fallbackUrl, sourceType: sourceType, isLive: isLive });
+      await api.customAdmin({ action: "create", courseId: courseId, title: title, videoUrl: videoUrl, fallbackUrl: fallbackUrl, sourceType: sourceType, isLive: isLive, parentId: document.getElementById("cc-parent").value });
       ui.toast("Published", "Lesson is live in the course");
       document.getElementById("cc-title").value = ""; document.getElementById("cc-url").value = ""; document.getElementById("cc-fallback").value = ""; document.getElementById("cc-live").checked = false;
       loadCustom();

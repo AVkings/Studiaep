@@ -1,4 +1,4 @@
-/* POST /api/courses/custom-admin — list/create/delete custom lessons.
+/* POST /api/courses/custom-admin — manage custom course content.
    Admin-only, uses the service account so Firestore rules stay strict. */
 'use strict';
 const { sendJson, sendOptions, requireMethod, rateLimit } = require('../../lib/http');
@@ -34,6 +34,49 @@ function isYoutubeUrl(value) {
 function isHttpsUrl(value) {
   try { return new URL(value).protocol === 'https:'; } catch { return false; }
 }
+function fieldValue(fields, name) {
+  const field = fields && fields[name];
+  if (!field) return '';
+  if (field.stringValue !== undefined) return String(field.stringValue);
+  if (field.booleanValue !== undefined) return field.booleanValue;
+  return '';
+}
+
+async function deleteTree(id, courseId, seen, allDocuments) {
+  if (seen.has(id)) return 0;
+  seen.add(id);
+  const doc = await firestore.getDocument('custom_content', id);
+  if (!doc) return 0;
+  const data = decodeFields(doc.fields || {});
+  if (courseId && String(data.courseId || '') !== courseId) return 0;
+
+  let deleted = 0;
+  if (data.kind === 'folder') {
+    allDocuments = allDocuments || await firestore.listAllDocuments('custom_content', 10000, 'createdAt desc');
+    const children = allDocuments.filter((child) => {
+      const fields = decodeFields(child.fields || {});
+      return String(fields.courseId || '') === String(data.courseId || '') && String(fields.parentId || '') === id;
+    });
+    for (const child of children) deleted += await deleteTree(idOf(child), String(data.courseId || ''), seen, allDocuments);
+  }
+  await firestore.deleteDocument('custom_content', id);
+  return deleted + 1;
+}
+
+function storedFields(courseId, title, sourceType, isLive, fallbackUrl, parentId) {
+  return {
+    courseId: { stringValue: courseId },
+    title: { stringValue: title },
+    sourceType: { stringValue: sourceType },
+    isLive: { booleanValue: isLive },
+    fallbackUrl: { stringValue: fallbackUrl },
+    parentId: { stringValue: parentId },
+    kind: { stringValue: isLive ? 'live' : 'video' },
+    liveState: { stringValue: isLive ? 'live' : 'none' },
+    active: { booleanValue: true },
+    createdAt: { integerValue: String(Date.now()) },
+  };
+}
 
 async function requireAdmin(req, res, who) {
   const doc = await firestore.getDocument('users', who.uid).catch(() => null);
@@ -59,7 +102,7 @@ module.exports = async function handler(req, res) {
     const action = String(body.action || 'list');
 
     if (action === 'list') {
-      const docs = await firestore.listDocuments('custom_content', 50, 'createdAt desc').catch(() => []);
+      const docs = await firestore.listDocuments('custom_content', 500, 'createdAt desc');
       const lessons = (docs || []).map((d) => Object.assign({ id: idOf(d) }, decodeFields(d.fields || {})));
       return sendJson(req, res, 200, { success: true, lessons });
     }
@@ -67,8 +110,48 @@ module.exports = async function handler(req, res) {
     if (action === 'delete') {
       const id = String(body.id || '').slice(0, 80);
       if (!id) return sendJson(req, res, 400, { success: false, error: 'Missing lesson id' });
-      await firestore.deleteDocument('custom_content', id);
-      return sendJson(req, res, 200, { success: true });
+      const deleted = await deleteTree(id, '', new Set());
+      if (!deleted) return sendJson(req, res, 404, { success: false, error: 'Custom content not found' });
+      return sendJson(req, res, 200, { success: true, deleted });
+    }
+
+    if (action === 'delete-course') {
+      const courseId = String(body.courseId || '').trim().slice(0, 80);
+      if (!courseId) return sendJson(req, res, 400, { success: false, error: 'Batch / course ID is required' });
+      const docs = await firestore.listAllDocuments('custom_content', 10000, 'createdAt desc');
+      const courseItems = docs.filter((item) => {
+        const fields = decodeFields(item.fields || {});
+        return String(fields.courseId || '') === courseId;
+      });
+      let deleted = 0;
+      const seen = new Set();
+      for (const item of courseItems) deleted += await deleteTree(idOf(item), courseId, seen, docs);
+      return sendJson(req, res, 200, { success: true, deleted });
+    }
+
+    if (action === 'create-folder') {
+      const courseId = String(body.courseId || '').trim().slice(0, 80);
+      const title = String(body.title || '').trim().slice(0, 160);
+      const parentId = String(body.parentId || '').trim().slice(0, 80);
+      if (!courseId) return sendJson(req, res, 400, { success: false, error: 'Batch / course ID is required' });
+      if (!title) return sendJson(req, res, 400, { success: false, error: 'Folder name is required' });
+      if (parentId) {
+        const parent = await firestore.getDocument('custom_content', parentId);
+        const parentFields = parent && parent.fields || {};
+        if (!parent || fieldValue(parentFields, 'kind') !== 'folder' || String(fieldValue(parentFields, 'courseId')) !== courseId) {
+          return sendJson(req, res, 400, { success: false, error: 'Choose a folder in this batch as the parent' });
+        }
+      }
+      const id = crypto.randomUUID();
+      await firestore.createDocument('custom_content', id, {
+        courseId: { stringValue: courseId },
+        title: { stringValue: title },
+        kind: { stringValue: 'folder' },
+        parentId: { stringValue: parentId },
+        active: { booleanValue: true },
+        createdAt: { integerValue: String(Date.now()) },
+      });
+      return sendJson(req, res, 200, { success: true, id });
     }
 
     if (action === 'set-live') {
@@ -76,12 +159,19 @@ module.exports = async function handler(req, res) {
       if (!id || typeof body.isLive !== 'boolean') {
         return sendJson(req, res, 400, { success: false, error: 'Lesson id and live state are required' });
       }
+      const doc = await firestore.getDocument('custom_content', id);
+      if (!doc) return sendJson(req, res, 404, { success: false, error: 'Custom lesson not found' });
+      const previous = decodeFields(doc.fields || {});
+      if (previous.kind === 'folder') return sendJson(req, res, 400, { success: false, error: 'Folders cannot be marked live' });
       const kind = body.isLive ? 'live' : 'video';
+      const wasLive = previous.isLive === true || previous.kind === 'live';
+      const liveState = body.isLive ? 'live' : (wasLive ? 'completed' : (previous.liveState || 'none'));
       await firestore.patchDocument('custom_content', id, {
         isLive: { booleanValue: body.isLive },
         kind: { stringValue: kind },
-      }, ['isLive', 'kind']);
-      return sendJson(req, res, 200, { success: true, isLive: body.isLive });
+        liveState: { stringValue: liveState },
+      }, ['isLive', 'kind', 'liveState']);
+      return sendJson(req, res, 200, { success: true, isLive: body.isLive, liveState });
     }
 
     if (action === 'create') {
@@ -89,6 +179,7 @@ module.exports = async function handler(req, res) {
       const title = String(body.title || '').trim().slice(0, 160);
       const videoUrl = String(body.videoUrl || '').trim().slice(0, 600);
       const fallbackUrl = String(body.fallbackUrl || '').trim().slice(0, 600);
+      const parentId = String(body.parentId || '').trim().slice(0, 80);
       const isLive = body.isLive === true;
       const sourceType = body.sourceType === 'youtube' || body.sourceType === 'other'
         ? body.sourceType
@@ -104,17 +195,17 @@ module.exports = async function handler(req, res) {
       if (sourceType === 'other' && isYoutubeUrl(videoUrl)) {
         return sendJson(req, res, 400, { success: false, error: 'Select YouTube for YouTube links' });
       }
+      if (parentId) {
+        const parent = await firestore.getDocument('custom_content', parentId);
+        const parentFields = parent && parent.fields || {};
+        if (!parent || fieldValue(parentFields, 'kind') !== 'folder' || String(fieldValue(parentFields, 'courseId')) !== courseId) {
+          return sendJson(req, res, 400, { success: false, error: 'Choose a folder in this batch' });
+        }
+      }
       const id = crypto.randomUUID();
       await firestore.createDocument('custom_content', id, {
-        courseId: { stringValue: courseId },
-        title: { stringValue: title },
         videoUrl: { stringValue: videoUrl },
-        sourceType: { stringValue: sourceType },
-        isLive: { booleanValue: isLive },
-        fallbackUrl: { stringValue: fallbackUrl },
-        kind: { stringValue: isLive ? 'live' : 'video' },
-        active: { booleanValue: true },
-        createdAt: { integerValue: String(Date.now()) },
+        ...storedFields(courseId, title, sourceType, isLive, fallbackUrl, parentId),
       });
       return sendJson(req, res, 200, { success: true, id });
     }

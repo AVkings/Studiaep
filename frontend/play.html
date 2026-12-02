@@ -645,6 +645,9 @@
       el.style.fontSize = ".85rem";
       el.innerHTML = '<span class="mono muted" style="font-size:.65rem"></span> <span></span>';
       el.children[0].textContent = m.name || "learner";
+      if (m.authorRole !== "admin" && m.uid && fb.profileStyle) {
+        fb.profileStyle(m.uid).then(function (style) { ui.applyProfileStyle(el.children[0], style); }).catch(function () {});
+      }
       el.children[1].textContent = m.text || "";
       host.appendChild(el);
     });

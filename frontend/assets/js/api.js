@@ -319,8 +319,13 @@ window.SK.api = (function () {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
     return req("POST", "/api/auth/like", { headers: headers, body: { to: to }, timeout: 12000 });
   }
-  async function custom(courseId) {
-    var url = "/api/courses/custom" + (courseId ? "?course=" + encodeURIComponent(courseId) : "");
+  async function custom(courseId, parentId, includeNested) {
+    var params = new URLSearchParams();
+    if (courseId) params.set("course", courseId);
+    if (parentId) params.set("parent", parentId);
+    if (includeNested) params.set("all", "1");
+    var query = params.toString();
+    var url = "/api/courses/custom" + (query ? "?" + query : "");
     return req("GET", url, { timeout: 15000 });
   }
   async function customLesson(id) {

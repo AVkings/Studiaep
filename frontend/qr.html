@@ -144,7 +144,7 @@
       location.href = "login.html?next=" + encodeURIComponent("qr.html");
       return;
     }
-    render((window.__SK__.siteUrl || location.origin) + "/dashboard.html#me-" + encodeURIComponent(u.uid), "Your profile");
+    render((window.__SK__.siteUrl || location.origin) + "/profile.html?uid=" + encodeURIComponent(u.uid), "Your profile");
   });
 
   // ---- QR scanner ----
@@ -209,10 +209,15 @@
     img.src = URL.createObjectURL(f);
   });
 
-  // Default: share the signed-in user's profile.
+  // Default to the signed-in user's public profile; guests get the home page.
   (async function () {
     var pre = new URLSearchParams(location.search).get("data") || new URLSearchParams(location.search).get("text") || new URLSearchParams(location.search).get("url");
     if (pre) { render(pre, "Shared page"); return; }
+    var u = await fb.currentUser().catch(function () { return null; });
+    if (u) {
+      currentData = (window.__SK__.siteUrl || location.origin) + "/profile.html?uid=" + encodeURIComponent(u.uid);
+      currentLabel = "Your profile";
+    }
     render(currentData, currentLabel);
   })();
 })();

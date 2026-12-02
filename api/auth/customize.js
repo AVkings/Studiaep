@@ -2,7 +2,7 @@
    Runs server-side (service account) so clients cannot touch privileged
    fields. Premium-only styles are gated on an active subscription/trial.
    Accepts: profileColor, bio, username (all users);
-            profileFont, nameColor, tickColor (premium only). */
+            profileFont, nameColor, tickColor, profileEffect (premium only). */
 'use strict';
 const { sendJson, sendOptions, requireMethod, rateLimit } = require('../../lib/http');
 const { authorize } = require('../../lib/verify');
@@ -10,6 +10,7 @@ let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
 
 const FONTS = ['default', 'jakarta', 'inter', 'mono', 'serif', 'rounded', 'display'];
+const PROFILE_EFFECTS = ['none', 'gold', 'ice', 'rose'];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 function clean(value, max) {
@@ -35,7 +36,9 @@ module.exports = async function handler(req, res) {
     const f = (doc && doc.fields) || {};
     const role = String((f.role && f.role.stringValue) || '');
     const sub = (f.subscription && f.subscription.mapValue && f.subscription.mapValue.fields) || null;
-    const subActive = role === 'admin' || !!(sub && sub.active && sub.active.booleanValue === true && (!sub.expiry || Number(sub.expiry.integerValue || 0) > Date.now()));
+    let expiry = sub && Number(sub.expiry && (sub.expiry.integerValue || sub.expiry.doubleValue) || 0);
+    if (expiry && expiry < 1e10) expiry *= 1000;
+    const subActive = role === 'admin' || !!(sub && sub.active && sub.active.booleanValue === true && (!expiry || expiry > Date.now()));
 
     const fields = {};
     const mask = [];
@@ -52,18 +55,32 @@ module.exports = async function handler(req, res) {
       fields.username = fieldString(username); mask.push('username');
     }
 
-    if (!subActive && (body.profileFont !== undefined || body.nameColor !== undefined || body.tickColor !== undefined)) {
-      return sendJson(req, res, 403, { success: false, error: 'Premium is required for fonts and colours' });
+    if (!subActive && (body.profileFont !== undefined || body.nameColor !== undefined || body.tickColor !== undefined || body.profileEffect !== undefined)) {
+      return sendJson(req, res, 403, { success: false, error: 'Premium is required for profile fonts, colours, and effects' });
     }
 
     if (body.profileFont !== undefined) {
       const font = FONTS.indexOf(clean(body.profileFont, 20)) >= 0 ? clean(body.profileFont, 20) : 'default';
       fields.profileFont = fieldString(font); mask.push('profileFont');
     }
-    const nameColor = hex(body.nameColor);
-    if (nameColor) { fields.nameColor = fieldString(nameColor); mask.push('nameColor'); }
-    const tickColor = hex(body.tickColor);
-    if (tickColor) { fields.tickColor = fieldString(tickColor); mask.push('tickColor'); }
+    if (body.nameColor !== undefined) {
+      const raw = clean(body.nameColor, 16);
+      const nameColor = raw ? hex(raw) : '';
+      if (raw && !nameColor) return sendJson(req, res, 400, { success: false, error: 'Choose a valid name colour' });
+      fields.nameColor = fieldString(nameColor); mask.push('nameColor');
+    }
+    if (body.tickColor !== undefined) {
+      const raw = clean(body.tickColor, 16);
+      const tickColor = raw ? hex(raw) : '';
+      if (raw && !tickColor) return sendJson(req, res, 400, { success: false, error: 'Choose a valid verified-tick colour' });
+      fields.tickColor = fieldString(tickColor); mask.push('tickColor');
+    }
+    if (body.profileEffect !== undefined) {
+      const effect = clean(body.profileEffect, 24);
+      if (!PROFILE_EFFECTS.includes(effect)) return sendJson(req, res, 400, { success: false, error: 'Choose a supported profile effect' });
+      fields.profileEffect = fieldString(effect);
+      mask.push('profileEffect');
+    }
 
     if (!mask.length) return sendJson(req, res, 400, { success: false, error: 'Nothing to save' });
 

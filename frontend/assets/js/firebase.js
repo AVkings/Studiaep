@@ -58,7 +58,7 @@ window.SK.fb = (function () {
     if (!u) return null;
     return { uid: u.uid, mobile: "", email: u.email || "", displayName: u.displayName || u.email || "Learner", photoURL: u.photoURL || "", provider: "google" };
   }
-
+  var profileStyleCache = Object.create(null);
   async function userDoc(uid) {
     var phone = phoneLocal();
     if (phone && phone.uid === uid) {
@@ -68,6 +68,22 @@ window.SK.fb = (function () {
     await ensure();
     var s = await S._fs.getDoc(S._fs.doc(S.sDb, "users", uid));
     return s.exists() ? s.data() : null;
+  }
+  async function profileStyle(uid) {
+    if (!uid) return {};
+    if (!profileStyleCache[uid]) {
+      profileStyleCache[uid] = userDoc(uid).then(function (profile) {
+        return profile ? {
+          profileFont: profile.profileFont || "default",
+          nameColor: profile.nameColor || "",
+          profileEffect: profile.profileEffect || "none"
+        } : {};
+      }).catch(function (error) {
+        delete profileStyleCache[uid];
+        throw error;
+      });
+    }
+    return Object.assign({}, await profileStyleCache[uid]);
   }
   async function banCheck(uid) {
     var d = await userDoc(uid);
@@ -1117,7 +1133,10 @@ window.SK.fb = (function () {
       await ensure();
       var snap = await S._fs.getDocs(S._fs.query(S._fs.collection(S.sDb, "posts"), S._fs.orderBy("at", "desc"), S._fs.limit(n || 3)));
       var out = [];
-      snap.forEach(function (d) { var p = d.data() || {}; out.push({ name: p.name || "learner", text: p.text || "", at: p.at || 0 }); });
+      snap.forEach(function (d) {
+        var p = d.data() || {};
+        out.push({ uid: p.uid || "", role: p.authorRole || "user", name: p.authorRole === "admin" ? "Admin" : (p.authorName || p.name || "learner"), text: p.text || p.body || "", at: p.at || 0 });
+      });
       return out;
     } catch (e) { return []; }
   }
@@ -1140,7 +1159,10 @@ window.SK.fb = (function () {
           streak: Number(st.current) || 0,
           hidden: v.leaderboardHidden === true,
           suspended: v.leaderboardSuspended === true,
-          role: String(v.role || "user")
+          role: String(v.role || "user"),
+          profileFont: String(v.profileFont || "default"),
+          nameColor: String(v.nameColor || ""),
+          profileEffect: String(v.profileEffect || "none")
         });
       });
       return out.filter(function (row) { return !row.hidden && !row.suspended; });
@@ -1270,7 +1292,7 @@ window.SK.fb = (function () {
   }
 
   return {
-    ensure: ensure, currentUser: currentUser, userDoc: userDoc, requireLogin: requireLogin, signOut: signOut,
+    ensure: ensure, currentUser: currentUser, userDoc: userDoc, profileStyle: profileStyle, requireLogin: requireLogin, signOut: signOut,
     banCheck: banCheck, phoneSession: phoneSession, idToken: idToken, authHeaders: authHeaders,
     syncPhone: syncPhone, syncGoogle: syncGoogle, saveProfile: saveProfile, checkPhone: checkPhone, mintKey: mintKey,
     prefs: prefs, saveOnboarding: saveOnboarding, myBatches: myBatches, mainBatch: mainBatch, setMainBatch: setMainBatch,

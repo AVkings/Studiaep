@@ -58,6 +58,7 @@
       <div class="hero-copy">
         <span class="section-kicker">Your learning home</span>
         <h1 id="greet">Namaste, learner</h1>
+        <p id="membership-status" class="member-plan" hidden></p>
         <p id="sub" class="muted" style="margin:.2rem 0 0">Small steps every day add up. Here's where you left off.</p>
       </div>
       <div class="ring-wrap" aria-label="Overall progress">
@@ -180,11 +181,28 @@
   ui.boot({ login: true, status: "Opening your dashboard…" }).then(function (r) {
     user = r.user;
     ui.authArea();
+    showMembership();
     var first = String(user.displayName || user.email || (user.mobile ? "+91 " + user.mobile : "learner")).replace(/^\+91\s*/, "").split(" ")[0];
     document.getElementById("greet").textContent = "Welcome, " + first;
     load();
   }).catch(function () {});
   ui.nav();
+
+  async function showMembership() {
+    try {
+      var profile = await fb.userDoc(user.uid);
+      var sub = profile && profile.subscription;
+      var expiry = sub && Number(sub.expiry);
+      if (expiry && expiry < 1e10) expiry *= 1000;
+      var active = profile && (profile.role === "admin" || !!(sub && (sub.active === true || sub.plan) && (!expiry || expiry > Date.now())));
+      if (!active) return;
+      var detail = profile.role === "admin" ? "Administrator access" : (sub.plan ? String(sub.plan) + " plan" : "Premium member");
+      if (expiry) detail += " · Active through " + new Date(expiry).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+      var el = document.getElementById("membership-status");
+      el.textContent = detail;
+      el.hidden = false;
+    } catch (e) { console.error("Could not load membership status", e); }
+  }
 
   async function load() {
     ui.load(true);
@@ -352,6 +370,7 @@
       el.className = "leader-row" + (r.uid === user.uid ? " me" : "");
       el.innerHTML = '<span class="leader-rank">' + rank + '</span><span class="leader-name" style="cursor:pointer;text-decoration:underline" data-uid="' + ui.esc(r.uid) + '"></span><span class="leader-xp">' + ui.esc(String(r.xp || 0)) + ' XP</span>';
       el.querySelector(".leader-name").textContent = r.name || "Learner";
+      if (fb.profileStyle) ui.applyProfileStyle(el.querySelector(".leader-name"), r);
       if (r.uid === user.uid) el.querySelector(".leader-name").textContent += " (you)";
       el.querySelector(".leader-name").addEventListener("click", function () {
         if (r.uid === user.uid) { location.href = "profile.html"; return; }
@@ -419,7 +438,11 @@
       var row = document.createElement("div");
       row.className = "chat-row" + (m.uid === user.uid ? " mine" : "");
       row.innerHTML = '<div class="bubble"><span class="who"></span><span></span></div>';
-      row.querySelector(".who").textContent = String(m.name || "learner").slice(0, 30);
+      var who = row.querySelector(".who");
+      who.textContent = String(m.name || "learner").slice(0, 30);
+      if (m.authorRole !== "admin" && m.from && fb.profileStyle) {
+        fb.profileStyle(m.from).then(function (style) { ui.applyProfileStyle(who, style); }).catch(function () {});
+      }
       row.querySelector(".bubble span:last-child").textContent = String(m.text || "").slice(0, 300);
       host.appendChild(row);
       host.scrollTop = host.scrollHeight;
@@ -479,6 +502,9 @@
       el.className = "feed-item";
       el.innerHTML = '<div class="mono muted" style="font-size:.64rem;margin-bottom:.2rem"></div><div style="font-size:.86rem"></div>';
       el.children[0].textContent = p.name + (p.at ? " · " + ui.timeAgo(p.at) : "");
+      if (p.role !== "admin" && p.uid && fb.profileStyle) {
+        fb.profileStyle(p.uid).then(function (style) { ui.applyProfileStyle(el.children[0], style); }).catch(function () {});
+      }
       el.children[1].textContent = p.text;
       host.appendChild(el);
     });

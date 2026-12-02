@@ -213,6 +213,9 @@
       row.className = "bubble-row" + (mine ? " mine" : "") + (adminMsg ? " admin" : "");
       row.innerHTML = '<div class="bubble"><span class="who"></span><span class="txt"></span></div>';
       row.querySelector(".who").textContent = mine ? (adminMsg ? "Admin (you)" : "You") : (adminMsg ? "Admin" : (m.name || "learner"));
+      if (!adminMsg && m.from && fb.profileStyle) {
+        fb.profileStyle(m.from).then(function (style) { ui.applyProfileStyle(row.querySelector(".who"), style); }).catch(function () {});
+      }
       row.querySelector(".txt").textContent = m.text || "";
       host.appendChild(row);
       while (host.children.length > 160) host.removeChild(host.firstChild);
@@ -242,6 +245,12 @@
     b.innerHTML = '<span class="conv-ava' + (admin ? " admin" : "") + '"></span><span class="conv-txt"><b></b><span></span></span><span class="conv-time"></span>';
     b.querySelector(".conv-ava").textContent = admin ? "A" : initials(name || labelFor(id));
     b.querySelector(".conv-txt b").textContent = name || labelFor(id);
+    if (!admin) {
+      var otherUid = String(id).split("__").filter(function (part) { return part && part !== user.uid; })[0];
+      if (otherUid && fb.profileStyle) {
+        fb.profileStyle(otherUid).then(function (style) { ui.applyProfileStyle(b.querySelector(".conv-txt b"), style); }).catch(function () {});
+      }
+    }
     b.querySelector(".conv-txt span").textContent = last || extra || "Start the conversation";
     b.querySelector(".conv-time").textContent = timeAgo(at || 0);
     b.addEventListener("click", function () { openThread(id, name); });
@@ -293,6 +302,7 @@
           b.innerHTML = '<span class="conv-ava"></span><span class="conv-txt"><b></b><span>Start a chat</span></span>';
           b.querySelector(".conv-ava").textContent = initials(r.name || "Learner");
           b.querySelector("b").textContent = r.name || "Learner";
+          if (fb.profileStyle) fb.profileStyle(r.uid).then(function (style) { ui.applyProfileStyle(b.querySelector("b"), style); }).catch(function () {});
           b.addEventListener("click", function () {
             var id = fb.threadId(user.uid, r.uid);
             openThread(id, r.name);
@@ -320,6 +330,9 @@
       el.className = "notice-mini";
       el.innerHTML = '<b></b><p></p><div class="mono muted" style="font-size:.6rem"></div>';
       el.querySelector("b").textContent = (m.authorRole === "admin" || m.from === "admin" || m.kind === "report_reply") ? (m.fromName || "Admin") : (m.fromName || "Learner");
+      if (m.authorRole !== "admin" && m.from && fb.profileStyle) {
+        fb.profileStyle(m.from).then(function (style) { ui.applyProfileStyle(el.querySelector("b"), style); }).catch(function () {});
+      }
       el.querySelector("p").textContent = m.text || "";
       el.querySelector("div").textContent = timeAgo(m.at) + (m.read ? "" : " · new");
       if (m.thread || (m.from && m.from !== "admin")) {

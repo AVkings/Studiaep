@@ -118,7 +118,9 @@
     var isLive = c.isLive === true || (c.isLive === undefined && c.kind === "live");
     document.getElementById("meta").textContent = (isLive ? "Live now" : "Video lesson") + " · batch " + (c.courseId || "—");
     document.getElementById("back-btn").addEventListener("click", function () {
-      location.href = "content.html?course=" + encodeURIComponent(c.courseId || "");
+      var back = new URL("content.html?id=" + encodeURIComponent(c.courseId || ""), location.href);
+      if (c.parentId) back.searchParams.set("customPath", c.parentId);
+      location.href = back.pathname + back.search;
     });
     var finishedLive = false;
     function renderSource(sourceUrl, liveMode) {

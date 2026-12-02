@@ -51,7 +51,7 @@
   @keyframes hero-card-shuffle { 20% { opacity:.65; transform:translateX(10px) rotate(2deg) scale(.98); } 55% { opacity:.85; transform:translateX(-8px) rotate(-2deg) scale(.99); } 100% { opacity:1; transform:none; } }
   .hero-art { position:relative; aspect-ratio:1.22; overflow:hidden; background:#0b0b0b; }
   .hero-art img { width:100%; height:100%; object-fit:cover; filter:none; opacity:1; }
-  .hero-art::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg,rgba(0,0,0,.03) 20%,rgba(0,0,0,.62)); pointer-events:none; }
+  .hero-art::after { content:""; position:absolute; inset:0; background:rgba(0,0,0,.32); pointer-events:none; }
   .hero-art-label { position:absolute; z-index:1; top:1rem; left:1rem; color:#fff; font:600 .65rem var(--mono); letter-spacing:.14em; text-transform:uppercase; }
   .hero-art-number { position:absolute; z-index:1; right:.8rem; bottom:-1.55rem; color:rgba(255,255,255,.82); font:800 clamp(5rem,12vw,9rem)/1 var(--font-display); letter-spacing:-.1em; }
   .hero-card-info { padding:1.05rem 1.1rem 1.15rem; }

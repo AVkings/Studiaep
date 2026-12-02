@@ -41,10 +41,12 @@ module.exports = async function handler(req, res) {
     }
 
     const course = String((req.query && req.query.course) || '').slice(0, 80);
-    const docs = await firestore.listDocuments('custom_content', 50, 'createdAt desc').catch(() => []);
+    const parent = String((req.query && req.query.parent) || '').slice(0, 80);
+    const includeNested = String((req.query && req.query.all) || '') === '1';
+    const docs = await firestore.listDocuments('custom_content', 500, 'createdAt desc');
     const lessons = (docs || [])
       .map((d) => Object.assign({ id: idOf(d) }, decodeFields(d.fields || {})))
-      .filter((d) => d.active !== false && (!course || String(d.courseId) === course))
+      .filter((d) => d.active !== false && (!course || String(d.courseId) === course) && (includeNested || String(d.parentId || '') === parent))
       .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
     return sendJson(req, res, 200, { success: true, lessons });
   } catch (err) {

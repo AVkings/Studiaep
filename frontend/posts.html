@@ -279,6 +279,9 @@
       '<div class="reply-row" data-a="cform" style="display:none"><input class="input" maxlength="500" placeholder="Write a comment…" style="flex:1;font-size:.85rem" /><button class="btn btn-primary btn-sm">Send</button></div>' +
       '<div class="chat-box" data-a="clist" style="display:none;margin-top:.6rem;max-height:16rem"></div>';
     el.querySelector(".nm").textContent = name;
+    if (!adminPost && p.uid && fb.profileStyle) {
+      fb.profileStyle(p.uid).then(function (style) { ui.applyProfileStyle(el.querySelector(".nm"), style); }).catch(function () {});
+    }
     if (p.title) el.querySelector(".post-title").textContent = p.title;
     if (p.body) el.querySelector(".post-body").textContent = p.body;
     if (isPoll(p)) renderPoll(el.querySelector("[data-poll]"), p);
@@ -396,6 +399,9 @@
         row.className = "bubble-row" + (me && c.uid === me.uid ? " mine" : "") + (adminC ? " admin" : "");
         row.innerHTML = '<div class="bubble"><span class="who"></span><span class="ct"></span></div>';
         row.querySelector(".who").textContent = adminC ? "Admin" : (c.name || "User");
+        if (!adminC && c.uid && fb.profileStyle) {
+          fb.profileStyle(c.uid).then(function (style) { ui.applyProfileStyle(row.querySelector(".who"), style); }).catch(function () {});
+        }
         row.querySelector(".ct").textContent = c.text || "";
         clist.appendChild(row);
       });
