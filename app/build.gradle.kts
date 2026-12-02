@@ -16,8 +16,9 @@ android {
     applicationId = "com.aistudio.studikitez.kxzqvm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.2"
+    val releaseNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+    versionCode = releaseNumber ?: 4
+    versionName = releaseNumber?.let { "1.$it" } ?: "1.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -128,6 +129,7 @@ dependencies {
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  implementation(libs.play.services.code.scanner)
   implementation("com.google.zxing:core:3.5.3")
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)

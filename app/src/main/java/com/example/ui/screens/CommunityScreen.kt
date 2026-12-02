@@ -72,6 +72,7 @@ import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.StatPill
 import com.example.ui.components.TactileButton
 import com.example.ui.components.TactileCard
+import com.example.ui.components.profileNameColor
 
 @Composable
 fun CommunityScreen(
@@ -86,6 +87,7 @@ fun CommunityScreen(
   focusSessionsToday: Int,
   onRefresh: () -> Unit,
   onOpenLeaderboardSettings: () -> Unit,
+  onOpenProfile: () -> Unit,
   onPublishPost: (String, String) -> Unit,
   onVotePoll: (String, String) -> Unit,
   onSelectFocusMode: (Int) -> Unit,
@@ -228,7 +230,7 @@ fun CommunityScreen(
                           overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                          text = "Tap to change your leaderboard name or opt out",
+                          text = "Tap to change leaderboard visibility",
                           style = MaterialTheme.typography.labelSmall,
                           color = scheme.onSurfaceVariant,
                         )
@@ -237,6 +239,9 @@ fun CommunityScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Edit", style = MaterialTheme.typography.labelLarge)
                   }
+                }
+                TextButton(onClick = onOpenProfile, modifier = Modifier.testTag("leaderboard_profile_link")) {
+                  Text("Change name in Profile")
                 }
               }
             }
@@ -270,7 +275,7 @@ fun CommunityScreen(
                       Text(
                         text = entry.name + if (isMe) " (You)" else "",
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (isMe) scheme.onPrimary else scheme.onSurface,
+                        color = if (isMe) scheme.onPrimary else profileNameColor(entry.profileEffect, entry.nameColor, scheme.onSurface),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                       )

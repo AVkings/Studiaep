@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -48,8 +49,8 @@ object NotificationHelper {
     ) == PackageManager.PERMISSION_GRANTED
   }
 
-  fun showAdminNotice(context: Context, noticeId: String, title: String, body: String) {
-    if (!hasPermission(context)) return
+  fun showAdminNotice(context: Context, noticeId: String, title: String, body: String): Boolean {
+    if (!hasPermission(context)) return false
     ensureChannels(context)
     val intent = Intent(context, MainActivity::class.java).apply {
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -68,7 +69,13 @@ object NotificationHelper {
       .setAutoCancel(true)
       .setContentIntent(pending)
       .build()
-    NotificationManagerCompat.from(context).notify(noticeId.hashCode(), notification)
+    return try {
+      NotificationManagerCompat.from(context).notify(noticeId.hashCode(), notification)
+      true
+    } catch (error: SecurityException) {
+      Log.w("StudiKitEZ", "Notification permission was revoked before the alert could be shown", error)
+      false
+    }
   }
 
   fun showAppUpdateNotice(context: Context, versionName: String, notes: String) {

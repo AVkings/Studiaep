@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -82,7 +83,9 @@ import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.StatPill
 import com.example.ui.components.TactileButton
 import com.example.ui.components.TactileCard
+import com.example.ui.components.profileNameColor
 import java.util.Calendar
+import java.text.DateFormat
 import java.util.Date
 
 @Composable
@@ -162,6 +165,7 @@ fun HomeScreen(
             Text(
               text = if (isGuest) "Free Preview" else "Hi, $firstName",
               style = MaterialTheme.typography.titleLarge,
+              color = profileNameColor(profile, scheme.onSurface),
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
@@ -170,6 +174,17 @@ fun HomeScreen(
               style = MaterialTheme.typography.labelSmall,
               color = scheme.onSurfaceVariant,
             )
+            if (profile?.premiumActive == true) {
+              val expiry = profile.subscriptionExpiresAt
+              val expiryLabel = if (expiry > 0L) " · through ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(expiry))}" else ""
+              Text(
+                text = (profile.premiumPlan.ifBlank { "Premium member" }) + expiryLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = Color(0xFFC5A24A),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
           }
         }
 

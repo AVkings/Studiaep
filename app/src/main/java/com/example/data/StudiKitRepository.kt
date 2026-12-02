@@ -107,6 +107,10 @@ class StudiKitRepository(
     }
   }
 
+  suspend fun recordAppPresence(session: UserSession) {
+    api.recordAppPresence(BuildConfig.VERSION_NAME, buildAuthHeaders(session))
+  }
+
   // ---- Phone OTP Flow ----
 
   suspend fun sendOtp(rawMobile: String): String {
@@ -591,7 +595,7 @@ class StudiKitRepository(
     val session = store.getSession()
     if (!session.isSignedIn) return null
     val token = ensureFreshIdToken(session)
-    val doc = runCatching { api.getForceMessage(session.uid, token) }.getOrNull() ?: return null
+    val doc = api.getForceMessage(session.uid, token) ?: return null
     val fields = doc.optJSONObject("fields") ?: return null
     fun fieldStr(k: String): String {
       val v = fields.optJSONObject(k) ?: return ""
@@ -648,17 +652,24 @@ class StudiKitRepository(
     )
   }
 
-  // ---- Leaderboard Privacy & Display Name ----
+  // ---- Leaderboard Privacy & Profile Name ----
 
-  suspend fun updateLeaderboardProfile(displayName: String, hidden: Boolean): Pair<String, Boolean> {
+  suspend fun updateLeaderboardVisibility(hidden: Boolean): Boolean {
     val session = store.getSession()
     if (!session.isSignedIn) throw IllegalStateException("Please sign in first")
     val headers = buildAuthHeaders(session)
-    val result = api.updateLeaderboardProfile(headers, displayName, hidden)
-    if (result.first.isNotBlank()) {
-      store.saveSession(session.copy(displayName = result.first))
-    }
-    return result
+    return api.updateLeaderboardVisibility(headers, hidden)
+  }
+
+  suspend fun updateProfileName(displayName: String): UserProfile? {
+    val session = store.getSession()
+    if (!session.isSignedIn) throw IllegalStateException("Please sign in first")
+    val name = displayName.trim().replace(Regex("\\s+"), " ").take(40)
+    if (name.length < 2) throw IllegalArgumentException("Name must be at least 2 characters")
+    api.updateProfileName(buildAuthHeaders(session), name)
+    val updatedSession = session.copy(displayName = name)
+    store.saveSession(updatedSession)
+    return fetchUserProfile(updatedSession)
   }
 
   // ---- Latest Enrolled Upload Lookup (for Widget) ----

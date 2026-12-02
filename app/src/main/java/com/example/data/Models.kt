@@ -67,6 +67,12 @@ data class UserProfile(
   val banned: Boolean = false,
   val telegramVerified: Boolean = false,
   val leaderboardHidden: Boolean = false,
+  val role: String = "user",
+  val premiumActive: Boolean = false,
+  val premiumPlan: String = "",
+  val subscriptionExpiresAt: Long = 0L,
+  val profileEffect: String = "none",
+  val nameColor: String = "",
   val onboarding: OnboardingState = OnboardingState(),
   val gamification: GamificationState = GamificationState(),
   val activity: Map<String, Int> = emptyMap(),
@@ -151,6 +157,9 @@ data class LeaderboardEntry(
   val xp: Int,
   val streak: Int,
   val role: String = "user",
+  val profileEffect: String = "none",
+  val nameColor: String = "",
+  val premiumActive: Boolean = false,
 )
 
 @Immutable

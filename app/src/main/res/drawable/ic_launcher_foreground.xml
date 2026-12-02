@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_studikitez_fg"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M75,25 C69,20 61,18 52,18 C34,18 22,27 22,42 C22,56 32,62 51,68 C66,73 73,77 73,85 C73,93 66,98 55,98 C43,98 34,94 28,86 L18,94 C26,103 39,108 55,108 C75,108 87,95 87,83 C87,68 76,60 57,54 C42,49 36,46 36,40 C36,34 42,29 52,29 C61,29 68,32 73,37 Z" />
+</vector>

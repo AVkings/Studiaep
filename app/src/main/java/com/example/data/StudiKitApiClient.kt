@@ -464,6 +464,15 @@ class StudiKitApiClient {
     )
   }
 
+  suspend fun recordAppPresence(appVersion: String, authHeaders: Map<String, String>) {
+    requestJson(
+      method = "POST",
+      url = "$WORKER_BASE/api/auth/app-presence",
+      body = JSONObject().put("appVersion", appVersion),
+      headers = authHeaders,
+    )
+  }
+
   suspend fun refreshStudikiIdToken(refreshToken: String): Pair<String, String> {
     val cfg = getConfig()
     val bodyStr = "grant_type=refresh_token&refresh_token=${enc(refreshToken)}"
@@ -632,6 +641,13 @@ class StudiKitApiClient {
         if (plain.optBoolean("leaderboardHidden", false) || plain.optBoolean("leaderboardSuspended", false)) continue
         val g = plain.optJSONObject("gamification") ?: JSONObject()
         val st = g.optJSONObject("streak") ?: JSONObject()
+        val sub = plain.optJSONObject("subscription") ?: JSONObject()
+        var expiry = sub.optLong("expiry", 0L)
+        if (expiry in 1 until 10_000_000_000L) expiry *= 1000
+        val role = plain.optString("role", "user")
+        val plan = sub.optString("plan")
+        val premiumActive = role == "admin" ||
+          ((sub.optBoolean("active", false) || plan.isNotBlank()) && (expiry <= 0L || expiry > System.currentTimeMillis()))
         val mobile = plain.optString("mobile")
         val rawName = plain.optString("displayName")
           .ifBlank { plain.optString("name") }
@@ -644,21 +660,22 @@ class StudiKitApiClient {
             name = rawName,
             xp = g.optInt("xp", 0),
             streak = st.optInt("current", 0),
-            role = plain.optString("role", "user"),
+            role = role,
+            profileEffect = plain.optString("profileEffect", "none"),
+            nameColor = plain.optString("nameColor"),
+            premiumActive = premiumActive,
           )
         )
       }
     }
   }
 
-  suspend fun updateLeaderboardProfile(
+  suspend fun updateLeaderboardVisibility(
     authHeaders: Map<String, String>,
-    displayName: String,
     hidden: Boolean,
-  ): Pair<String, Boolean> {
+  ): Boolean {
     val body = JSONObject()
       .put("action", "update")
-      .put("displayName", displayName.trim().take(40))
       .put("hidden", hidden)
     val resp = requestJson(
       method = "POST",
@@ -666,9 +683,21 @@ class StudiKitApiClient {
       body = body,
       headers = authHeaders,
     )
-    val savedName = resp.optString("displayName").ifBlank { displayName.trim().take(40) }
-    val savedHidden = if (resp.has("hidden")) resp.optBoolean("hidden", hidden) else hidden
-    return savedName to savedHidden
+    return if (resp.has("hidden")) resp.optBoolean("hidden", hidden) else hidden
+  }
+
+  suspend fun updateProfileName(
+    authHeaders: Map<String, String>,
+    displayName: String,
+  ) {
+    val name = displayName.trim().replace(Regex("\\s+"), " ").take(40)
+    if (name.length < 2) throw IllegalArgumentException("Name must be at least 2 characters")
+    requestJson(
+      method = "POST",
+      url = "$WORKER_BASE/api/auth/customize",
+      body = JSONObject().put("displayName", name),
+      headers = authHeaders,
+    )
   }
 
   suspend fun getCommunityPosts(idToken: String?, limit: Int = 20): List<CommunityPost> {
@@ -1382,6 +1411,14 @@ class StudiKitApiClient {
     }
     val g = p.optJSONObject("gamification") ?: JSONObject()
     val st = g.optJSONObject("streak") ?: JSONObject()
+    val sub = p.optJSONObject("subscription") ?: JSONObject()
+    var subscriptionExpiresAt = sub.optLong("expiry", 0L)
+    if (subscriptionExpiresAt in 1 until 10_000_000_000L) subscriptionExpiresAt *= 1000
+    val role = p.optString("role", "user")
+    val premiumPlan = sub.optString("plan")
+    val premiumActive = role == "admin" ||
+      ((sub.optBoolean("active", false) || premiumPlan.isNotBlank()) &&
+        (subscriptionExpiresAt <= 0L || subscriptionExpiresAt > System.currentTimeMillis()))
     val actObj = p.optJSONObject("activity") ?: JSONObject()
     val activity = linkedMapOf<String, Int>()
     val actKeys = actObj.keys()
@@ -1401,6 +1438,12 @@ class StudiKitApiClient {
       banned = p.optBoolean("banned", false),
       telegramVerified = p.optBoolean("telegramVerified", false),
       leaderboardHidden = p.optBoolean("leaderboardHidden", false),
+      role = role,
+      premiumActive = premiumActive,
+      premiumPlan = premiumPlan,
+      subscriptionExpiresAt = subscriptionExpiresAt,
+      profileEffect = p.optString("profileEffect", "none"),
+      nameColor = p.optString("nameColor"),
       onboarding = OnboardingState(
         done = o.optBoolean("done", false),
         batches = batches,

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.AlertDialog
@@ -51,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -63,6 +66,13 @@ import com.example.data.UserSession
 import com.example.notifications.NotificationHelper
 import com.example.ui.components.TactileButton
 import com.example.ui.components.TactileCard
+import com.example.ui.components.profileNameColor
+import com.google.android.gms.codescanner.GmsBarcodeScanning
+import com.google.android.gms.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.barcode.common.Barcode
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun ProfileScreen(
@@ -80,6 +90,7 @@ fun ProfileScreen(
   onRequestNotifications: () -> Unit,
   onCheckUpdates: () -> Unit,
   onOpenLeaderboardSettings: () -> Unit,
+  onSaveDisplayName: (String) -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
   val context = LocalContext.current
@@ -116,6 +127,8 @@ fun ProfileScreen(
     } else {
       val displayName = profile?.displayName?.ifBlank { session.displayName } ?: session.displayName
       val initial = displayName.replace(Regex("^\\+91\\s*"), "").firstOrNull()?.uppercaseChar()?.toString() ?: "S"
+      var showNameEditor by remember { mutableStateOf(false) }
+      var nameDraft by remember(displayName) { mutableStateOf(displayName) }
 
       TactileCard(selected = true) {
         Row(
@@ -138,7 +151,7 @@ fun ProfileScreen(
           }
           Spacer(modifier = Modifier.width(14.dp))
           Column(modifier = Modifier.weight(1f)) {
-            Text(displayName, style = MaterialTheme.typography.titleLarge)
+            Text(displayName, style = MaterialTheme.typography.titleLarge, color = profileNameColor(profile, scheme.onSurface))
             val sub = session.email.ifBlank {
               session.mobile.takeIf { it.isNotBlank() }?.let { "+91 $it" } ?: session.uid
             }
@@ -149,8 +162,63 @@ fun ProfileScreen(
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
               color = scheme.onSurfaceVariant,
             )
+            if (profile?.premiumActive == true) {
+              val expiry = profile.subscriptionExpiresAt
+              val expiryText = if (expiry > 0L) {
+                " · Active through " + SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(expiry))
+              } else ""
+              Text(
+                text = (profile.premiumPlan.ifBlank { "Premium member" }) + expiryText,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = Color(0xFFC5A24A),
+              )
+            }
           }
         }
+      }
+      TextButton(
+        onClick = {
+          nameDraft = displayName
+          showNameEditor = true
+        },
+        modifier = Modifier.testTag("profile_change_name_button"),
+      ) {
+        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Change profile name")
+      }
+      if (showNameEditor) {
+        AlertDialog(
+          onDismissRequest = { showNameEditor = false },
+          title = { Text("Change profile name") },
+          text = {
+            Column {
+              OutlinedTextField(
+                value = nameDraft,
+                onValueChange = { nameDraft = it.take(40) },
+                label = { Text("Display name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("profile_name_input"),
+              )
+              Spacer(modifier = Modifier.height(8.dp))
+              Text(
+                "Keep your name kind and respectful. Abusive names may lead to immediate suspension.",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+              )
+            }
+          },
+          confirmButton = {
+            TextButton(
+              enabled = nameDraft.trim().length >= 2,
+              onClick = {
+                onSaveDisplayName(nameDraft)
+                showNameEditor = false
+              },
+            ) { Text("Save") }
+          },
+          dismissButton = { TextButton(onClick = { showNameEditor = false }) { Text("Cancel") } },
+        )
       }
 
       Row(
@@ -194,10 +262,10 @@ fun ProfileScreen(
           Icon(Icons.Default.Leaderboard, contentDescription = null)
           Spacer(modifier = Modifier.width(12.dp))
           Column(modifier = Modifier.weight(1f)) {
-            Text("Leaderboard Name & Privacy", style = MaterialTheme.typography.titleMedium)
+            Text("Leaderboard visibility", style = MaterialTheme.typography.titleMedium)
             Text(
               if (profile?.leaderboardHidden == true) "Hidden from leaderboard (opted out)"
-              else "Visible as ${displayName.take(30)} · Tap to edit or opt out",
+              else "Your profile is visible · Tap to opt out",
               style = MaterialTheme.typography.labelSmall,
               color = scheme.onSurfaceVariant,
             )
@@ -320,7 +388,14 @@ fun ProfileScreen(
     }
 
     var showQr by remember { mutableStateOf(false) }
-    val qrPayload = session.uid.ifBlank { profile?.uid.orEmpty() }
+    val uid = session.uid.ifBlank { profile?.uid.orEmpty() }
+    val qrPayload = if (uid.isBlank()) "" else Uri.Builder()
+      .scheme("https")
+      .authority(Uri.parse(StudiKitApiClient.SITE_BASE).authority)
+      .appendPath("profile.html")
+      .appendQueryParameter("uid", uid)
+      .build()
+      .toString()
     TactileCard(onClick = { showQr = true }) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -356,11 +431,53 @@ fun ProfileScreen(
             TactileButton(onClick = {
               val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
               cm.setPrimaryClip(android.content.ClipData.newPlainText("profile", qrPayload))
-            }, modifier = Modifier.fillMaxWidth()) { Text("Copy profile id") }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Copy profile link") }
           }
         },
         confirmButton = { TextButton(onClick = { showQr = false }) { Text("Close") } },
       )
+    }
+    TactileCard(
+      onClick = {
+        val options = GmsBarcodeScannerOptions.Builder()
+          .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+          .build()
+        GmsBarcodeScanning.getClient(context, options).startScan()
+          .addOnSuccessListener { barcode ->
+            val raw = barcode.rawValue.orEmpty().trim()
+            val uri = runCatching { Uri.parse(raw) }.getOrNull()
+            val siteHost = Uri.parse(StudiKitApiClient.SITE_BASE).host
+            val target = when {
+              uri?.scheme == "https" && uri.host == siteHost && uri.path.orEmpty().startsWith("/profile") -> raw
+              raw.matches(Regex("[A-Za-z0-9_-]{1,128}")) ->
+                "${StudiKitApiClient.SITE_BASE}/profile.html?uid=${Uri.encode(raw)}"
+              else -> null
+            }
+            if (target != null) {
+              runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
+                .onFailure { Toast.makeText(context, "Could not open this profile", Toast.LENGTH_SHORT).show() }
+            } else {
+              Toast.makeText(context, "This QR code is not a StudiKitEZ profile", Toast.LENGTH_SHORT).show()
+            }
+          }
+          .addOnCanceledListener { }
+          .addOnFailureListener {
+            Toast.makeText(context, "QR scanner unavailable. Update Google Play services and try again.", Toast.LENGTH_LONG).show()
+          }
+      },
+      modifier = Modifier.testTag("profile_scan_qr_card"),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Default.QrCode, contentDescription = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column {
+          Text("Scan a profile QR", style = MaterialTheme.typography.titleMedium)
+          Text("Uses the Google scanner; no camera permission required", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+        }
+      }
     }
 
     TactileCard(

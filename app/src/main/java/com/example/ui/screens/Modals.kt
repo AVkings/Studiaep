@@ -253,14 +253,12 @@ fun TelegramPromptDialog(
 
 @Composable
 fun LeaderboardSettingsDialog(
-  initialName: String,
   initialHidden: Boolean,
   busy: Boolean,
-  onSave: (displayName: String, hidden: Boolean) -> Unit,
+  onSave: (hidden: Boolean) -> Unit,
   onDismiss: () -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
-  var name by remember(initialName) { mutableStateOf(initialName) }
   var hidden by remember(initialHidden) { mutableStateOf(initialHidden) }
 
   Dialog(onDismissRequest = onDismiss) {
@@ -281,19 +279,9 @@ fun LeaderboardSettingsDialog(
       }
       Spacer(modifier = Modifier.height(8.dp))
       Text(
-        "Customize how your name appears on the global XP board or opt out anytime.",
+        "Choose whether your profile appears on the global XP board. Your display name is managed in Profile.",
         style = MaterialTheme.typography.bodyMedium,
         color = scheme.onSurfaceVariant,
-      )
-      Spacer(modifier = Modifier.height(12.dp))
-      OutlinedTextField(
-        value = name,
-        onValueChange = { name = it.take(40) },
-        label = { Text("Leaderboard Display Name") },
-        singleLine = true,
-        enabled = !busy,
-        modifier = Modifier.fillMaxWidth().testTag("lb_name_input"),
-        shape = RoundedCornerShape(14.dp),
       )
       Spacer(modifier = Modifier.height(12.dp))
       Row(
@@ -334,8 +322,8 @@ fun LeaderboardSettingsDialog(
           Text("Cancel", style = MaterialTheme.typography.labelLarge)
         }
         TactileButton(
-          onClick = { onSave(name.trim(), hidden) },
-          enabled = name.trim().length >= 2 && !busy,
+          onClick = { onSave(hidden) },
+          enabled = !busy,
           modifier = Modifier.weight(1f).testTag("lb_save_button"),
         ) {
           Text(if (busy) "Saving…" else "Save", style = MaterialTheme.typography.labelLarge)

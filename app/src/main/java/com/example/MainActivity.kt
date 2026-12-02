@@ -67,6 +67,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +81,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -174,11 +178,21 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
   val activityMap by viewModel.activityMap.collectAsStateWithLifecycle()
   val focusToday by viewModel.focusSessionsToday.collectAsStateWithLifecycle()
   val session by viewModel.sessionFlow.collectAsStateWithLifecycle()
+  val lifecycleOwner = LocalLifecycleOwner.current
 
   val snackbarHostState = remember { SnackbarHostState() }
   val scheme = MaterialTheme.colorScheme
   val context = LocalContext.current
   var askedNotifOnce by remember { mutableStateOf(false) }
+
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) viewModel.onAppForeground()
+      if (event == Lifecycle.Event.ON_PAUSE) viewModel.onAppBackground()
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
 
   val notifPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission(),
@@ -365,9 +379,7 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
           onDismissRequest = { },
           title = { Text("Important Message") },
           text = { Text(msg) },
-          confirmButton = {
-            TextButton(onClick = viewModel::dismissForceMessage) { Text("OK") }
-          },
+          confirmButton = { TextButton(onClick = viewModel::dismissForceMessage) { Text("Check again") } },
         )
       }
 
@@ -398,9 +410,7 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
 
       if (ui.showLeaderboardDialog) {
         val readyProfile = (ui.gate as? AuthGate.Ready)?.profile
-        val currentName = readyProfile?.displayName?.ifBlank { session.displayName } ?: session.displayName
         LeaderboardSettingsDialog(
-          initialName = currentName,
           initialHidden = readyProfile?.leaderboardHidden ?: false,
           busy = ui.leaderboardBusy,
           onSave = viewModel::saveLeaderboardSettings,
@@ -514,6 +524,7 @@ private fun MainAppNavigation(
             focusSessionsToday = focusToday,
             onRefresh = viewModel::loadCommunity,
             onOpenLeaderboardSettings = viewModel::openLeaderboardDialog,
+            onOpenProfile = { navController.navigate(Routes.PROFILE) },
             onPublishPost = viewModel::publishPost,
             onVotePoll = viewModel::votePoll,
             onSelectFocusMode = viewModel::selectFocusMode,
@@ -566,6 +577,7 @@ private fun MainAppNavigation(
             onRequestNotifications = onRequestNotifications,
             onCheckUpdates = { viewModel.checkForAppUpdate(userInitiated = true) },
             onOpenLeaderboardSettings = viewModel::openLeaderboardDialog,
+            onSaveDisplayName = viewModel::saveProfileName,
           )
         }
 

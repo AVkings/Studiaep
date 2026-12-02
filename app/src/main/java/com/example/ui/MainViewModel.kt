@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AdminNoticeItem
@@ -184,9 +185,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   private var focusJob: Job? = null
   private var chatPollJob: Job? = null
+  private var appPresenceJob: Job? = null
+  private var appInForeground = false
 
   init {
     bootstrap()
+    viewModelScope.launch {
+      repo.sessionFlow.collect { session ->
+        if (!session.isSignedIn) {
+          appPresenceJob?.cancel()
+          appPresenceJob = null
+        } else if (appInForeground) {
+          startAppPresenceHeartbeat(session)
+        }
+      }
+    }
   }
 
   fun bootstrap() {
@@ -197,9 +210,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       loadBatches(force = false)
       checkForAppUpdate()
       if (gate is AuthGate.Ready) {
+        startAppPresenceHeartbeat(gate.session)
         onReadyStateSynced(gate.profile)
         _ui.update { it.copy(banned = gate.profile.banned, bannedReason = if (gate.profile.banned) "Your account has been suspended." else "") }
         if (!gate.profile.banned) refreshAlertsAndMessages()
+      } else if (gate is AuthGate.NeedsOnboarding) {
+        startAppPresenceHeartbeat(gate.session)
+      }
+    }
+
+    fun saveProfileName(displayName: String) {
+      viewModelScope.launch {
+        runCatching { repo.updateProfileName(displayName) }
+          .onSuccess { profile ->
+            val g = _ui.value.gate
+            val nextGate = if (g is AuthGate.Ready) {
+              val name = profile?.displayName?.ifBlank { displayName.trim() } ?: displayName.trim()
+              g.copy(
+                session = g.session.copy(displayName = name),
+                profile = profile ?: g.profile.copy(displayName = name),
+              )
+            } else g
+            _ui.update { it.copy(gate = nextGate, toastMessage = "Profile name updated") }
+            loadCommunity()
+          }
+          .onFailure { error ->
+            _ui.update { it.copy(toastMessage = error.message ?: "Could not update profile name") }
+          }
       }
     }
   }
@@ -463,6 +500,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun signOut() {
     chatPollJob?.cancel()
+    appPresenceJob?.cancel()
+    appPresenceJob = null
     viewModelScope.launch {
       repo.signOut()
       StreakWidgetProvider.saveAndRefresh(getApplication(), 0, 0, 30)
@@ -887,7 +926,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       val notices = repo.getActiveNotices()
       val inbox = repo.getInbox()
       val threads = repo.getMyThreads()
-      val forceText = repo.getForceMessage()
+      val forceText = runCatching { repo.getForceMessage() }.getOrElse { error ->
+        Log.w("StudiKitEZ", "Could not refresh the active force message", error)
+        _ui.value.forceMessageText
+      }
       _ui.update {
         it.copy(
           adminNotices = notices,
@@ -898,27 +940,81 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
       }
 
-      val candidateIds = notices.map { "notice_${it.id}" } +
-        inbox.filter { !it.read }.map { "inbox_${it.id}" }
+      val candidateIds = notices.map { "notice_${it.id}" } + inbox.filter { !it.read }.map { "inbox_${it.id}" }
       val unnotified = repo.filterUnnotifiedIds(candidateIds)
-      if (unnotified.isNotEmpty()) {
-        notices.firstOrNull { unnotified.contains("notice_${it.id}") }?.let { n ->
-          NotificationHelper.showAdminNotice(getApplication(), n.id, n.title, n.body)
-        } ?: inbox.firstOrNull { unnotified.contains("inbox_${it.id}") }?.let { m ->
-          NotificationHelper.showAdminNotice(
-            getApplication(),
-            m.id,
-            "New message from ${m.fromName}",
-            m.text,
-          )
+      if (unnotified.isNotEmpty() && NotificationHelper.hasPermission(getApplication())) {
+        val shownIds = mutableListOf<String>()
+        notices.filter { unnotified.contains("notice_${it.id}") }.forEach { notice ->
+          if (NotificationHelper.showAdminNotice(getApplication(), notice.id, notice.title, notice.body)) {
+            shownIds += "notice_${notice.id}"
+          }
         }
-        repo.markNotifiedIds(unnotified)
+        inbox.filter { !it.read && unnotified.contains("inbox_${it.id}") }.forEach { message ->
+          if (NotificationHelper.showAdminNotice(
+            getApplication(),
+            message.id,
+            "New message from ${message.fromName}",
+            message.text,
+          )) {
+            shownIds += "inbox_${message.id}"
+          }
+        }
+        repo.markNotifiedIds(shownIds)
       }
     }
   }
 
   fun dismissForceMessage() {
-    _ui.update { it.copy(forceMessageText = null) }
+    refreshAlertsAndMessages()
+  }
+
+  fun refreshForegroundState() {
+    val ready = _ui.value.gate as? AuthGate.Ready ?: return
+    viewModelScope.launch {
+      runCatching { repo.fetchUserProfile(ready.session) }
+        .onSuccess { profile ->
+          if (profile == null) return@onSuccess
+          if (profile.banned) {
+            appPresenceJob?.cancel()
+            appPresenceJob = null
+            val label = profile.mobile.takeIf { it.isNotBlank() }?.let { "+91 $it" }
+              ?: profile.email.ifBlank { "This account" }
+            _ui.update { it.copy(gate = AuthGate.Banned(label), banned = true, bannedReason = "Your account has been suspended.") }
+          } else {
+            _ui.update {
+              val currentGate = it.gate as? AuthGate.Ready ?: return@update it
+              it.copy(gate = currentGate.copy(profile = profile), banned = false, bannedReason = "")
+            }
+            refreshAlertsAndMessages()
+          }
+        }
+        .onFailure {
+          _ui.update { it.copy(toastMessage = "Could not refresh account status. Check your connection.") }
+        }
+    }
+  }
+
+  fun onAppForeground() {
+    appInForeground = true
+    refreshForegroundState()
+    if (sessionFlow.value.isSignedIn) startAppPresenceHeartbeat(sessionFlow.value)
+  }
+
+  fun onAppBackground() {
+    appInForeground = false
+    appPresenceJob?.cancel()
+    appPresenceJob = null
+  }
+
+  private fun startAppPresenceHeartbeat(session: UserSession) {
+    if (!appInForeground || !session.isSignedIn || appPresenceJob?.isActive == true) return
+    appPresenceJob = viewModelScope.launch {
+      while (appInForeground) {
+        runCatching { repo.recordAppPresence(session) }
+          .onFailure { Log.w("StudiKitEZ", "App presence heartbeat failed", it) }
+        delay(60_000L)
+      }
+    }
   }
 
   fun dismissAdminNotice(noticeId: String) {
@@ -1037,16 +1133,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     _ui.update { it.copy(showLeaderboardDialog = false) }
   }
 
-  fun saveLeaderboardSettings(displayName: String, hidden: Boolean) {
+  fun saveLeaderboardSettings(hidden: Boolean) {
     viewModelScope.launch {
       _ui.update { it.copy(leaderboardBusy = true) }
-      runCatching { repo.updateLeaderboardProfile(displayName, hidden) }
-        .onSuccess { (savedName, savedHidden) ->
+      runCatching { repo.updateLeaderboardVisibility(hidden) }
+        .onSuccess { savedHidden ->
           val g = _ui.value.gate
           val nextGate = if (g is AuthGate.Ready) {
             g.copy(
-              session = g.session.copy(displayName = savedName),
-              profile = g.profile.copy(displayName = savedName, leaderboardHidden = savedHidden),
+              profile = g.profile.copy(leaderboardHidden = savedHidden),
             )
           } else g
           _ui.update {
@@ -1054,7 +1149,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
               gate = nextGate,
               leaderboardBusy = false,
               showLeaderboardDialog = false,
-              toastMessage = if (savedHidden) "Hidden from leaderboard" else "Leaderboard name updated to $savedName",
+              toastMessage = if (savedHidden) "Hidden from leaderboard" else "Visible on leaderboard",
             )
           }
           loadCommunity()
@@ -1194,5 +1289,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     super.onCleared()
     focusJob?.cancel()
     chatPollJob?.cancel()
+    appPresenceJob?.cancel()
   }
 }
