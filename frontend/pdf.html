@@ -79,6 +79,7 @@
 <script src="assets/js/api.js"></script>
 <script src="assets/js/firebase.js"></script>
 <script src="assets/js/ui.js"></script>
+<script src="assets/js/content-feedback.js"></script>
 <script>
 (function () {
   var ui = SK.ui, api = SK.api, fb = SK.fb;
@@ -193,6 +194,7 @@
         pdf = await pdfjsLib.getDocument({ data: await resp.arrayBuffer() }).promise;
       }
       await renderAll();
+      if (SK.contentFeedback) SK.contentFeedback.start({ courseId: courseId, contentId: contentId, title: pdfTitle });
       if (user) {
         fb.progress(user.uid, courseId).then(function (p) {
           var w = (p && p.watched && p.watched[contentId]) || {};

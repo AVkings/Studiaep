@@ -58,6 +58,7 @@
 <script src="assets/js/api.js"></script>
 <script src="assets/js/firebase.js"></script>
 <script src="assets/js/ui.js"></script>
+<script src="assets/js/content-feedback.js"></script>
 <script>
 (function () {
   var ui = SK.ui, fb = SK.fb;
@@ -198,6 +199,7 @@
       }
     }
     if (!c.videoUrl) { fail("This lesson has no video link."); return; }
+    if (SK.contentFeedback) SK.contentFeedback.start({ courseId: c.courseId, contentId: c.id || id, title: title });
     renderSource(c.videoUrl, isLive);
     if (typeof fb.presenceBeat === "function") fb.presenceBeat(undefined, "watching · " + title);
   }).catch(function (error) {

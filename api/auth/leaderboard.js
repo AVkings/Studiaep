@@ -1,5 +1,5 @@
 /* POST /api/auth/leaderboard
-   Learners can update only their own public leaderboard name/visibility.
+   Learners can update only their own leaderboard visibility.
    Administrators can separately suspend a learner from leaderboard display. */
 'use strict';
 
@@ -23,22 +23,16 @@ module.exports = async function handler(req, res) {
     const body = await readJsonBody(req);
     if (body.action === 'update') {
       const identity = await authorize(req, {});
-      const displayName = sanitizeText(body.displayName, 40);
-      if (displayName.length < 2) {
-        return sendJson(req, res, 400, { success: false, error: 'Name must be at least 2 characters' });
-      }
       if (typeof body.hidden !== 'boolean') {
         return sendJson(req, res, 400, { success: false, error: 'Choose whether your profile appears on the leaderboard' });
       }
 
       const fields = {
-        displayName: { stringValue: displayName },
-        name: { stringValue: displayName },
         leaderboardHidden: { booleanValue: body.hidden },
         updatedAt: { integerValue: String(Date.now()) },
       };
       await firestore.patchDocument('users', identity.uid, fields, Object.keys(fields));
-      return sendJson(req, res, 200, { success: true, displayName, hidden: body.hidden });
+      return sendJson(req, res, 200, { success: true, hidden: body.hidden });
     }
 
     if (body.action === 'suspend') {

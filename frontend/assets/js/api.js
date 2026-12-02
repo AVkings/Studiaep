@@ -205,7 +205,7 @@ window.SK.api = (function () {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders() : {};
     return req("POST", "/api/auth/leaderboard", {
       headers: headers,
-      body: Object.assign({}, data || {}, { action: "update" }),
+      body: { hidden: !!(data && data.hidden), action: "update" },
       timeout: 12000
     });
   }
@@ -315,6 +315,29 @@ window.SK.api = (function () {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
     return req("POST", "/api/auth/customize", { headers: headers, body: payload || {}, timeout: 12000 });
   }
+  async function contentFeedback(action, payload) {
+    var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
+    return req("POST", "/api/auth/feedback", {
+      headers: headers,
+      body: Object.assign({}, payload || {}, { action: String(action || "") }),
+      timeout: 15000
+    });
+  }
+  async function appPresence(action, payload) {
+    var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
+    if (action === "list") {
+      return req("GET", "/api/auth/app-presence", {
+        params: { action: "list" },
+        headers: headers,
+        timeout: 15000
+      });
+    }
+    return req("POST", "/api/auth/app-presence", {
+      headers: headers,
+      body: payload || {},
+      timeout: 12000
+    });
+  }
   async function like(to) {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
     return req("POST", "/api/auth/like", { headers: headers, body: { to: to }, timeout: 12000 });
@@ -379,7 +402,7 @@ window.SK.api = (function () {
 
   return {
     request: req, ensureSite: ensureSite, getConfig: getConfig, catalog: catalog, allBatches: allBatches,
-    content: content, play: play, live: live, liveSchedule: liveSchedule, session: session, trial: trial, customize: customize, like: like, custom: custom, customLesson: customLesson, customAdmin: customAdmin, qr: qr,
+    content: content, play: play, live: live, liveSchedule: liveSchedule, session: session, trial: trial, customize: customize, contentFeedback: contentFeedback, appPresence: appPresence, like: like, custom: custom, customLesson: customLesson, customAdmin: customAdmin, qr: qr,
     sendOtp: sendOtp, verifyOtp: verifyOtp, isAdmin: isAdmin, createTelegramLink: createTelegramLink,
     updateLeaderboardProfile: updateLeaderboardProfile, suspendLeaderboardUser: suspendLeaderboardUser,
     phoneProfile: phoneProfile, aiChat: aiChat, brand: brand, strike: strike, streak: streak,

@@ -43,6 +43,14 @@ module.exports = async function handler(req, res) {
     const fields = {};
     const mask = [];
 
+    if (body.displayName !== undefined) {
+      const displayName = clean(body.displayName, 40).replace(/\s+/g, ' ');
+      if (displayName.length < 2) return sendJson(req, res, 400, { success: false, error: 'Name must be at least 2 characters' });
+      fields.displayName = fieldString(displayName);
+      fields.name = fieldString(displayName);
+      mask.push('displayName', 'name');
+    }
+
     const color = hex(body.profileColor);
     if (color) { fields.profileColor = fieldString(color); mask.push('profileColor'); }
 

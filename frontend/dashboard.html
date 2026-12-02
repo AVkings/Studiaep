@@ -117,15 +117,14 @@
         <span class="section-kicker">Leaderboard</span>
         <div id="leaderboard"><span class="muted" style="font-size:.78rem">Loading…</span></div>
         <details style="margin-top:.6rem">
-          <summary class="muted" style="font-size:.78rem;cursor:pointer;font-weight:700">Your leaderboard profile</summary>
-          <label class="field" for="leader-name" style="margin-top:.5rem">Display name</label>
-          <input class="input" id="leader-name" maxlength="40" autocomplete="nickname" placeholder="Your name" />
+          <summary class="muted" style="font-size:.78rem;cursor:pointer;font-weight:700">Leaderboard visibility</summary>
+          <p class="muted" style="font-size:.8rem;margin:.5rem 0">Your leaderboard name is managed from your <a href="profile.html">Profile</a>.</p>
           <label class="switch" style="display:flex;align-items:center;gap:.55rem;margin-top:.55rem;cursor:pointer">
             <input type="checkbox" id="leader-hidden" />
             <span style="font-size:.82rem;font-weight:700">Hide me from the leaderboard</span>
           </label>
           <div id="leader-status" class="mono muted" style="font-size:.68rem;min-height:1em"></div>
-          <button class="btn btn-secondary btn-sm btn-block" id="leader-save" type="button">Save leaderboard profile</button>
+          <button class="btn btn-secondary btn-sm btn-block" id="leader-save" type="button">Save visibility</button>
         </details>
       </section>
 
@@ -181,16 +180,28 @@
   ui.boot({ login: true, status: "Opening your dashboard…" }).then(function (r) {
     user = r.user;
     ui.authArea();
-    showMembership();
-    var first = String(user.displayName || user.email || (user.mobile ? "+91 " + user.mobile : "learner")).replace(/^\+91\s*/, "").split(" ")[0];
-    document.getElementById("greet").textContent = "Welcome, " + first;
+    fb.userDoc(user.uid).then(function (profile) {
+      showMembership(profile);
+      var first = String(profile && (profile.displayName || profile.name) || user.displayName || user.email || (user.mobile ? "+91 " + user.mobile : "learner")).replace(/^\+91\s*/, "").split(" ")[0];
+      var name = document.createElement("span");
+      name.textContent = first;
+      var greet = document.getElementById("greet");
+      greet.textContent = "Welcome, ";
+      greet.appendChild(name);
+      ui.applyProfileStyle(name, profile || {});
+    }).catch(function (error) {
+      console.error("Could not load profile greeting", error);
+      showMembership(null);
+      var first = String(user.displayName || user.email || (user.mobile ? "+91 " + user.mobile : "learner")).replace(/^\+91\s*/, "").split(" ")[0];
+      document.getElementById("greet").textContent = "Welcome, " + first;
+    });
     load();
   }).catch(function () {});
   ui.nav();
 
-  async function showMembership() {
+  async function showMembership(profile) {
     try {
-      var profile = await fb.userDoc(user.uid);
+      if (!profile) profile = await fb.userDoc(user.uid);
       var sub = profile && profile.subscription;
       var expiry = sub && Number(sub.expiry);
       if (expiry && expiry < 1e10) expiry *= 1000;
@@ -348,10 +359,8 @@
   async function leaderboard() {
     var host = document.getElementById("leaderboard");
     var profile = await fb.userDoc(user.uid).catch(function () { return null; });
-    var nameField = document.getElementById("leader-name");
     var hiddenField = document.getElementById("leader-hidden");
     if (profile) {
-      if (!nameField.value) nameField.value = String(profile.displayName || profile.name || user.displayName || "").replace(/^\+91\s*/, "").slice(0, 40);
       hiddenField.checked = profile.leaderboardHidden === true;
       if (profile.leaderboardSuspended === true) {
         document.getElementById("leader-status").textContent = "Your leaderboard access is suspended. Contact support if you think this is a mistake.";
@@ -381,20 +390,13 @@
     });
   }
   document.getElementById("leader-save").addEventListener("click", async function () {
-    var name = document.getElementById("leader-name").value.trim().replace(/\s+/g, " ");
     var status = document.getElementById("leader-status");
-    if (name.length < 2) {
-      status.textContent = "Enter a display name with at least 2 characters.";
-      document.getElementById("leader-name").focus();
-      return;
-    }
     var button = this;
     button.disabled = true;
     status.textContent = "Saving…";
     try {
-      await fb.saveLeaderboardProfile(name, document.getElementById("leader-hidden").checked);
-      user.displayName = name;
-      status.textContent = "Leaderboard profile saved.";
+      await fb.saveLeaderboardVisibility(document.getElementById("leader-hidden").checked);
+      status.textContent = "Leaderboard visibility saved.";
       await leaderboard();
     } catch (error) {
       status.textContent = error && error.message ? error.message : "Could not save your leaderboard profile.";

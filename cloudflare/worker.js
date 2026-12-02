@@ -18,11 +18,13 @@ import leaderboard from '../api/auth/leaderboard.js';
 import streak from '../api/auth/streak.js';
 import appLogin from '../api/auth/app-login.js';
 import appMe from '../api/auth/app-me.js';
+import appPresence from '../api/auth/app-presence.js';
 import appOnboarding from '../api/auth/app-onboarding.js';
 import appLeaderboard from '../api/auth/app-leaderboard.js';
 import session from '../api/auth/session.js';
 import trial from '../api/auth/trial.js';
 import customize from '../api/auth/customize.js';
+import feedback from '../api/auth/feedback.js';
 import like from '../api/auth/like.js';
 
 import telegramLink from '../api/telegram/link.js';
@@ -49,11 +51,12 @@ const routes = new Map([
   ['/api/auth/is-admin', isAdmin], ['/api/auth/profile', profile], ['/api/auth/send-otp', sendOtp],
   ['/api/auth/verify-otp', verifyOtp], ['/api/auth/strike', strike], ['/api/auth/leaderboard', leaderboard],
   ['/api/auth/streak', streak],
-  ['/api/auth/app-login', appLogin], ['/api/auth/app-me', appMe], ['/api/auth/app-onboarding', appOnboarding],
+  ['/api/auth/app-login', appLogin], ['/api/auth/app-me', appMe], ['/api/auth/app-presence', appPresence], ['/api/auth/app-onboarding', appOnboarding],
   ['/api/auth/app-leaderboard', appLeaderboard],
   ['/api/auth/session', session],
   ['/api/auth/trial', trial],
   ['/api/auth/customize', customize],
+  ['/api/auth/feedback', feedback],
   ['/api/auth/like', like],
   ['/api/telegram/link', telegramLink], ['/api/telegram/verify', telegramVerify],
   ['/api/telegram/unlink', telegramUnlink], ['/api/telegram/me', telegramMe],

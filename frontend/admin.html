@@ -49,6 +49,8 @@
     <section class="panel span-3 anim-rise" style="--d:.04s"><span class="kicker">Online now</span><div class="stat-num"><span id="st-online">—</span></div></section>
     <section class="panel span-3 anim-rise" style="--d:.08s"><span class="kicker">Banned</span><div class="stat-num"><span id="st-banned">—</span></div></section>
     <section class="panel span-3 anim-rise" style="--d:.12s"><span class="kicker">Active subs</span><div class="stat-num"><span id="st-subs">—</span></div></section>
+    <section class="panel span-3 anim-rise"><span class="kicker">App users seen</span><div class="stat-num"><span id="st-app-users">—</span></div></section>
+    <section class="panel span-3 anim-rise"><span class="kicker">App online</span><div class="stat-num"><span id="st-app-online">—</span></div></section>
 
     <section class="panel span-6 anim-rise" aria-label="Live now">
       <div class="row-head" style="justify-content:space-between">
@@ -58,6 +60,16 @@
       <div id="presence-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem"></div>
       <div id="presence-empty" class="muted" style="font-size:.8rem;display:none">Nobody online in the last 3 minutes.</div>
       <p class="mono muted" style="font-size:.62rem;margin:.7rem 0 0">Auto-refreshes every 8 seconds · heartbeat 15s</p>
+    </section>
+
+    <section class="panel span-6 anim-rise" aria-label="App users">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">App activity <span id="app-user-count" class="muted"></span></span>
+        <button class="btn btn-ghost btn-sm" id="app-user-reload">Reload</button>
+      </div>
+      <p class="mono muted" style="font-size:.64rem;margin:.5rem 0">App users appear after their first authenticated launch. Downloads that have never opened the app cannot be identified.</p>
+      <div id="app-user-list" style="display:flex;flex-direction:column;gap:.45rem;margin-top:.6rem;max-height:24rem;overflow-y:auto"></div>
+      <div id="app-user-empty" class="muted" style="font-size:.8rem;display:none">No authenticated app sessions recorded yet.</div>
     </section>
 
     <section class="panel span-6 anim-rise" style="--d:.05s" aria-label="All users">
@@ -244,13 +256,13 @@
 (function () {
   var ui = SK.ui, fb = SK.fb, api = SK.api;
   var F = null, db = null, me = null, users = [], visible = 20, filter = "";
-  var presenceTimer = null, forceUnsubscribe = null, target = null, editingId = null;
+  var presenceTimer = null, appPresenceTimer = null, forceUnsubscribe = null, target = null, editingId = null;
 
   ui.boot({ login: true, admin: true, status: "Checking admin access…" }).then(function (r) {
     me = r.user;
     var raw = fb.raw(); F = raw.S._fs; db = raw.S.sDb;
     ui.nav(); ui.authArea();
-    loadUsers(); loadAnns(); loadNotices(); loadPresence(); loadMod(); loadInbox(); loadRefs(); loadVersions(); loadFeedback(); loadForceList(); loadCustom();
+    loadUsers(); loadAnns(); loadNotices(); loadPresence(); loadAppUsers(); loadMod(); loadInbox(); loadRefs(); loadVersions(); loadFeedback(); loadForceList(); loadCustom();
     if (typeof fb.watchForceList === "function") {
       forceUnsubscribe = fb.watchForceList(function (rows) {
         if (!rows) {
@@ -263,6 +275,7 @@
       setInterval(function () { if (document.visibilityState === "visible") loadForceList(); }, 20000);
     }
     presenceTimer = setInterval(loadPresence, 8000);
+    appPresenceTimer = setInterval(function () { if (document.visibilityState === "visible") loadAppUsers(); }, 15000);
   }).catch(function () {});
 
   function timeAgo(ms) {
@@ -432,6 +445,40 @@
     }).catch(function () {});
   }
   document.getElementById("presence-reload").addEventListener("click", loadPresence);
+
+  function loadAppUsers() {
+    var list = document.getElementById("app-user-list");
+    if (!list) return;
+    api.appPresence("list").then(function (result) {
+      var rows = result && Array.isArray(result.users) ? result.users : [];
+      document.getElementById("st-app-users").textContent = String(result.totalCount || rows.length);
+      document.getElementById("st-app-online").textContent = String(result.onlineCount || 0);
+      document.getElementById("app-user-count").textContent = "(" + rows.length + ")";
+      document.getElementById("app-user-empty").style.display = rows.length ? "none" : "block";
+      list.innerHTML = "";
+      rows.forEach(function (user) {
+        var row = document.createElement("div");
+        row.className = "row-card";
+        row.style.padding = ".6rem .8rem";
+        row.innerHTML = '<div class="row-head"><div style="flex:1;min-width:0"><div class="app-name" style="font-weight:700;font-size:.84rem"></div><div class="app-meta mono muted" style="font-size:.65rem"></div><div class="app-seen mono muted" style="font-size:.62rem"></div></div><span class="app-status chip"></span><button class="btn btn-ghost btn-sm" data-a="msg">Msg</button></div>';
+        row.querySelector(".app-name").textContent = user.displayName || user.email || user.uid;
+        row.querySelector(".app-meta").textContent = [user.email, user.mobile, user.platform, user.appVersion ? "v" + user.appVersion : ""].filter(Boolean).join(" · ");
+        row.querySelector(".app-seen").textContent = "First seen " + timeAgo(user.firstSeenAt) + " · Last seen " + timeAgo(user.lastSeenAt);
+        var status = row.querySelector(".app-status");
+        status.textContent = user.online ? "online" : "last seen";
+        if (user.online) status.classList.add("on");
+        row.querySelector("[data-a='msg']").addEventListener("click", function () {
+          selectTarget(user.uid, user.displayName || user.email || user.uid);
+          document.getElementById("msg-text").focus();
+        });
+        list.appendChild(row);
+      });
+    }).catch(function (error) {
+      document.getElementById("app-user-count").textContent = "";
+      list.innerHTML = '<div class="muted" style="font-size:.78rem">Could not load app activity: ' + ui.esc(error.message || "request failed") + "</div>";
+    });
+  }
+  document.getElementById("app-user-reload").addEventListener("click", loadAppUsers);
 
   /* ---------- message a user: general vs force ---------- */
   function selectTarget(uid, name) {
@@ -648,6 +695,7 @@
   window.addEventListener("pagehide", function () {
     if (forceUnsubscribe) forceUnsubscribe();
     if (presenceTimer) clearInterval(presenceTimer);
+    if (appPresenceTimer) clearInterval(appPresenceTimer);
   });
 
   /* ---------- announcements ---------- */
@@ -1042,32 +1090,44 @@
   });
 
   /* ---------- lecture feedback ---------- */
-  function loadFeedback() {
+  async function loadFeedback() {
     var list = document.getElementById("fb-list");
-    if (!list || !F) return;
-    F.getDocs(F.query(F.collection(db, "feedback"), F.orderBy("at", "desc"), F.limit(20))).then(function (snap) {
-      var rows = [];
-      snap.forEach(function (d) { rows.push(Object.assign({ id: d.id }, d.data() || {})); });
+    if (!list) return;
+    list.innerHTML = '<div class="muted" style="font-size:.78rem">Loading feedback…</div>';
+    try {
+      var result = await api.contentFeedback("list");
+      var rows = result && Array.isArray(result.feedback) ? result.feedback : [];
       document.getElementById("fb-count").textContent = "(" + rows.length + ")";
-      list.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.78rem">No feedback yet — popups fire after 10 min of watching.</div>';
+      list.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.78rem">No lesson feedback has been submitted yet.</div>';
       rows.forEach(function (f) {
         var el = document.createElement("div");
         el.className = "row-card";
         el.style.padding = ".55rem .75rem";
-        el.innerHTML = '<div class="row-head"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:.8rem"></div><div class="mono muted" style="font-size:.62rem"></div></div><button class="btn btn-ghost btn-sm">Delete</button></div>' +
+        el.innerHTML = '<div class="row-head"><div style="flex:1;min-width:0"><div class="fb-title" style="font-weight:700;font-size:.8rem"></div><div class="fb-meta mono muted" style="font-size:.62rem"></div></div><button class="btn btn-ghost btn-sm">Delete</button></div>' +
           '<div class="stars" style="margin-top:.3rem;pointer-events:none">' + [1,2,3,4,5].map(function (i) { return '<span class="star' + (i <= (f.rating || 0) ? " on" : "") + '" style="font-size:.95rem">*</span>'; }).join("") + "</div>" +
-          '<div class="muted" style="font-size:.78rem;margin-top:.3rem;white-space:pre-wrap"></div>';
-        el.querySelector("div div").textContent = f.title || ("content " + f.contentId);
-        el.querySelector("div div + div").textContent = (f.improve ? "Improve: " + f.improve : "") + (f.add ? " · Add: " + f.add : "") + " · " + timeAgo(f.at);
-        var detail = el.querySelector(".stars + div");
-        if (detail) detail.textContent = [f.improve && "Improve: " + f.improve, f.add && "Add: " + f.add].filter(Boolean).join(" · ") || "no comments";
-        el.querySelector("button").addEventListener("click", function () {
+          '<div class="fb-comment muted" style="font-size:.78rem;margin-top:.3rem;white-space:pre-wrap"></div>';
+        el.querySelector(".fb-title").textContent = f.title || ("Content " + (f.contentId || "unknown"));
+        el.querySelector(".fb-meta").textContent = [
+          f.name || "Learner",
+          "batch " + (f.courseId || "—"),
+          "content " + (f.contentId || "—"),
+          timeAgo(f.at)
+        ].join(" · ");
+        el.querySelector(".fb-comment").textContent = f.comment || [f.improve, f.add].filter(Boolean).join(" · ") || "No written feedback";
+        el.querySelector("button").addEventListener("click", async function () {
           if (!confirm("Delete this feedback?")) return;
-          F.deleteDoc(F.doc(db, "feedback", f.id)).then(function () { loadFeedback(); }).catch(function () { ui.toast("Failed", "Denied"); });
+          try {
+            await api.contentFeedback("delete", { id: f.id });
+            ui.toast("Feedback deleted", "");
+            loadFeedback();
+          } catch (e) { ui.toast("Failed", e.message || "Could not delete feedback"); }
         });
         list.appendChild(el);
       });
-    }).catch(function () { list.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn\'t load feedback.</div>'; });
+    } catch (e) {
+      document.getElementById("fb-count").textContent = "";
+      list.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn’t load feedback: ' + ui.esc(e.message || "request failed") + '</div>';
+    }
   }
   document.getElementById("fb-reload").addEventListener("click", loadFeedback);
 

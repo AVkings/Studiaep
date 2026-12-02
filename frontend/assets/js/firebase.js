@@ -162,13 +162,15 @@ window.SK.fb = (function () {
   async function saveProfile(mobile, name, email) {
     await window.SK.api.phoneProfile("save-profile", { name: name, email: email });
   }
-  async function saveLeaderboardProfile(displayName, hidden) {
-    var result = await window.SK.api.updateLeaderboardProfile({ displayName: displayName, hidden: hidden });
+  async function syncAuthDisplayName(displayName) {
+    var name = String(displayName || "").trim().replace(/\s+/g, " ").slice(0, 40);
     var authUser = S.sAuth && S.sAuth.currentUser;
     if (authUser && S._auth && S._auth.updateProfile) {
-      await S._auth.updateProfile(authUser, { displayName: result.displayName }).catch(function () {});
+      await S._auth.updateProfile(authUser, { displayName: name }).catch(function () {});
     }
-    return result;
+  }
+  async function saveLeaderboardVisibility(hidden) {
+    return window.SK.api.updateLeaderboardProfile({ hidden: !!hidden });
   }
   async function checkPhone(mobile) {
     var profile = await userDoc("phone_" + mobile);
@@ -1311,7 +1313,7 @@ window.SK.fb = (function () {
     forceList: forceList, watchForceList: watchForceList, forcePollOf: forcePollOf, voteForcePoll: voteForcePoll, forcePollResults: forcePollResults,
     createNotice: createNotice, noticesAll: noticesAll, setNoticeActive: setNoticeActive, deleteNotice: deleteNotice,
     searchUsers: searchUsers, appLatest: appLatest, appVersions: appVersions, raw: raw,
-    leaderboard: leaderboard, activitySummary: activitySummary, saveLeaderboardProfile: saveLeaderboardProfile,
+    leaderboard: leaderboard, activitySummary: activitySummary, syncAuthDisplayName: syncAuthDisplayName, saveLeaderboardVisibility: saveLeaderboardVisibility,
     createPost: createPost, votePoll: votePoll, pollResults: pollResults, pollOf: pollOf,
     supportThreadId: supportThreadId, sendSupport: sendSupport, supportThreads: supportThreads,
     telegramLink: telegramLink, telegramStatus: telegramStatus

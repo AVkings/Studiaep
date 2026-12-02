@@ -142,6 +142,9 @@
     if (isMe) {
       html += '<section class="dash-section anim-rise" style="margin-top:1rem">' +
         '<div class="sec-head"><span class="section-kicker">Customize profile</span></div>' +
+        '<label class="field" for="pf-display-name">Display name</label>' +
+        '<input class="input" id="pf-display-name" maxlength="40" placeholder="Your name" value="' + ui.esc(d.displayName || d.name || "") + '" />' +
+        '<p class="muted" style="font-size:.76rem;margin:.25rem 0 .65rem">Keep your name kind and respectful. Abusive names may lead to immediate suspension.</p>' +
         '<label class="field" for="pf-username">Username</label>' +
         '<input class="input" id="pf-username" maxlength="30" placeholder="your-handle" value="' + ui.esc(d.username || "") + '" />' +
         '<label class="field" for="pf-bio" style="margin-top:.6rem">Bio</label>' +
@@ -237,6 +240,7 @@
         saveBtn.disabled = true; status.textContent = "Saving…";
         try {
           var payload = {
+            displayName: document.getElementById("pf-display-name").value,
             profileColor: sel.color,
             bio: document.getElementById("pf-bio").value,
             username: document.getElementById("pf-username").value
@@ -244,6 +248,7 @@
           if (premium) { payload.profileFont = sel.font; payload.nameColor = sel.name; payload.tickColor = sel.tick; payload.profileEffect = sel.effect; }
           var r = await api.customize(payload);
           if (r && r.success) {
+            await fb.syncAuthDisplayName(payload.displayName);
             status.textContent = "Saved ✓";
             ui.toast("Saved", "Profile updated");
             setTimeout(function () { loadProfile(targetUid, me); }, 500);
