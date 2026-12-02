@@ -162,7 +162,7 @@ fun ProfileScreen(
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
               color = scheme.onSurfaceVariant,
             )
-            if (profile?.premiumActive == true) {
+            if (profile?.hasPremiumAccess() == true) {
               val expiry = profile.subscriptionExpiresAt
               val expiryText = if (expiry > 0L) {
                 " · Active through " + SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(expiry))

@@ -275,7 +275,12 @@ fun CommunityScreen(
                       Text(
                         text = entry.name + if (isMe) " (You)" else "",
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (isMe) scheme.onPrimary else profileNameColor(entry.profileEffect, entry.nameColor, scheme.onSurface),
+                        color = if (isMe) scheme.onPrimary else profileNameColor(
+                          entry.profileEffect,
+                          entry.nameColor,
+                          scheme.onSurface,
+                          entry.hasPremiumAccess(),
+                        ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                       )

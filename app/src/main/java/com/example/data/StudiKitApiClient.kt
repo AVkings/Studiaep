@@ -43,6 +43,19 @@ data class MintedPlaybackKey(
   val deviceId: String,
 )
 
+private fun subscriptionExpiryMillis(subscription: JSONObject): Long {
+  var expiry = subscription.optLong("expiry", 0L)
+  if (expiry in 1 until 10_000_000_000L) expiry *= 1000
+  return expiry
+}
+
+private fun hasPremiumAccess(role: String, subscription: JSONObject, now: Long = System.currentTimeMillis()): Boolean {
+  if (role.equals("admin", ignoreCase = true)) return true
+  if (!subscription.optBoolean("active", false)) return false
+  val expiry = subscriptionExpiryMillis(subscription)
+  return expiry <= 0L || expiry > now
+}
+
 class StudiKitApiClient {
 
   companion object {
@@ -642,12 +655,10 @@ class StudiKitApiClient {
         val g = plain.optJSONObject("gamification") ?: JSONObject()
         val st = g.optJSONObject("streak") ?: JSONObject()
         val sub = plain.optJSONObject("subscription") ?: JSONObject()
-        var expiry = sub.optLong("expiry", 0L)
-        if (expiry in 1 until 10_000_000_000L) expiry *= 1000
+        val expiry = subscriptionExpiryMillis(sub)
         val role = plain.optString("role", "user")
         val plan = sub.optString("plan")
-        val premiumActive = role == "admin" ||
-          ((sub.optBoolean("active", false) || plan.isNotBlank()) && (expiry <= 0L || expiry > System.currentTimeMillis()))
+        val premiumActive = hasPremiumAccess(role, sub)
         val mobile = plain.optString("mobile")
         val rawName = plain.optString("displayName")
           .ifBlank { plain.optString("name") }
@@ -661,9 +672,10 @@ class StudiKitApiClient {
             xp = g.optInt("xp", 0),
             streak = st.optInt("current", 0),
             role = role,
-            profileEffect = plain.optString("profileEffect", "none"),
-            nameColor = plain.optString("nameColor"),
+            profileEffect = if (premiumActive) plain.optString("profileEffect", "none") else "none",
+            nameColor = if (premiumActive) plain.optString("nameColor") else "",
             premiumActive = premiumActive,
+            subscriptionExpiresAt = expiry,
           )
         )
       }
@@ -1412,13 +1424,10 @@ class StudiKitApiClient {
     val g = p.optJSONObject("gamification") ?: JSONObject()
     val st = g.optJSONObject("streak") ?: JSONObject()
     val sub = p.optJSONObject("subscription") ?: JSONObject()
-    var subscriptionExpiresAt = sub.optLong("expiry", 0L)
-    if (subscriptionExpiresAt in 1 until 10_000_000_000L) subscriptionExpiresAt *= 1000
+    val subscriptionExpiresAt = subscriptionExpiryMillis(sub)
     val role = p.optString("role", "user")
     val premiumPlan = sub.optString("plan")
-    val premiumActive = role == "admin" ||
-      ((sub.optBoolean("active", false) || premiumPlan.isNotBlank()) &&
-        (subscriptionExpiresAt <= 0L || subscriptionExpiresAt > System.currentTimeMillis()))
+    val premiumActive = hasPremiumAccess(role, sub)
     val actObj = p.optJSONObject("activity") ?: JSONObject()
     val activity = linkedMapOf<String, Int>()
     val actKeys = actObj.keys()
@@ -1442,8 +1451,8 @@ class StudiKitApiClient {
       premiumActive = premiumActive,
       premiumPlan = premiumPlan,
       subscriptionExpiresAt = subscriptionExpiresAt,
-      profileEffect = p.optString("profileEffect", "none"),
-      nameColor = p.optString("nameColor"),
+      profileEffect = if (premiumActive) p.optString("profileEffect", "none") else "none",
+      nameColor = if (premiumActive) p.optString("nameColor") else "",
       onboarding = OnboardingState(
         done = o.optBoolean("done", false),
         batches = batches,

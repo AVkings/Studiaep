@@ -76,7 +76,11 @@ data class UserProfile(
   val onboarding: OnboardingState = OnboardingState(),
   val gamification: GamificationState = GamificationState(),
   val activity: Map<String, Int> = emptyMap(),
-)
+) {
+  fun hasPremiumAccess(nowMillis: Long = System.currentTimeMillis()): Boolean =
+    role.equals("admin", ignoreCase = true) ||
+      (premiumActive && (subscriptionExpiresAt <= 0L || subscriptionExpiresAt > nowMillis))
+}
 
 @Immutable
 data class BatchItem(
@@ -160,7 +164,12 @@ data class LeaderboardEntry(
   val profileEffect: String = "none",
   val nameColor: String = "",
   val premiumActive: Boolean = false,
-)
+  val subscriptionExpiresAt: Long = 0L,
+) {
+  fun hasPremiumAccess(nowMillis: Long = System.currentTimeMillis()): Boolean =
+    role.equals("admin", ignoreCase = true) ||
+      (premiumActive && (subscriptionExpiresAt <= 0L || subscriptionExpiresAt > nowMillis))
+}
 
 @Immutable
 data class PollOption(

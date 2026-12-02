@@ -174,7 +174,7 @@ fun HomeScreen(
               style = MaterialTheme.typography.labelSmall,
               color = scheme.onSurfaceVariant,
             )
-            if (profile?.premiumActive == true) {
+            if (profile?.hasPremiumAccess() == true) {
               val expiry = profile.subscriptionExpiresAt
               val expiryLabel = if (expiry > 0L) " · through ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(expiry))}" else ""
               Text(
