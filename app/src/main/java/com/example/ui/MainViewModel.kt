@@ -218,26 +218,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         startAppPresenceHeartbeat(gate.session)
       }
     }
+  }
 
-    fun saveProfileName(displayName: String) {
-      viewModelScope.launch {
-        runCatching { repo.updateProfileName(displayName) }
-          .onSuccess { profile ->
-            val g = _ui.value.gate
-            val nextGate = if (g is AuthGate.Ready) {
-              val name = profile?.displayName?.ifBlank { displayName.trim() } ?: displayName.trim()
-              g.copy(
-                session = g.session.copy(displayName = name),
-                profile = profile ?: g.profile.copy(displayName = name),
-              )
-            } else g
-            _ui.update { it.copy(gate = nextGate, toastMessage = "Profile name updated") }
-            loadCommunity()
-          }
-          .onFailure { error ->
-            _ui.update { it.copy(toastMessage = error.message ?: "Could not update profile name") }
-          }
-      }
+  fun saveProfileName(displayName: String) {
+    viewModelScope.launch {
+      runCatching { repo.updateProfileName(displayName) }
+        .onSuccess { profile ->
+          val g = _ui.value.gate
+          val nextGate = if (g is AuthGate.Ready) {
+            val name = profile?.displayName?.ifBlank { displayName.trim() } ?: displayName.trim()
+            g.copy(
+              session = g.session.copy(displayName = name),
+              profile = profile ?: g.profile.copy(displayName = name),
+            )
+          } else g
+          _ui.update { it.copy(gate = nextGate, toastMessage = "Profile name updated") }
+          loadCommunity()
+        }
+        .onFailure { error ->
+          _ui.update { it.copy(toastMessage = error.message ?: "Could not update profile name") }
+        }
     }
   }
 

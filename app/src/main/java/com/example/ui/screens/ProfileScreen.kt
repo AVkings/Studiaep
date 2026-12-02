@@ -67,9 +67,9 @@ import com.example.notifications.NotificationHelper
 import com.example.ui.components.TactileButton
 import com.example.ui.components.TactileCard
 import com.example.ui.components.profileNameColor
-import com.google.android.gms.codescanner.GmsBarcodeScanning
-import com.google.android.gms.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
