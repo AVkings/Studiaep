@@ -13,24 +13,23 @@
 <script src="assets/js/theme.js"></script>
 <link rel="stylesheet" href="assets/css/main.css" />
 <style>
-  .dash-hero { display:flex; align-items:center; gap:1.2rem; flex-wrap:wrap; }
-  .dash-hero .ring-wrap { flex:none; }
-  .dash-hero .hero-copy { flex:1; min-width:14rem; }
-  .dash-hero h1 { margin:.3rem 0 .35rem; }
-  .stat-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(9rem,1fr)); gap:.8rem; margin:1.2rem 0; }
+  .dash-hero-top { display:flex; justify-content:space-between; align-items:center; gap:1.2rem; flex-wrap:wrap; }
+  .dash-hero-top .ring-wrap { flex:none; }
+  .dash-hero-top .hero-copy { flex:1; min-width:14rem; }
   .lesson-row { display:flex; align-items:center; gap:.75rem; border:1px solid var(--line); border-radius:14px; padding:.7rem .8rem; margin-top:.5rem; background:var(--surface); transition:transform .18s,border-color .18s; }
-  .lesson-row:hover { transform:translateX(3px); border-color:var(--primary); }
-  .lesson-ico { width:2.2rem; height:2.2rem; border-radius:12px; display:grid; place-items:center; background:var(--primary-soft); flex:none; }
+  .lesson-row:hover { transform:translateX(3px); border-color:var(--brand-line); }
+  .lesson-ico { width:2.2rem; height:2.2rem; border-radius:12px; display:grid; place-items:center; background:var(--brand-soft); flex:none; }
   .lesson-row .txt { flex:1; min-width:0; }
   .lesson-row .txt b { font-size:.86rem; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .chat-mini { display:flex; flex-direction:column; gap:.4rem; max-height:15rem; overflow-y:auto; padding-right:.2rem; }
   .heat { overflow-x:auto; max-width:100%; }
-  #leaderboard { overflow-x:auto; max-width:100%; }
-  #heatmap { overflow-x:auto; max-width:100%; }
-  .remind-row { display:flex; align-items:center; gap:.6rem; margin-top:.7rem; }
-  @media (max-width: 640px) { .heat, #heatmap, #leaderboard { overflow-x:auto; -webkit-overflow-scrolling:touch; } .stat-grid { grid-template-columns: repeat(2,1fr); } .bento { display:block; } }
-  .day-pill { display:inline-flex; align-items:center; gap:.35rem; border-radius:999px; padding:.3rem .7rem; background:var(--accent-soft); color:#97590a; font-size:.78rem; font-weight:800; }
+  #leaderboard, #heatmap { overflow-x:auto; max-width:100%; }
+  .day-pill { display:inline-flex; align-items:center; gap:.35rem; border-radius:999px; padding:.32rem .75rem; background:var(--accent-soft); color:#97590a; font-size:.78rem; font-weight:800; }
   @media (prefers-color-scheme: dark) { .day-pill { color:#ffc46b; } }
+  .ann-item { display:flex; gap:.7rem; align-items:flex-start; padding:.7rem 0; border-bottom:1px solid var(--line); }
+  .ann-item:last-child { border-bottom:0; }
+  .ann-thumb { width:4.2rem; height:4.2rem; border-radius:12px; object-fit:cover; flex:none; }
+  .trial-card { background: linear-gradient(135deg, #ffd76e, #ffb347); color:#3b2a00; border-radius:16px; padding:1rem; }
 </style>
 <script src="assets/js/seo.js"></script>
 </head>
@@ -54,10 +53,14 @@
   </nav>
 </header>
 
-<main class="page" id="main"><div class="wrap">
-  <section class="hero anim-rise" style="padding:clamp(1.2rem,3vw,2rem)">
-    <span class="blob a"></span><span class="blob b"></span>
-    <div class="dash-hero">
+<main class="page" id="main"><div class="wrap wide">
+  <section class="dash-hero anim-rise">
+    <div class="dash-hero-top">
+      <div class="hero-copy">
+        <span class="section-kicker">Your learning home</span>
+        <h1 id="greet">Namaste, learner</h1>
+        <p id="sub" class="muted" style="margin:.2rem 0 0">Small steps every day add up. Here's where you left off.</p>
+      </div>
       <div class="ring-wrap" aria-label="Overall progress">
         <svg width="112" height="112" viewBox="0 0 112 112" aria-hidden="true">
           <circle class="ring-bg" cx="56" cy="56" r="46" stroke-width="10" />
@@ -65,117 +68,105 @@
         </svg>
         <span class="ring-mid"><b id="ring-pct">0%</b><span>complete</span></span>
       </div>
-      <div class="hero-copy">
-        <span class="kicker">Your learning home</span>
-        <h1 id="greet">Namaste, learner </h1>
-        <p id="sub">Small steps every day add up. Here's where you left off.</p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" id="continue-btn" href="index.html?browse=1">Continue learning →</a>
-          <button class="btn btn-secondary" id="change-batches" type="button">Change my batches</button>
-          <a class="btn btn-secondary" href="index.html?browse=1">Browse catalog</a>
-          <span class="day-pill" id="streak-pill">0 day streak</span>
-        </div>
-      </div>
+    </div>
+    <div class="hero-actions">
+      <a class="btn btn-primary" id="continue-btn" href="index.html?browse=1">Continue learning →</a>
+      <button class="btn btn-secondary" id="change-batches" type="button">Change my batches</button>
+      <a class="btn btn-ghost" href="index.html?browse=1">Browse catalog</a>
+      <span class="day-pill" id="streak-pill">0 day streak</span>
+    </div>
+    <div class="dash-stat-row">
+      <div class="dash-stat"><b id="s-done">0</b><span>Lessons done</span></div>
+      <div class="dash-stat"><b id="s-xp">0</b><span>XP earned</span></div>
+      <div class="dash-stat"><b id="s-best">0</b><span>Best streak</span></div>
+      <div class="dash-stat"><b id="s-batches">0</b><span>My batches</span></div>
     </div>
   </section>
 
-  <div class="stat-grid" id="stats">
-    <section class="panel stat-card anim-rise"><div class="row"><span class="stat-ico">L</span><span class="stat-label">Lessons done</span></div><span class="stat-num countup" id="s-done">0</span></section>
-    <section class="panel stat-card anim-rise" style="--d:.05s"><div class="row"><span class="stat-ico warm">XP</span><span class="stat-label">XP earned</span></div><span class="stat-num countup" id="s-xp">0</span></section>
-    <section class="panel stat-card anim-rise" style="--d:.1s"><div class="row"><span class="stat-ico pink">S</span><span class="stat-label">Best streak</span></div><span class="stat-num countup" id="s-best">0</span></section>
-    <section class="panel stat-card anim-rise" style="--d:.15s"><div class="row"><span class="stat-ico green">B</span><span class="stat-label">My batches</span></div><span class="stat-num countup" id="s-batches">0</span></section>
-  </div>
+  <div class="dash-shell" style="margin-top:1rem">
+    <div>
+      <section class="dash-section anim-rise" aria-labelledby="cont-title">
+        <div class="sec-head"><div><span class="section-kicker">Continue learning</span><h2 id="cont-title">Pick up where you left off</h2></div><a class="btn btn-ghost btn-sm" href="index.html?browse=1">All batches →</a></div>
+        <div id="continue-body"><div class="skel" style="height:5rem;border-radius:12px"></div></div>
+      </section>
 
-  <div class="bento">
-    <section class="panel span-8 reveal" aria-labelledby="cont-title">
-      <div class="row-head" style="justify-content:space-between"><div><span class="kicker">Continue learning</span><h2 id="cont-title" style="font-size:1.1rem">Pick up where you left off</h2></div><a class="btn btn-ghost btn-sm" href="index.html?browse=1">All batches →</a></div>
-      <div id="continue-body" style="margin-top:.7rem"><div class="skel" style="height:5rem;border-radius:12px"></div></div>
-    </section>
+      <section class="dash-section anim-rise" aria-labelledby="new-title">
+        <div class="sec-head"><div><span class="section-kicker">Fresh for you</span><h2 id="new-title">New lessons</h2></div></div>
+        <p class="muted" style="font-size:.8rem;margin:0 0 .3rem">The latest material from your batches.</p>
+        <div id="new-lessons"><span class="muted">Loading…</span></div>
+      </section>
 
-    <!-- Quick batch-change modal -->
-    <div id="batch-modal" style="display:none;position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);place-items:center;padding:1rem">
-      <div class="panel" style="max-width:34rem;width:100%;max-height:80vh;overflow:auto">
-        <div class="row-head" style="justify-content:space-between"><h3 style="margin:0">Change my batches</h3><button class="btn btn-ghost btn-sm" id="batch-modal-close" type="button">✕</button></div>
-        <p class="muted" style="font-size:.82rem;margin:.4rem 0 .8rem">Pick the batches you're studying. Saves instantly — no full onboarding.</p>
-        <div id="batch-modal-list" style="display:grid;gap:.4rem;max-height:52vh;overflow:auto"></div>
-        <div class="act-bar" style="margin-top:.8rem"><button class="btn btn-primary btn-sm" id="batch-modal-save" type="button">Save</button><button class="btn btn-ghost btn-sm" id="batch-modal-cancel" type="button">Cancel</button></div>
-      </div>
+      <section class="dash-section anim-rise" aria-labelledby="ann-title">
+        <div class="sec-head"><div><span class="section-kicker">From the team</span><h2 id="ann-title">Announcements</h2></div><a class="btn btn-ghost btn-sm" href="msgs.html">Inbox →</a></div>
+        <div id="ann-body"><span class="muted">Loading…</span></div>
+      </section>
+
+      <section class="dash-section anim-rise" aria-labelledby="feed-title">
+        <div class="sec-head"><div><span class="section-kicker">Community</span><h2 id="feed-title">Latest posts</h2></div><a class="btn btn-ghost btn-sm" href="posts.html">Visit →</a></div>
+        <div id="feed-body"><span class="muted">Loading…</span></div>
+      </section>
     </div>
 
-    <section class="panel span-4 reveal" aria-labelledby="streak-title">
-      <span class="kicker warm">Consistency</span><h2 id="streak-title" style="font-size:1.1rem">Your activity</h2>
-      <p class="sub">Every square is a day you studied. Like a GitHub calendar.</p>
-      <div class="heat" id="heatmap" role="img" aria-label="12-week activity heatmap" style="margin-top:.9rem"></div>
-      <div class="row-head" style="justify-content:space-between;margin-top:.5rem"><span class="mono muted" style="font-size:.66rem">12 weeks ago</span><span class="mono muted" style="font-size:.66rem" id="heat-total">— active days</span></div>
-      <div class="divider"></div>
-      <span class="kicker">Leaderboard</span>
-      <h3 style="font-size:.95rem;margin:.3rem 0 .1rem">Top learners</h3>
-      <p class="sub" style="margin:0 0 .4rem">XP earned from finished lessons.</p>
-      <div id="leaderboard"><span class="muted" style="font-size:.78rem">Loading…</span></div>
-      <div class="divider"></div>
-      <span class="kicker">Your leaderboard profile</span>
-      <p class="sub" style="margin:.2rem 0 .55rem">Choose the name others see, or hide yourself from rankings.</p>
-      <label class="field" for="leader-name">Display name</label>
-      <input class="input" id="leader-name" maxlength="40" autocomplete="nickname" placeholder="Your name" />
-      <label class="switch" style="display:flex;align-items:center;gap:.55rem;margin-top:.55rem;cursor:pointer">
-        <input type="checkbox" id="leader-hidden" />
-        <span style="font-size:.82rem;font-weight:700">Hide me from the leaderboard</span>
-      </label>
-      <p class="mono muted" style="font-size:.62rem;line-height:1.5;margin:.5rem 0">
-        Keep your name kind and respectful. Inappropriate names may lead to immediate leaderboard suspension.
-      </p>
-      <div id="leader-status" class="mono muted" style="font-size:.68rem;min-height:1em"></div>
-      <button class="btn btn-secondary btn-sm btn-block" id="leader-save" type="button">Save leaderboard profile</button>
-    </section>
+    <aside class="dash-side">
+      <section class="dash-section anim-rise" aria-labelledby="streak-title">
+        <span class="section-kicker">Consistency</span><h2 id="streak-title">Your activity</h2>
+        <p class="muted" style="font-size:.8rem;margin:0 0 .3rem">Every square is a day you studied.</p>
+        <div class="heat" id="heatmap" role="img" aria-label="12-week activity heatmap" style="margin-top:.6rem"></div>
+        <div class="sec-head" style="margin-top:.4rem"><span class="mono muted" style="font-size:.64rem">12 weeks ago</span><span class="mono muted" style="font-size:.64rem" id="heat-total">— active days</span></div>
+        <div class="divider"></div>
+        <span class="section-kicker">Leaderboard</span>
+        <div id="leaderboard"><span class="muted" style="font-size:.78rem">Loading…</span></div>
+        <details style="margin-top:.6rem">
+          <summary class="muted" style="font-size:.78rem;cursor:pointer;font-weight:700">Your leaderboard profile</summary>
+          <label class="field" for="leader-name" style="margin-top:.5rem">Display name</label>
+          <input class="input" id="leader-name" maxlength="40" autocomplete="nickname" placeholder="Your name" />
+          <label class="switch" style="display:flex;align-items:center;gap:.55rem;margin-top:.55rem;cursor:pointer">
+            <input type="checkbox" id="leader-hidden" />
+            <span style="font-size:.82rem;font-weight:700">Hide me from the leaderboard</span>
+          </label>
+          <div id="leader-status" class="mono muted" style="font-size:.68rem;min-height:1em"></div>
+          <button class="btn btn-secondary btn-sm btn-block" id="leader-save" type="button">Save leaderboard profile</button>
+        </details>
+      </section>
 
-    <section class="panel span-5 reveal" aria-labelledby="new-title">
-      <span class="kicker">Fresh for you</span><h2 id="new-title" style="font-size:1.1rem">New lessons</h2>
-      <p class="sub">The latest material from your batches.</p>
-      <div id="new-lessons" style="margin-top:.6rem"><span class="muted">Loading…</span></div>
-    </section>
+      <section class="dash-section anim-rise" aria-labelledby="lounge-title">
+        <span class="section-kicker">The lounge</span><h2 id="lounge-title">Study together</h2>
+        <p class="muted" style="font-size:.8rem;margin:0 0 .4rem">Anyone can chat. Be kind.</p>
+        <div class="chat-mini" id="lounge-chat" aria-live="polite"></div>
+        <div class="chat-composer"><input class="input" id="lounge-input" maxlength="300" placeholder="Say hello…" aria-label="Chat message" /><button class="btn btn-primary chat-send" id="lounge-send" aria-label="Send message">➤</button></div>
+        <div class="divider"></div>
+        <div id="focus-mini" class="row-head"><span class="muted" style="font-size:.82rem">Checking focus rooms…</span></div>
+        <a class="btn btn-secondary btn-sm btn-block" style="margin-top:.7rem" href="focus.html">Open focus rooms →</a>
+      </section>
 
-    <section class="panel span-4 reveal" aria-labelledby="lounge-title">
-      <span class="kicker">The lounge</span><h2 id="lounge-title" style="font-size:1.1rem">Study together</h2>
-      <p class="sub">Anyone can chat. Be kind.</p>
-      <div class="chat-mini" id="lounge-chat" aria-live="polite"></div>
-      <div class="chat-composer"><input class="input" id="lounge-input" maxlength="300" placeholder="Say hello…" aria-label="Chat message" /><button class="btn btn-primary chat-send" id="lounge-send" aria-label="Send message">➤</button></div>
-      <div class="divider"></div>
-      <div id="focus-mini" class="row-head"><span class="muted" style="font-size:.82rem">Checking focus rooms…</span></div>
-      <a class="btn btn-secondary btn-sm btn-block" style="margin-top:.7rem" href="focus.html">Open focus rooms →</a>
-    </section>
-
-    <section class="panel span-3 reveal" aria-labelledby="remind-title">
-      <span class="kicker">Gentle nudges</span><h2 id="remind-title" style="font-size:1.1rem">Reminders</h2>
-      <p class="sub">We'll remind you only if your streak is at risk.</p>
-      <label class="switch" style="display:flex;align-items:center;gap:.6rem;margin-top:.8rem;cursor:pointer"><input type="checkbox" id="rem-toggle" checked /><span style="font-size:.86rem;font-weight:700">Daily reminder</span></label>
-      <label class="field" for="rem-mins">Daily goal (minutes)</label>
-      <input class="input" type="number" id="rem-mins" min="10" max="240" step="5" value="30" />
-      <button class="btn btn-secondary btn-sm btn-block" style="margin-top:.7rem" id="rem-save">Save goal</button>
-      <div class="divider"></div>
-      <span class="kicker">Referrals</span>
-      <div class="stat-num" id="ref-n" style="font-size:1.2rem">—</div>
-      <div class="mono muted" style="font-size:.66rem" id="ref-sub">+1 referral credit per signup</div>
-      <div class="row" style="gap:.4rem;margin-top:.5rem">
-        <button class="btn btn-secondary btn-sm" style="flex:1" id="copy-ref">Copy link</button>
-        <button class="btn btn-ghost btn-sm" id="share-ref" aria-label="Share referral link">Share</button>
-      </div>
-      <div class="divider"></div>
-      <span class="kicker">Telegram</span>
-      <div id="tg-connect"><span class="muted" style="font-size:.78rem">Checking…</span></div>
-    </section>
-
-    <section class="panel span-7 reveal" aria-labelledby="ann-title">
-      <span class="kicker">From the team</span><h2 id="ann-title" style="font-size:1.1rem">Announcements</h2>
-      <div id="ann-body" style="margin-top:.6rem"><span class="muted">Loading…</span></div>
-    </section>
-
-    <section class="panel span-5 reveal" aria-labelledby="feed-title">
-      <span class="kicker">Community</span><h2 id="feed-title" style="font-size:1.1rem">Latest posts</h2>
-      <div id="feed-body" style="margin-top:.5rem"><span class="muted">Loading…</span></div>
-      <a class="btn btn-ghost btn-sm btn-block" style="margin-top:.7rem" href="posts.html">Visit community →</a>
-    </section>
+      <section class="dash-section anim-rise" aria-labelledby="remind-title">
+        <span class="section-kicker">Gentle nudges</span><h2 id="remind-title">Reminders</h2>
+        <label class="switch" style="display:flex;align-items:center;gap:.6rem;margin-top:.5rem;cursor:pointer"><input type="checkbox" id="rem-toggle" checked /><span style="font-size:.86rem;font-weight:700">Daily reminder</span></label>
+        <label class="field" for="rem-mins">Daily goal (minutes)</label>
+        <input class="input" type="number" id="rem-mins" min="10" max="240" step="5" value="30" />
+        <button class="btn btn-secondary btn-sm btn-block" style="margin-top:.6rem" id="rem-save">Save goal</button>
+        <div class="divider"></div>
+        <span class="section-kicker">Referrals</span>
+        <div class="dash-stat" style="margin-top:.3rem"><b id="ref-n">—</b><span id="ref-sub">+1 referral credit per signup</span></div>
+        <div class="row" style="gap:.4rem;margin-top:.5rem">
+          <button class="btn btn-secondary btn-sm" style="flex:1" id="copy-ref">Copy link</button>
+          <button class="btn btn-ghost btn-sm" id="share-ref" aria-label="Share referral link">Share</button>
+        </div>
+        <div class="divider"></div>
+        <span class="section-kicker">Telegram</span>
+        <div id="tg-connect"><span class="muted" style="font-size:.78rem">Checking…</span></div>
+      </section>
+    </aside>
   </div>
 
+  <div id="batch-modal" style="display:none;position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);place-items:center;padding:1rem">
+    <div class="panel" style="max-width:34rem;width:100%;max-height:80vh;overflow:auto">
+      <div class="sec-head"><h3 style="margin:0">Change my batches</h3><button class="btn btn-ghost btn-sm" id="batch-modal-close" type="button">✕</button></div>
+      <p class="muted" style="font-size:.82rem;margin:.4rem 0 .8rem">Pick the batches you're studying. Saves instantly — no full onboarding.</p>
+      <div id="batch-modal-list" style="display:grid;gap:.4rem;max-height:52vh;overflow:auto"></div>
+      <div class="act-bar" style="margin-top:.8rem"><button class="btn btn-primary btn-sm" id="batch-modal-save" type="button">Save</button><button class="btn btn-ghost btn-sm" id="batch-modal-cancel" type="button">Cancel</button></div>
+    </div>
+  </div>
 </div></main>
 
 <footer class="site-footer"><div class="wrap"><span class="muted" style="font-size:.82rem">© 2026 StudiKitEZ · Built by AVkings · Learn calmly.</span><a href="contact.html" style="font-size:.82rem">Contact</a></div></footer>
@@ -261,8 +252,9 @@
     ui.load(false);
     /* Referral nudge popup (once per session). */
     try {
-      if (!sessionStorage.getItem("sk_ref_nag")) {
-        sessionStorage.setItem("sk_ref_nag", "1");
+      var lastRef = Number(localStorage.getItem("sk_ref_nag_at") || 0);
+      if (Date.now() - lastRef >= 24 * 3600 * 1000) {
+        localStorage.setItem("sk_ref_nag_at", String(Date.now()));
         setTimeout(function () {
           var m = ui.modal(
             '<span class="kicker">Refer & Earn</span>' +
@@ -275,6 +267,47 @@
         }, 1500);
       }
     } catch (e) {}
+    /* 7-day free trial — opt-in only. Never auto-granted. */
+    try { trialPrompt(); } catch (e) {}
+  }
+
+  async function trialPrompt() {
+    var d = await fb.userDoc(user.uid).catch(function () { return null; });
+    if (!d) return;
+    var sub = d.subscription || null;
+    var active = !!(sub && (sub.active === true || sub.plan) && (!sub.expiry || Number(sub.expiry) > Date.now()));
+    if (active || d.trialGranted === true) return;
+    var declinedAt = Number(localStorage.getItem("sk_trial_declined_at") || 0);
+    if (declinedAt && Date.now() - declinedAt < 24 * 3600 * 1000) return;
+    setTimeout(function () {
+      var m = ui.modal(
+        '<div class="trial-card" style="margin:-.2rem -.2rem .8rem;border-radius:14px;padding:1rem">' +
+        '<span style="font-size:.62rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;opacity:.75">Limited offer</span>' +
+        '<h3 style="margin:.35rem 0 .25rem;color:#3b2a00">Try Premium free for 7 days</h3>' +
+        '<p style="margin:0;font-size:.86rem;line-height:1.5;color:#4a3600">Unlock Focus Rooms, custom profile fonts &amp; tick colours, and priority updates. No card needed.</p></div>' +
+        '<div style="display:flex;gap:.6rem;flex-wrap:wrap"><button class="btn btn-primary btn-sm" id="trial-yes">Start free trial</button><button class="btn btn-ghost btn-sm" id="trial-no">Maybe later</button></div>'
+      );
+      var yes = m && m.querySelector("#trial-yes");
+      var no = m && m.querySelector("#trial-no");
+      if (no) no.addEventListener("click", function () { try { localStorage.setItem("sk_trial_declined_at", String(Date.now())); } catch (e) {} try { ui.closeModal(); } catch (e) {} });
+      if (yes) yes.addEventListener("click", async function () {
+        yes.disabled = true; yes.textContent = "Activating…";
+        try {
+          var r = await api.trial();
+          if (r && r.success) {
+            ui.toast("Trial activated 🎉", "Premium unlocked for 7 days");
+            try { ui.closeModal(); } catch (e) {}
+            setTimeout(function () { location.reload(); }, 700);
+          } else {
+            ui.toast("Couldn't activate", (r && r.error) || "Try again later");
+            yes.disabled = false; yes.textContent = "Start free trial";
+          }
+        } catch (e) {
+          ui.toast("Couldn't activate", "Check your connection and retry");
+          yes.disabled = false; yes.textContent = "Start free trial";
+        }
+      });
+    }, 2200);
   }
 
   async function heatmap() {
@@ -318,9 +351,14 @@
       var rank = rows.indexOf(r) + 1;
       var el = document.createElement("div");
       el.className = "leader-row" + (r.uid === user.uid ? " me" : "");
-      el.innerHTML = '<span class="leader-rank">' + rank + '</span><span class="leader-name"></span><span class="leader-xp">' + ui.esc(String(r.xp || 0)) + ' XP</span>';
+      el.innerHTML = '<span class="leader-rank">' + rank + '</span><span class="leader-name" style="cursor:pointer;text-decoration:underline" data-uid="' + ui.esc(r.uid) + '"></span><span class="leader-xp">' + ui.esc(String(r.xp || 0)) + ' XP</span>';
       el.querySelector(".leader-name").textContent = r.name || "Learner";
       if (r.uid === user.uid) el.querySelector(".leader-name").textContent += " (you)";
+      el.querySelector(".leader-name").addEventListener("click", function () {
+        if (r.uid === user.uid) { location.href = "profile.html"; return; }
+        var slug = String(r.name || "learner").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "learner";
+        location.href = "profile.html?u=" + encodeURIComponent(slug);
+      });
       host.appendChild(el);
     });
   }
@@ -420,7 +458,13 @@
     list.forEach(function (a) {
       var el = document.createElement("div");
       el.className = "ann-item";
-      el.innerHTML = '<div style="min-width:0;flex:1"><div class="a-title" style="font-weight:700;font-size:.86rem"></div><div class="a-body muted" style="font-size:.8rem;white-space:pre-wrap"></div></div>';
+      var yt = String(a.videoUrl || "").match(/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+      var media = "";
+      if (a.image) media += '<img class="ann-thumb" src="' + ui.esc(a.image) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'" />';
+      el.innerHTML = media + '<div style="min-width:0;flex:1"><div class="a-title" style="font-weight:700;font-size:.88rem"></div><div class="a-body muted" style="font-size:.8rem;white-space:pre-wrap"></div>' +
+        (yt ? '<div style="position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;margin-top:.5rem;background:#000"><iframe src="https://www.youtube-nocookie.com/embed/' + ui.esc(yt[1]) + '?rel=0" title="Announcement video" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div>' :
+          (a.videoUrl ? '<video src="' + ui.esc(a.videoUrl) + '" controls muted playsinline style="width:100%;border-radius:10px;margin-top:.5rem;max-height:12rem;background:#000"></video>' : "")) +
+        (a.link ? '<a class="btn btn-ghost btn-sm" style="margin-top:.4rem" href="' + ui.esc(a.link) + '">Open →</a>' : "") + "</div>";
       el.querySelector(".a-title").textContent = a.title;
       el.querySelector(".a-body").textContent = a.body || "";
       host.appendChild(el);
@@ -440,22 +484,24 @@
       host.appendChild(el);
     });
   }
-  function refLink() {
+  function refLink(slug) {
     var base = location.origin + location.pathname.replace(/dashboard\.html$/, "login.html");
-    return base + "?ref=" + encodeURIComponent(user.uid);
+    return base + "?ref=" + encodeURIComponent(slug || user.uid);
   }
   async function refs() {
     fb.claimRewards().catch(function () {});
     var r = await fb.myReferrals().catch(function () { return { count: 0, freeDaysLeft: 0 }; });
+    var d = await fb.userDoc(user.uid).catch(function () { return null; });
+    var slug = (d && d.username) || "";
     document.getElementById("ref-n").textContent = r.count;
     document.getElementById("ref-sub").textContent = r.freeDaysLeft + " reward day(s) banked · +1 day per verified signup";
     document.getElementById("copy-ref").addEventListener("click", function () {
-      var link = refLink();
+      var link = refLink(slug);
       if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { ui.toast("Copied ✓", "Referral link ready"); });
       else prompt("Copy referral link:", link);
     });
     document.getElementById("share-ref").addEventListener("click", function () {
-      var link = refLink();
+      var link = refLink(slug);
       if (navigator.share) {
         navigator.share({ title: "StudiKitEZ", text: "Learn with me on StudiKitEZ — first lecture free.", url: link }).catch(function () {});
       } else if (navigator.clipboard) {

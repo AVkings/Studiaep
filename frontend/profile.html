@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Profile — StudiKitEZ</title>
+<meta name="description" content="Public learner profile on StudiKitEZ — XP, streak, batches, likes." />
+<meta name="sk-backend" content="" />
+<meta name="theme-color" content="#090909" />
+<script src="assets/js/theme.js"></script>
+<link rel="stylesheet" href="assets/css/main.css" />
+<script src="assets/js/seo.js"></script>
+<style>
+  .profile-hero { display:flex; gap:1.2rem; align-items:center; flex-wrap:wrap; }
+  .profile-ava { width:5.5rem; height:5.5rem; border-radius:50%; display:grid; place-items:center; font-weight:900; font-size:2rem; color:#fff; background:linear-gradient(140deg,var(--primary),var(--pink)); flex:none; }
+  .profile-ava.verified { box-shadow:0 0 0 3px var(--success); }
+  .verified-tick { display:inline-flex; align-items:center; gap:.25rem; font-size:.72rem; font-weight:800; color:var(--success); background:var(--success-soft); border-radius:999px; padding:.15rem .5rem; }
+  .like-btn { transition: transform .25s cubic-bezier(.34,1.56,.64,1); }
+  .like-btn.liked { color:var(--pink); transform: scale(1.15); }
+  .like-burst { position:fixed; pointer-events:none; font-size:1.6rem; animation: burst 0.9s ease-out forwards; z-index:200; }
+  @keyframes burst { 0% { opacity:1; transform:translate(-50%,-50%) scale(.6); } 100% { opacity:0; transform:translate(-50%,-120%) scale(1.6); } }
+  .color-dot { width:1.6rem; height:1.6rem; border-radius:50%; border:2px solid var(--line); cursor:pointer; }
+  .color-dot.on { border-color:var(--primary); box-shadow:var(--ring); }
+  @media (max-width:640px) { .profile-hero { flex-direction:column; align-items:flex-start; } .profile-ava { width:4.5rem; height:4.5rem; font-size:1.6rem; } }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="nav-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">S</span><span>StudiKitEZ</span></a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="index.html?browse=1">Catalog</a><a href="dashboard.html">Dashboard</a>
+      <a href="posts.html">Community</a><a href="profile.html" class="on">Profile</a>
+    </nav>
+    <span class="nav-spacer"></span>
+    <span class="nav-actions" id="auth-area"></span>
+    <button class="iconbtn menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false">☰</button>
+  </div>
+  <nav class="mobile-menu" id="mobile-menu" aria-label="Mobile">
+    <a href="index.html?browse=1">Catalog</a><a href="dashboard.html">Dashboard</a>
+    <a href="posts.html">Community</a><a href="profile.html" class="on">Profile</a>
+  </nav>
+</header>
+
+<main class="page" id="main"><div class="wrap" style="max-width:44rem">
+  <div id="profile-root"><div class="spinner" style="margin:3rem auto"></div></div>
+</div></main>
+
+<div id="toast-root" aria-live="polite"></div>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/firebase.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>
+(function () {
+  var ui = SK.ui, fb = SK.fb, api = SK.api;
+  ui.boot({ onboarding: true }).catch(function () {});
+  ui.nav(); ui.authArea();
+
+  var params = new URLSearchParams(location.search);
+  var uid = params.get("uid") || "";
+  var uname = params.get("u") || params.get("user") || params.get("username") || "";
+  var root = document.getElementById("profile-root");
+
+  fb.requireLogin("profile.html").then(async function (me) {
+    // Resolve username -> uid
+    if (!uid && uname) {
+      try {
+        await fb.ensure();
+        var S = fb.raw().S;
+        var snap = await S._fs.getDocs(S._fs.query(S._fs.collection(S.sDb, "users"), S._fs.where("username", "==", uname), S._fs.limit(1)));
+        if (!snap.empty) { uid = snap.docs[0].id; }
+        else {
+          // fallback: search by displayName slug
+          var snap2 = await S._fs.getDocs(S._fs.query(S._fs.collection(S.sDb, "users"), S._fs.limit(300)));
+          snap2.forEach(function (d) { var v = d.data() || {}; var slug = String(v.displayName || v.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); if (!uid && slug === uname) uid = d.id; });
+        }
+      } catch (e) {}
+    }
+    if (!uid) uid = me.uid;
+
+    return loadProfile(uid, me);
+  }).catch(function () { ui.load(false); });
+
+  var FONTS = { default: "inherit", jakarta: "'Plus Jakarta Sans', system-ui, sans-serif", inter: "Inter, system-ui, sans-serif", mono: "ui-monospace, monospace", serif: "Georgia, 'Times New Roman', serif", rounded: "'Nunito', system-ui, sans-serif", display: "var(--font-display)" };
+  async function loadProfile(targetUid, me) {
+    var isMe = (me && me.uid === targetUid);
+    var d = await fb.userDoc(targetUid).catch(function () { return null; });
+    if (!d) { root.innerHTML = '<div class="empty"><h3>Profile not found</h3></div>'; return; }
+    var g = d.gamification || {};
+    var st = g.streak || {};
+    var color = d.profileColor || "#6d5ef8";
+    var font = d.profileFont || "default";
+    var nameColor = d.nameColor || "";
+    var tickColor = d.tickColor || "";
+    var verified = d.telegramVerified === true || d.role === "admin";
+    var likes = Number(d.likes || 0);
+    var sub = d.subscription || null;
+    var premium = d.role === "admin" || !!(sub && (sub.active === true || sub.plan) && (!sub.expiry || Number(sub.expiry) > Date.now()));
+    var name = d.displayName || d.name || "Learner";
+    var fontCss = FONTS[font] || FONTS.default;
+
+    var html = '<section class="profile-cover anim-rise">' +
+      '<div class="profile-hero">' +
+        '<div class="profile-ava ' + (verified ? "verified" : "") + '" style="background:' + ui.esc(color) + (verified && tickColor ? ";box-shadow:0 0 0 3px " + ui.esc(tickColor) : "") + '">' + ui.esc(String(name).charAt(0).toUpperCase()) + '</div>' +
+        '<div style="flex:1;min-width:0">' +
+          '<div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">' +
+            '<h1 style="margin:0;font-size:1.6rem;font-family:' + fontCss + (nameColor ? ";color:" + ui.esc(nameColor) : "") + '">' + ui.esc(name) + '</h1>' +
+            (verified ? '<span class="verified-tick" style="' + (tickColor ? "background:" + ui.esc(tickColor) : "") + '">✓ Verified</span>' : '') +
+            (premium ? '<span class="premium-badge">★ Premium</span>' : '') +
+          '</div>' +
+          (d.username ? '<div class="muted" style="font-size:.82rem;margin:.2rem 0">@' + ui.esc(d.username) + '</div>' : '') +
+          (d.bio ? '<p class="muted" style="font-size:.86rem;margin:.35rem 0 0;white-space:pre-wrap">' + ui.esc(d.bio) + '</p>' : '') +
+          '<div class="profile-stats">' +
+            '<div><b>' + (g.xp || 0) + '</b><span>XP</span></div>' +
+            '<div><b>' + (st.current || 0) + '</b><span>Streak</span></div>' +
+            '<div><b>' + likes + '</b><span>Likes</span></div>' +
+          '</div>' +
+        '</div>' +
+        (isMe ? '<a class="btn btn-ghost btn-sm" href="qr.html">QR share</a>' : '<button class="btn btn-primary btn-sm like-btn" id="like-btn" type="button">♥ Like</button>') +
+      '</div>' +
+    '</section>';
+
+    if (isMe) {
+      html += '<section class="dash-section anim-rise" style="margin-top:1rem">' +
+        '<div class="sec-head"><span class="section-kicker">Customize profile</span></div>' +
+        '<label class="field" for="pf-username">Username</label>' +
+        '<input class="input" id="pf-username" maxlength="30" placeholder="your-handle" value="' + ui.esc(d.username || "") + '" />' +
+        '<label class="field" for="pf-bio" style="margin-top:.6rem">Bio</label>' +
+        '<textarea class="input" id="pf-bio" rows="2" maxlength="160" placeholder="A line about you">' + ui.esc(d.bio || "") + '</textarea>' +
+        '<label class="field" style="margin-top:.7rem">Avatar colour</label>' +
+        '<div class="swatch-row" id="sw-avatar">' +
+          ['#6d5ef8','#ff5c8a','#111827','#22c55e','#f59e0b','#0ea5e9'].map(function (c) {
+            return '<span class="color-dot ' + (c === color ? "on" : "") + '" data-color="' + c + '" style="background:' + c + '"></span>';
+          }).join("") + '</div>' +
+        (premium ? (
+          '<div class="divider"></div>' +
+          '<span class="section-kicker">Premium style</span>' +
+          '<label class="field" for="pf-font" style="margin-top:.5rem">Font</label>' +
+          '<select class="input" id="pf-font">' + Object.keys(FONTS).map(function (k) { return '<option value="' + k + '"' + (k === font ? " selected" : "") + '>' + k + '</option>'; }).join("") + '</select>' +
+          '<label class="field" style="margin-top:.6rem">Name colour</label>' +
+          '<div class="swatch-row" id="sw-name">' +
+            ['','#6d5ef8','#ff5c8a','#0ea5e9','#22c55e','#f59e0b'].map(function (c) {
+              return '<span class="color-dot ' + (c === nameColor ? "on" : "") + '" data-color="' + c + '" style="background:' + (c || "transparent") + ';' + (c ? "" : "border-style:dashed") + '"></span>';
+            }).join("") + '</div>' +
+          '<label class="field" style="margin-top:.6rem">Verified-tick colour</label>' +
+          '<div class="swatch-row" id="sw-tick">' +
+            ['','#16b364','#6d5ef8','#0ea5e9','#f59e0b','#ff5c8a'].map(function (c) {
+              return '<span class="color-dot ' + (c === tickColor ? "on" : "") + '" data-color="' + c + '" style="background:' + (c || "transparent") + ';' + (c ? "" : "border-style:dashed") + '"></span>';
+            }).join("") + '</div>'
+        ) : (
+          '<div class="premium-locked" style="margin-top:.8rem"><b style="font-size:.9rem">Premium styles</b><p class="muted" style="font-size:.8rem;margin:.2rem 0 .6rem">Choose your font, name colour and verified-tick colour. Start a 7-day free trial from your dashboard.</p><a class="btn btn-primary btn-sm" href="dashboard.html">Open dashboard →</a></div>'
+        )) +
+        '<button class="btn btn-primary btn-sm btn-block" id="pf-save" style="margin-top:.8rem">Save profile</button>' +
+        '<p class="mono muted" id="pf-status" style="font-size:.68rem;min-height:1em;margin:.4rem 0 0"></p>' +
+      '</section>';
+    }
+
+    var batches = (d.onboarding && d.onboarding.batches) || [];
+    if (batches.length) {
+      html += '<section class="dash-section anim-rise" style="margin-top:1rem"><span class="section-kicker">Batches</span><div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem">' +
+        batches.map(function (b) { return '<span class="chip on">' + ui.esc(b) + '</span>'; }).join("") +
+        '</div></section>';
+    }
+
+    root.innerHTML = html;
+
+    var likeBtn = document.getElementById("like-btn");
+    if (likeBtn) likeBtn.addEventListener("click", async function () {
+      try {
+        var r = await api.like(targetUid);
+        if (!r || !r.success) throw new Error((r && r.error) || "Try again");
+        if (r.liked) {
+          likeBtn.classList.add("liked");
+          var b = document.createElement("div"); b.className = "like-burst"; b.textContent = "♥"; b.style.left = (likeBtn.getBoundingClientRect().left + likeBtn.offsetWidth / 2) + "px"; b.style.top = (likeBtn.getBoundingClientRect().top) + "px";
+          document.body.appendChild(b); setTimeout(function () { b.remove(); }, 900);
+          ui.toast("Liked!", "♥");
+        } else {
+          likeBtn.classList.remove("liked");
+          ui.toast("Unliked", "");
+        }
+        loadProfile(targetUid, me);
+      } catch (e) { ui.toast("Couldn't like", e.message || "Try again"); }
+    });
+
+    if (isMe) {
+      var sel = { color: color, font: font, name: nameColor, tick: tickColor };
+      function bindSwatch(id, key) {
+        var wrap = document.getElementById(id);
+        if (!wrap) return;
+        wrap.querySelectorAll(".color-dot").forEach(function (dot) {
+          dot.addEventListener("click", function () {
+            sel[key] = dot.dataset.color || "";
+            wrap.querySelectorAll(".color-dot").forEach(function (x) { x.classList.toggle("on", x === dot); });
+          });
+        });
+      }
+      bindSwatch("sw-avatar", "color");
+      bindSwatch("sw-name", "name");
+      bindSwatch("sw-tick", "tick");
+      var fontSel = document.getElementById("pf-font");
+      if (fontSel) fontSel.addEventListener("change", function () { sel.font = fontSel.value; });
+      var saveBtn = document.getElementById("pf-save");
+      if (saveBtn) saveBtn.addEventListener("click", async function () {
+        var status = document.getElementById("pf-status");
+        saveBtn.disabled = true; status.textContent = "Saving…";
+        try {
+          var payload = {
+            profileColor: sel.color,
+            bio: document.getElementById("pf-bio").value,
+            username: document.getElementById("pf-username").value
+          };
+          if (premium) { payload.profileFont = sel.font; payload.nameColor = sel.name; payload.tickColor = sel.tick; }
+          var r = await api.customize(payload);
+          if (r && r.success) {
+            status.textContent = "Saved ✓";
+            ui.toast("Saved", "Profile updated");
+            setTimeout(function () { loadProfile(targetUid, me); }, 500);
+          } else { status.textContent = (r && r.error) || "Couldn't save"; saveBtn.disabled = false; }
+        } catch (e) {
+          status.textContent = e.message || "Couldn't save"; saveBtn.disabled = false;
+        }
+      });
+    }
+  }
+})();
+</script>
+</body>
+</html>

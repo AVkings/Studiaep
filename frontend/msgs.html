@@ -157,9 +157,8 @@
   }
   function labelFor(id) {
     if (id === "community") return "Community room";
-    if (id.indexOf("support__") === 0) return isAdmin ? "Support · " + id.slice(9).replace(/^phone_/, "+91 ") : "Admin support";
-    var other = String(id).split("__").filter(function (x) { return x && x !== user.uid; })[0] || id;
-    return other.replace(/^phone_/, "+91 ");
+    if (id.indexOf("support__") === 0) return "Admin support";
+    return "Learner";
   }
 
   document.getElementById("room-list").innerHTML =
@@ -257,7 +256,7 @@
       if (!threads.length) { host.innerHTML = '<div class="muted" style="font-size:.75rem;padding:.2rem .3rem">No direct messages yet. Search someone above.</div>'; return; }
       threads.forEach(function (t) {
         var other = String(t.id).split("__").filter(function (x) { return x && x !== user.uid; })[0] || "";
-        var name = t.lastRole === "admin" ? "Admin" : other.replace(/^phone_/, "+91 ");
+        var name = t.lastRole === "admin" ? "Admin" : (t.lastName || "Learner");
         host.appendChild(convButton(t.id, name, t.lastText, t.lastAt));
       });
     }).catch(function () { host.innerHTML = '<div class="muted" style="font-size:.75rem">Could not load chats.</div>'; });
@@ -268,7 +267,7 @@
     var rows = await fb.supportThreads(30).catch(function () { return []; });
     host.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.74rem;padding:.2rem .3rem">No support messages.</div>';
     rows.forEach(function (t) {
-      var who = String(t.uid || t.id.slice(9)).replace(/^phone_/, "+91 ");
+      var who = t.name || "Learner";
       host.appendChild(convButton(t.id, who, t.lastText, t.lastAt, "Support"));
     });
   }
@@ -292,8 +291,8 @@
           var b = document.createElement("button");
           b.className = "conv-item";
           b.innerHTML = '<span class="conv-ava"></span><span class="conv-txt"><b></b><span>Start a chat</span></span>';
-          b.querySelector(".conv-ava").textContent = initials(r.name || r.uid);
-          b.querySelector("b").textContent = r.name || r.uid;
+          b.querySelector(".conv-ava").textContent = initials(r.name || "Learner");
+          b.querySelector("b").textContent = r.name || "Learner";
           b.addEventListener("click", function () {
             var id = fb.threadId(user.uid, r.uid);
             openThread(id, r.name);

@@ -283,8 +283,31 @@
       grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><h3>Empty folder</h3><p>Go back or try another chapter.</p></div>';
     } else {
       items.forEach(function (it, i) { grid.appendChild(it.type === "folder" ? folderCard(it, i) : fileCard(it, i)); });
+      if (!pathIds.length) customCards(grid);
     }
     markFree();
+  }
+
+  async function customCards(grid) {
+    try {
+      await fb.ensure();
+      var S = fb.raw().S;
+      var snap = await S._fs.getDocs(S._fs.query(S._fs.collection(S.sDb, "custom_content"), S._fs.where("courseId", "==", String(courseId)), S._fs.limit(20)));
+      snap.forEach(function (d, i) {
+        var c = d.data() || {};
+        if (c.active === false) return;
+        var el = document.createElement("article");
+        el.className = "bcard anim-rise"; el.style.setProperty("--d", Math.min(i * 0.04, 0.4) + "s");
+        el.style.cursor = "pointer"; el.tabIndex = 0;
+        el.innerHTML = '<div class="thumb" style="display:grid;place-items:center;font-size:2rem;min-height:120px">' + (c.kind === "live" ? "◉" : "▶") + '</div>' +
+          '<div class="body"><div class="meta">' + (c.kind === "live" ? "LIVE CLASS" : "VIDEO LESSON") + '</div><h3></h3>' +
+          '<div><span class="mono" style="font-size:.75rem;color:var(--primary-dark)">Watch →</span></div></div>';
+        el.querySelector("h3").textContent = c.title || "Lesson";
+        el.addEventListener("click", function () { location.href = "watch.html?id=" + encodeURIComponent(d.id); });
+        el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); location.href = "watch.html?id=" + encodeURIComponent(d.id); } });
+        grid.appendChild(el);
+      });
+    } catch (e) {}
   }
 
   document.querySelectorAll(".tabs button").forEach(function (b) {

@@ -21,6 +21,9 @@ import appMe from '../api/auth/app-me.js';
 import appOnboarding from '../api/auth/app-onboarding.js';
 import appLeaderboard from '../api/auth/app-leaderboard.js';
 import session from '../api/auth/session.js';
+import trial from '../api/auth/trial.js';
+import customize from '../api/auth/customize.js';
+import like from '../api/auth/like.js';
 
 import telegramLink from '../api/telegram/link.js';
 import telegramVerify from '../api/telegram/verify.js';
@@ -47,6 +50,9 @@ const routes = new Map([
   ['/api/auth/app-login', appLogin], ['/api/auth/app-me', appMe], ['/api/auth/app-onboarding', appOnboarding],
   ['/api/auth/app-leaderboard', appLeaderboard],
   ['/api/auth/session', session],
+  ['/api/auth/trial', trial],
+  ['/api/auth/customize', customize],
+  ['/api/auth/like', like],
   ['/api/telegram/link', telegramLink], ['/api/telegram/verify', telegramVerify],
   ['/api/telegram/unlink', telegramUnlink], ['/api/telegram/me', telegramMe],
   ['/api/courses/batches', coursesBatches], ['/api/courses/content', coursesContent],

@@ -307,6 +307,18 @@ window.SK.api = (function () {
   }
 
   /* Server-authoritative daily streak counter. */
+  async function trial() {
+    var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
+    return req("POST", "/api/auth/trial", { headers: headers, body: {}, timeout: 12000 });
+  }
+  async function customize(payload) {
+    var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
+    return req("POST", "/api/auth/customize", { headers: headers, body: payload || {}, timeout: 12000 });
+  }
+  async function like(to) {
+    var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
+    return req("POST", "/api/auth/like", { headers: headers, body: { to: to }, timeout: 12000 });
+  }
   async function session(action) {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
     return req("POST", "/api/auth/session", { headers: headers, body: { action: action || "create" }, timeout: 12000 });
@@ -328,7 +340,7 @@ window.SK.api = (function () {
 
   return {
     request: req, ensureSite: ensureSite, getConfig: getConfig, catalog: catalog, allBatches: allBatches,
-    content: content, play: play, live: live, liveSchedule: liveSchedule, session: session,
+    content: content, play: play, live: live, liveSchedule: liveSchedule, session: session, trial: trial, customize: customize, like: like,
     sendOtp: sendOtp, verifyOtp: verifyOtp, isAdmin: isAdmin, createTelegramLink: createTelegramLink,
     updateLeaderboardProfile: updateLeaderboardProfile, suspendLeaderboardUser: suspendLeaderboardUser,
     phoneProfile: phoneProfile, aiChat: aiChat, brand: brand, strike: strike, streak: streak,

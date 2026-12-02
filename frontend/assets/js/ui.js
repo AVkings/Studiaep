@@ -232,16 +232,17 @@ window.SK.ui = (function () {
     shellUser = u;
     var name = String(u.displayName || u.email || (u.mobile ? "+91 " + u.mobile : "Learner"));
     host.innerHTML = '<div class="av-menu">' +
-      '<button class="av-btn" id="av-btn" aria-haspopup="menu" aria-expanded="false">' +
+      '<button class="av-btn" id="av-btn" aria-haspopup="menu" aria-expanded="false" title="Open your profile">' +
       '<span class="ava">' + esc(avatarLetter(name)) + '</span><span class="av-name">' + esc(name.split(" ")[0].slice(0, 14)) + '</span><span aria-hidden="true" style="opacity:.6">▾</span></button>' +
       '<div class="av-pop" id="av-pop" role="menu">' +
-      '<a href="index.html?browse=1" role="menuitem">Catalog</a>' +
+      '<a href="profile.html" role="menuitem"><b>My profile</b></a>' +
+      '<a href="qr.html" role="menuitem">QR share</a>' +
       '<a href="dashboard.html" role="menuitem">Dashboard</a>' +
+      '<a href="index.html?browse=1" role="menuitem">Catalog</a>' +
       '<a href="posts.html" role="menuitem">Community</a>' +
       '<a href="msgs.html" role="menuitem">Messages</a>' +
       '<a href="focus.html" role="menuitem">Focus room</a>' +
-      '<a href="qr.html" role="menuitem">QR share</a>' +
-      '<a href="refer.html" role="menuitem">Refer & Earn</a>' +
+      '<a href="refer.html" role="menuitem">Refer &amp; Earn</a>' +
       '<a href="onboarding.html?edit=1" role="menuitem">My batches</a>' +
       '<div class="sep"></div>' +
       '<button id="av-out" role="menuitem">↪ Sign out</button></div></div>';
@@ -280,11 +281,8 @@ window.SK.ui = (function () {
       if (!host.querySelector('a[href="dashboard.html"]') && host.classList.contains("nav-links")) {
         var d = document.createElement("a"); d.href = "dashboard.html"; d.textContent = "Dashboard"; host.appendChild(d);
       }
-      if (!host.querySelector('a[href="qr.html"]')) {
-        var q = document.createElement("a"); q.href = "qr.html"; q.textContent = "QR share"; host.appendChild(q);
-      }
-      if (!host.querySelector('a[href="refer.html"]')) {
-        var r = document.createElement("a"); r.href = "refer.html"; r.textContent = "Refer"; host.appendChild(r);
+      if (!host.querySelector('a[href="profile.html"]')) {
+        var pr = document.createElement("a"); pr.href = "profile.html"; pr.textContent = "Profile"; host.appendChild(pr);
       }
     });
   }
@@ -299,7 +297,7 @@ window.SK.ui = (function () {
       });
       var dock = document.getElementById("sk-dock");
       if (dock) {
-        if (!u) $$('.dock-link[href="dashboard.html"], .dock-link[href="msgs.html"], .dock-link[href="focus.html"], .dock-link[href="dashboard.html#profile"]', dock).forEach(function (a) { a.remove(); });
+        if (!u) $$('.dock-link[href="dashboard.html"], .dock-link[href="msgs.html"], .dock-link[href="focus.html"], .dock-link[href="profile.html"]', dock).forEach(function (a) { a.remove(); });
         dock.hidden = false;
       }
       var bell = document.getElementById("notice-bell");
@@ -307,12 +305,12 @@ window.SK.ui = (function () {
         if (!u) bell.closest(".bell-wrap").remove();
         else bell.closest(".bell-wrap").hidden = false;
       }
-      if (u) announcePopup();
+      if (u) { announcePopup(); mountTicker(); startAnnouncePoll(); }
     }).catch(function () {
       memberLinks.forEach(function (a) { a.hidden = false; a.style.display = "none"; });
       var dock = document.getElementById("sk-dock");
       if (dock) {
-        $$('.dock-link[href="dashboard.html"], .dock-link[href="msgs.html"], .dock-link[href="focus.html"], .dock-link[href="dashboard.html#profile"]', dock).forEach(function (a) { a.remove(); });
+        $$('.dock-link[href="dashboard.html"], .dock-link[href="msgs.html"], .dock-link[href="focus.html"], .dock-link[href="profile.html"]', dock).forEach(function (a) { a.remove(); });
         dock.hidden = false;
       }
       var bell = document.getElementById("notice-bell");
@@ -525,10 +523,10 @@ window.SK.ui = (function () {
     if (document.getElementById("sk-dock") || isAuthPage()) return;
     var items = [
       { href: "index.html", label: "Catalog" },
-      { href: "dashboard.html", label: "Dashboard" },
+      { href: "dashboard.html", label: "Home" },
       { href: "msgs.html", label: "Messages", badge: true },
       { href: "focus.html", label: "Focus" },
-      { href: "dashboard.html#profile", label: "Profile" }
+      { href: "profile.html", label: "Profile" }
     ];
     var nav = document.createElement("nav");
     nav.className = "dock"; nav.id = "sk-dock"; nav.setAttribute("aria-label", "App navigation");
@@ -910,6 +908,21 @@ window.SK.ui = (function () {
   /* ---------------- announcements ---------------- */
   var annQueue = [], annBusy = false, annUserId = "";
   var announcementsLoading = false;
+  function ytIdOf(url) {
+    var m = String(url || "").match(/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+    return m ? m[1] : "";
+  }
+  function mediaBlock(a) {
+    var html = "";
+    if (a.image) html += '<img src="' + esc(a.image) + '" alt="" loading="lazy" style="width:100%;border-radius:14px;margin:.6rem 0;max-height:15rem;object-fit:cover" onerror="this.style.display=\'none\'" />';
+    var yt = ytIdOf(a.videoUrl);
+    if (yt) {
+      html += '<div style="position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;margin:.6rem 0;background:#000"><iframe src="https://www.youtube-nocookie.com/embed/' + esc(yt) + '?autoplay=1&mute=1&playsinline=1&rel=0" title="Announcement video" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div>';
+    } else if (a.videoUrl) {
+      html += '<video src="' + esc(a.videoUrl) + '" autoplay muted playsinline controls style="width:100%;border-radius:14px;margin:.6rem 0;max-height:16rem;background:#000" onerror="this.style.display=\'none\'"></video>';
+    }
+    return html;
+  }
   async function announcePopup() {
     if (announcementsLoading || isAuthPage()) return;
     announcementsLoading = true;
@@ -919,40 +932,93 @@ window.SK.ui = (function () {
       var list = await window.SK.fb.announcements(8);
       if (!list.length) return;
       annUserId = String(user.uid);
+      /* Show every active announcement once per browser session — the team
+         expects learners to see new notices as soon as they open the site. */
       annQueue = list.filter(function (a) {
-        try {
-          var raw = localStorage.getItem("sk_ann_" + annUserId + "_" + a.id);
-          if (!raw) return true;
-          /* Re-show team notices after 24h instead of hiding forever. */
-          var ts = Number(raw);
-          if (!isNaN(ts) && Date.now() - ts < 24 * 3600 * 1000) return false;
-          return true;
-        } catch (e) { return true; }
+        try { return sessionStorage.getItem("sk_ann_s_" + annUserId + "_" + a.id) !== "1"; }
+        catch (e) { return true; }
       });
       if (!annQueue.length) return;
-      if (!annBusy) nextAnn();
+      if (annBusy) return;
+      nextAnn();
     } catch (e) {
-      toast("Announcements unavailable", "Please try again later.");
-    }
-    finally { announcementsLoading = false; }
+      /* silent — ticker still shows the latest */
+    } finally { announcementsLoading = false; }
   }
   function nextAnn() {
     if (!annQueue.length) { annBusy = false; return; }
     annBusy = true;
     var a = annQueue.shift();
-    try { localStorage.setItem("sk_ann_" + annUserId + "_" + a.id, String(Date.now())); } catch (e) { }
+    try { sessionStorage.setItem("sk_ann_s_" + annUserId + "_" + a.id, "1"); } catch (e) { }
     var m = modal(
-      '<span class="kicker">Announcement' + (annQueue.length ? " · " + (annQueue.length + 1) + " more" : "") + "</span>" +
+      '<span class="kicker">Team announcement' + (annQueue.length ? " · " + (annQueue.length + 1) + " more" : "") + "</span>" +
       '<h3 style="margin:.5rem 0 .35rem">' + esc(a.title) + "</h3>" +
-      (a.image ? '<img src="' + esc(a.image) + '" alt="" style="width:100%;border-radius:14px;margin:.6rem 0;max-height:14rem;object-fit:cover" onerror="this.style.display=\'none\'" />' : '') +
-      (a.videoUrl ? '<video src="' + esc(a.videoUrl) + '" autoplay muted playsinline controls style="width:100%;border-radius:14px;margin:.6rem 0;max-height:16rem;background:#000" onerror="this.style.display=\'none\'"></video>' : '') +
-      '<p class="muted" style="margin:0;font-size:.95rem;line-height:1.55;white-space:pre-wrap"></p>' +
+      mediaBlock(a) +
+      '<p class="muted" style="margin:0;font-size:.95rem;line-height:1.6;white-space:pre-wrap"></p>' +
       '<div style="display:flex;gap:.6rem;margin-top:1.1rem;flex-wrap:wrap">' +
       (a.link ? '<a class="btn btn-primary btn-sm" id="ann-go">Open →</a>' : "") +
-      '<button class="btn btn-ghost btn-sm" id="ann-x">' + (annQueue.length ? "Next →" : "Got it") + "</button></div>");
+      '<button class="btn btn-ghost btn-sm" id="ann-x">' + (annQueue.length ? "Next →" : "Got it") + "</button></div>", { locked: true });
     m.querySelector("p").textContent = a.body || "";
     if (a.link) m.querySelector("#ann-go").addEventListener("click", function () { closeModal(); nextAnn(); location.href = a.link; });
     m.querySelector("#ann-x").addEventListener("click", function () { closeModal(); nextAnn(); });
+  }
+
+  function startAnnouncePoll() {
+    if (window.__skAnnPoll) return;
+    window.__skAnnPoll = setInterval(function () {
+      if (document.visibilityState !== "visible") return;
+      announcePopup();
+    }, 45000);
+  }
+
+  /* ---------------- merged notice ticker (announcements + team notices) ---------------- */
+  var tickerBusy = false;
+  async function mountTicker() {
+    if (tickerBusy || isAuthPage() || isAdminPage()) return;
+    if (document.getElementById("news-ticker")) return;
+    var header = document.querySelector(".site-header");
+    if (!header) return;
+    tickerBusy = true;
+    try {
+      var user = null;
+      try { user = await window.SK.fb.currentUser(); } catch (e) { }
+      var anns = await window.SK.fb.announcements(8).catch(function () { return []; });
+      var notices = user ? await window.SK.fb.notices(user.uid).catch(function () { return []; }) : [];
+      var items = [];
+      anns.forEach(function (a) { items.push({ kind: "ann", id: a.id, title: a.title, body: a.body, at: a.createdAt || 0, link: a.link, image: a.image, videoUrl: a.videoUrl, data: a }); });
+      notices.forEach(function (n) { items.push({ kind: "notice", id: n.id, title: n.title, body: n.body, at: n.createdAt || 0, link: n.link, image: n.image, videoUrl: n.videoUrl, data: n }); });
+      items.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+      items = items.slice(0, 10);
+      if (!items.length) { tickerBusy = false; return; }
+      var bar = document.createElement("div");
+      bar.id = "news-ticker"; bar.className = "news-ticker"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Latest announcements");
+      bar.innerHTML = '<span class="nt-tag">● Latest</span><div class="nt-track"><div class="nt-items"></div></div>';
+      var track = bar.querySelector(".nt-items");
+      function paint() {
+        track.innerHTML = "";
+        items.concat(items).forEach(function (it) {
+          var a = document.createElement("a");
+          a.href = "#";
+          a.textContent = "📣 " + (it.title || "Notice");
+          a.addEventListener("click", function (e) {
+            e.preventDefault();
+            if (it.link) { location.href = it.link; return; }
+            modal('<span class="kicker">' + (it.kind === "notice" ? "Team notice" : "Announcement") + '</span>' +
+              '<h3 style="margin:.5rem 0 .35rem">' + esc(it.title) + "</h3>" +
+              mediaBlock(it.data) +
+              '<p class="muted" style="margin:0;font-size:.95rem;line-height:1.6;white-space:pre-wrap">' + esc(it.body || "") + "</p>" +
+              '<button class="btn btn-primary btn-sm" style="margin-top:1rem" id="tick-x">Close</button>').querySelector("#tick-x").addEventListener("click", closeModal);
+          });
+          track.appendChild(a);
+        });
+      }
+      paint();
+      header.insertAdjacentElement("afterend", bar);
+      /* Keep the ticker fresh while the tab is open. */
+      setTimeout(function () { var el = document.getElementById("news-ticker"); if (el) el.remove(); tickerBusy = false; }, 5 * 60 * 1000);
+    } catch (e) {
+      tickerBusy = false;
+    }
   }
 
   /* ---------------- AI widget ---------------- */

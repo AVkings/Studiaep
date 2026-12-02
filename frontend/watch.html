@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23111827%27/%3E%3Cpath d=%27M14 18h9l9 22 9-22h9L38 50h-12L14 18z%27 fill=%27white%27/%3E%3C/svg%3E" />
+<meta name="theme-color" content="#090909" />
+<title>Lesson — StudiKitEZ</title>
+<meta name="description" content="Watch this lesson on StudiKitEZ." />
+<meta name="sk-backend" content="" />
+<meta name="robots" content="noindex" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<script src="assets/js/theme.js"></script>
+<link rel="stylesheet" href="assets/css/main.css" />
+<script src="assets/js/seo.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="nav-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">S</span><span>StudiKitEZ</span></a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="index.html?browse=1">Catalog</a><a href="dashboard.html">Dashboard</a>
+      <a href="posts.html">Community</a><a href="msgs.html">Messages</a><a href="focus.html">Focus Rooms</a>
+    </nav>
+    <span class="nav-spacer"></span>
+    <span class="nav-actions" id="auth-area"></span>
+    <button class="iconbtn menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false">Menu</button>
+  </div>
+</header>
+
+<main class="page" id="main"><div class="wrap">
+  <div class="page-head anim-rise" style="margin-bottom:.8rem">
+    <span class="section-kicker">Lesson</span>
+    <h1 id="doc-title" style="font-size:clamp(1.3rem,3.5vw,1.9rem)">Loading…</h1>
+  </div>
+  <section class="dash-section" style="padding:0;overflow:hidden">
+    <div id="stage" style="position:relative;aspect-ratio:16/9;background:#000;display:grid;place-items:center">
+      <div class="spinner"></div>
+    </div>
+  </section>
+  <div class="act-bar" style="margin-top:.9rem">
+    <button class="btn btn-secondary btn-sm" id="back-btn" type="button">← Back</button>
+    <a class="btn btn-ghost btn-sm" href="dashboard.html">Dashboard</a>
+  </div>
+  <p class="mono muted" id="meta" style="font-size:.68rem;margin-top:.6rem"></p>
+</div></main>
+
+<footer class="site-footer"><div class="wrap">
+  <span class="muted" style="font-size:.82rem">© 2026 StudiKitEZ · Built by AVkings · Learn calmly.</span>
+  <a href="dashboard.html" style="font-size:.82rem">Dashboard</a>
+</div></footer>
+
+<div id="toast-root" aria-live="polite"></div>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/firebase.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>
+(function () {
+  var ui = SK.ui, fb = SK.fb;
+  var id = new URLSearchParams(location.search).get("id") || "";
+  var stage = document.getElementById("stage");
+  ui.boot({ login: true }).catch(function () {});
+  ui.nav(); ui.authArea();
+
+  function ytId(url) {
+    var m = String(url || "").match(/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+    return m ? m[1] : "";
+  }
+  function fail(msg) {
+    stage.innerHTML = '<div style="padding:2rem;text-align:center"><h2 style="margin:.2rem 0">Lesson unavailable</h2><p class="muted" style="margin:0">' + ui.esc(msg) + '</p></div>';
+  }
+
+  fb.requireLogin("watch.html").then(async function () {
+    if (!id) { fail("No lesson was specified."); return; }
+    await fb.ensure();
+    var S = fb.raw().S;
+    var snap = await S._fs.getDoc(S._fs.doc(S.sDb, "custom_content", id));
+    if (!snap.exists()) { fail("This lesson could not be found."); return; }
+    var c = snap.data() || {};
+    var title = c.title || "Lesson";
+    document.getElementById("doc-title").textContent = title;
+    document.title = title + " — StudiKitEZ";
+    document.getElementById("meta").textContent = (c.kind === "live" ? "Live class" : "Video lesson") + " · batch " + (c.courseId || "—");
+    document.getElementById("back-btn").addEventListener("click", function () {
+      location.href = "content.html?course=" + encodeURIComponent(c.courseId || "");
+    });
+    var yt = ytId(c.videoUrl);
+    if (yt) {
+      stage.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + ui.esc(yt) + '?rel=0&playsinline=1" title="' + ui.esc(title) + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>';
+    } else {
+      stage.innerHTML = '<video id="cv" src="' + ui.esc(c.videoUrl) + '" controls playsinline preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>';
+      var v = document.getElementById("cv");
+      if (v) v.addEventListener("error", function () { fail("The video could not be loaded. Ask the team to check the link."); });
+    }
+    if (typeof fb.presenceBeat === "function") fb.presenceBeat(undefined, "watching · " + title);
+  }).catch(function () {});
+})();
+</script>
+</body>
+</html>

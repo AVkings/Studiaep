@@ -93,8 +93,9 @@ window.SK.fb = (function () {
     if (snap.exists() && snap.data().banned === true) { location.href = "banned.html"; throw new Error("banned"); }
     if (!snap.exists()) {
       var base = { banned: false, createdAt: S._fs.serverTimestamp(), lastLoginAt: S._fs.serverTimestamp() };
-      if (u.provider === "phone") await S._fs.setDoc(ref, Object.assign({}, base, { mobile: u.mobile, email: "", displayName: "", provider: "phone" }));
-      else { var f = S.sAuth.currentUser || {}; await S._fs.setDoc(ref, Object.assign({}, base, { email: f.email || u.email || "", displayName: f.displayName || "", photoURL: f.photoURL || "", provider: "google" })); }
+      var uname = "";
+      if (u.provider === "phone") await S._fs.setDoc(ref, Object.assign({}, base, { mobile: u.mobile, email: "", displayName: "", provider: "phone", username: uname }));
+      else { var f = S.sAuth.currentUser || {}; var dn = f.displayName || u.displayName || ""; uname = String(dn).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); await S._fs.setDoc(ref, Object.assign({}, base, { email: f.email || u.email || "", displayName: dn, photoURL: f.photoURL || "", provider: "google", username: uname })); }
     } else { await S._fs.setDoc(ref, { lastLoginAt: S._fs.serverTimestamp() }, { merge: true }); }
     startBanWatch(u.uid);
     try { if (window.SK && window.SK.api && window.SK.api.session) window.SK.api.session("create").catch(function () {}); } catch (e) {}
@@ -139,7 +140,7 @@ window.SK.fb = (function () {
   async function syncGoogle(fbUser) {
     await ensure();
     var ref = S._fs.doc(S.sDb, "users", fbUser.uid), snap = await S._fs.getDoc(ref);
-    if (!snap.exists()) await S._fs.setDoc(ref, { email: fbUser.email || "", displayName: fbUser.displayName || "", photoURL: fbUser.photoURL || "", provider: "google", banned: false, createdAt: S._fs.serverTimestamp(), lastLoginAt: S._fs.serverTimestamp() });
+    if (!snap.exists()) { var _dn = fbUser.displayName || ""; var _un = String(_dn).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); await S._fs.setDoc(ref, { email: fbUser.email || "", displayName: _dn, photoURL: fbUser.photoURL || "", provider: "google", banned: false, createdAt: S._fs.serverTimestamp(), lastLoginAt: S._fs.serverTimestamp(), username: _un }); }
     else await S._fs.setDoc(ref, { lastLoginAt: S._fs.serverTimestamp() }, { merge: true });
   }
   async function saveProfile(mobile, name, email) {
@@ -407,7 +408,16 @@ window.SK.fb = (function () {
       var r = localStorage.getItem("sk_pending_ref");
       localStorage.removeItem("sk_pending_ref");
       if (!r || r === uid) return;
-      await S._fs.setDoc(S._fs.doc(S.sDb, "referral_claims", uid), { by: r, at: Date.now(), granted: false });
+      var by = r;
+      /* Referral links now use usernames (no raw uids in public URLs). */
+      if (r.indexOf("phone_") !== 0) {
+        try {
+          var qs = await S._fs.getDocs(S._fs.query(S._fs.collection(S.sDb, "users"), S._fs.where("username", "==", r), S._fs.limit(1)));
+          if (!qs.empty) by = qs.docs[0].id;
+        } catch (e) {}
+      }
+      if (!by || by === uid) return;
+      await S._fs.setDoc(S._fs.doc(S.sDb, "referral_claims", uid), { by: by, at: Date.now(), granted: false });
     } catch (e) {}
   }
   async function claimRewards() {
@@ -1098,7 +1108,7 @@ window.SK.fb = (function () {
       await ensure();
       var snap = await S._fs.getDocs(S._fs.query(S._fs.collection(S.sDb, "announcements"), S._fs.orderBy("createdAt", "desc"), S._fs.limit(n || 3)));
       var out = [];
-      snap.forEach(function (d) { var a = d.data() || {}; if (a.active !== false) out.push({ id: d.id, title: a.title || "Announcement", body: a.body || "", link: a.link || "" }); });
+      snap.forEach(function (d) { var a = d.data() || {}; if (a.active !== false) out.push({ id: d.id, title: a.title || "Announcement", body: a.body || "", link: a.link || "", image: a.image || "", videoUrl: a.videoUrl || "", kind: a.kind || "", createdAt: a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : (a.createdAt || 0) }); });
       return out;
     } catch (e) { return []; }
   }

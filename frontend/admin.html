@@ -82,7 +82,9 @@
       <span class="kicker">Send announcement</span>
       <input class="input" id="ann-title" placeholder="Title — e.g. New batch added!" style="margin-bottom:.5rem;font-size:.85rem" />
       <textarea class="input" id="ann-body" rows="2" placeholder="Message…" style="margin-bottom:.5rem;font-size:.85rem"></textarea>
-      <input class="input" id="ann-link" placeholder="Link (optional) — e.g. /course/course-name" style="margin-bottom:.6rem;font-size:.85rem" />
+      <input class="input" id="ann-link" placeholder="Link (optional) — e.g. /course/course-name" style="margin-bottom:.5rem;font-size:.85rem" />
+      <input class="input" id="ann-image" placeholder="Image URL (optional)" style="margin-bottom:.5rem;font-size:.85rem" />
+      <input class="input" id="ann-video" placeholder="Video URL (optional) — mp4 or YouTube" style="margin-bottom:.6rem;font-size:.85rem" />
       <div style="display:flex;gap:.5rem;flex-wrap:wrap">
         <button class="btn btn-primary btn-sm" id="ann-send">Publish to home</button>
         <button class="btn btn-ghost btn-sm" id="ann-cancel" style="display:none">Cancel edit</button>
@@ -90,6 +92,20 @@
       <div style="margin-top:1rem">
         <span class="kicker">Live announcements</span>
         <div id="ann-list" style="display:flex;flex-direction:column;gap:.5rem"></div>
+      </div>
+    </section>
+
+    <section class="panel span-6 anim-rise" aria-label="Course content">
+      <span class="kicker">Course content</span>
+      <p class="muted" style="font-size:.78rem;margin:.2rem 0 .6rem">Publish a video or live lesson. Direct links (.mp4 / .m3u8) play in our own player; YouTube links open in our branded player page.</p>
+      <input class="input" id="cc-course" placeholder="Batch / course id — e.g. 123" style="margin-bottom:.5rem;font-size:.85rem" />
+      <input class="input" id="cc-title" placeholder="Lesson title" style="margin-bottom:.5rem;font-size:.85rem" />
+      <input class="input" id="cc-url" placeholder="Video URL (mp4 / m3u8) or YouTube link" style="margin-bottom:.5rem;font-size:.85rem" />
+      <select class="input" id="cc-kind" style="margin-bottom:.6rem;font-size:.85rem"><option value="video">Video lesson</option><option value="live">Live class</option></select>
+      <button class="btn btn-primary btn-sm" id="cc-add">Publish lesson</button>
+      <div style="margin-top:1rem">
+        <span class="kicker">Published lessons</span>
+        <div id="cc-list" style="display:flex;flex-direction:column;gap:.5rem"></div>
       </div>
     </section>
 
@@ -226,7 +242,7 @@
     me = r.user;
     var raw = fb.raw(); F = raw.S._fs; db = raw.S.sDb;
     ui.nav(); ui.authArea();
-    loadUsers(); loadAnns(); loadNotices(); loadPresence(); loadMod(); loadInbox(); loadRefs(); loadVersions(); loadFeedback(); loadForceList();
+    loadUsers(); loadAnns(); loadNotices(); loadPresence(); loadMod(); loadInbox(); loadRefs(); loadVersions(); loadFeedback(); loadForceList(); loadCustom();
     if (typeof fb.watchForceList === "function") {
       forceUnsubscribe = fb.watchForceList(function (rows) {
         if (!rows) {
@@ -297,7 +313,7 @@
       tr.children[0].children[0].textContent = u.displayName || "(no name)";
       tr.children[0].children[1].textContent = u.email || u.mobile || u.id;
       tr.children[1].innerHTML = (u.banned ? '<span class="chip bad">banned</span>' : '<span class="chip">ok</span>') + (u.role === "admin" ? ' <span class="chip adm">admin</span>' : "") + (u.leaderboardSuspended ? ' <span class="chip bad">leaderboard suspended</span>' : "");
-      tr.children[2].textContent = u.lastLoginAt ? timeAgo(u.lastLoginAt) : "—";
+      tr.children[2].textContent = u.lastActive ? timeAgo(u.lastActive) : "—";
       tr.children[3].innerHTML = subLabel(u);
       var leaderboardButton = tr.querySelector("[data-a='leaderboard']");
       if (u.role === "admin") {
@@ -359,16 +375,21 @@
   }
   function loadUsers() {
     document.getElementById("rows").innerHTML = "<tr><td colspan='5' class='muted'>Loading…</td></tr>";
-    F.getDocs(F.query(F.collection(db, "users"), F.orderBy("lastLoginAt", "desc"), F.limit(200))).then(function (snap) {
-      users = [];
-      snap.forEach(function (d) {
-        var v = d.data() || {};
-        users.push({ id: d.id, email: v.email || "", mobile: v.mobile || "", displayName: v.displayName || "", banned: !!v.banned, role: v.role || "user", leaderboardSuspended: v.leaderboardSuspended === true, subscription: v.subscription || null, lastLoginAt: v.lastLoginAt || v.activityAt || 0 });
+    var pres = {};
+    F.getDocs(F.query(F.collection(db, "presence"), F.limit(500))).then(function (ps) {
+      ps.forEach(function (d) { var v = d.data() || {}; pres[d.id] = v.at || 0; });
+    }).catch(function () {}).then(function () {
+      F.getDocs(F.query(F.collection(db, "users"), F.orderBy("lastLoginAt", "desc"), F.limit(200))).then(function (snap) {
+        users = [];
+        snap.forEach(function (d) {
+          var v = d.data() || {};
+          users.push({ id: d.id, email: v.email || "", mobile: v.mobile || "", displayName: v.displayName || "", banned: !!v.banned, role: v.role || "user", leaderboardSuspended: v.leaderboardSuspended === true, subscription: v.subscription || null, lastActive: Math.max(v.lastLoginAt || 0, v.activityAt || 0, v.lastActive || 0, pres[d.id] || 0) });
+        });
+        renderStats(); render();
+      }).catch(function () {
+        ui.toast("Load failed", "Couldn't list users");
+        render();
       });
-      renderStats(); render();
-    }).catch(function () {
-      ui.toast("Load failed", "Couldn't list users");
-      render();
     });
   }
   document.getElementById("more-btn").addEventListener("click", function () { visible += 20; render(); });
@@ -627,6 +648,8 @@
     document.getElementById("ann-title").value = "";
     document.getElementById("ann-body").value = "";
     document.getElementById("ann-link").value = "";
+    document.getElementById("ann-image").value = "";
+    document.getElementById("ann-video").value = "";
     document.getElementById("ann-send").textContent = "Publish to home";
     document.getElementById("ann-cancel").style.display = "none";
   }
@@ -635,12 +658,14 @@
     var title = document.getElementById("ann-title").value.trim();
     var body = document.getElementById("ann-body").value.trim();
     var link = document.getElementById("ann-link").value.trim();
+    var image = document.getElementById("ann-image").value.trim();
+    var videoUrl = document.getElementById("ann-video").value.trim();
     if (!title || !body) return ui.toast("Missing fields", "Title and message required");
     var p;
     if (editingId) {
-      p = F.setDoc(F.doc(db, "announcements", editingId), { title: title, body: body, link: link || "", updatedAt: Date.now() }, { merge: true });
+      p = F.setDoc(F.doc(db, "announcements", editingId), { title: title, body: body, link: link || "", image: image || "", videoUrl: videoUrl || "", updatedAt: Date.now() }, { merge: true });
     } else {
-      p = F.setDoc(F.doc(db, "announcements", Date.now().toString()), { title: title, body: body, link: link || "", createdAt: Date.now(), active: true });
+      p = F.setDoc(F.doc(db, "announcements", Date.now().toString()), { title: title, body: body, link: link || "", image: image || "", videoUrl: videoUrl || "", createdAt: Date.now(), active: true });
     }
     p.then(function () { ui.toast("Published", "Live on home screen"); resetAnnForm(); loadAnns(); })
       .catch(function () { ui.toast("Failed", "Write denied"); });
@@ -659,12 +684,14 @@
         el.innerHTML = '<div style="font-weight:700;font-size:.85rem"></div><div class="muted" style="font-size:.78rem;white-space:pre-wrap"></div>' +
           '<div class="act-bar"><button class="btn btn-ghost btn-sm" data-a="edit">Edit</button><button class="btn btn-ghost btn-sm" data-a="del">Delete</button></div>';
         el.querySelector("div").textContent = a.title || "(no title)";
-        el.querySelectorAll("div")[1].textContent = (a.body || "") + (a.link ? " → " + a.link : "");
+        el.querySelectorAll("div")[1].textContent = (a.body || "") + (a.link ? " → " + a.link : "") + (a.image ? " · 🖼" : "") + (a.videoUrl ? " · 🎬" : "");
         el.querySelector("[data-a='edit']").addEventListener("click", function () {
           editingId = a.id;
           document.getElementById("ann-title").value = a.title || "";
           document.getElementById("ann-body").value = a.body || "";
           document.getElementById("ann-link").value = a.link || "";
+          document.getElementById("ann-image").value = a.image || "";
+          document.getElementById("ann-video").value = a.videoUrl || "";
           document.getElementById("ann-send").textContent = "Save changes";
           document.getElementById("ann-cancel").style.display = "";
           document.getElementById("ann-title").focus();
@@ -678,6 +705,47 @@
       });
     }).catch(function () { list.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load.</div>'; });
   }
+
+  /* ---------- custom course content ---------- */
+  function loadCustom() {
+    var list = document.getElementById("cc-list");
+    if (!list) return;
+    list.innerHTML = '<div class="muted" style="font-size:.75rem">Loading…</div>';
+    F.getDocs(F.query(F.collection(db, "custom_content"), F.orderBy("createdAt", "desc"), F.limit(20))).then(function (snap) {
+      list.innerHTML = snap.empty ? '<div class="muted" style="font-size:.75rem">Nothing published yet.</div>' : "";
+      snap.forEach(function (d) {
+        var c = Object.assign({ id: d.id }, d.data() || {});
+        var el = document.createElement("div");
+        el.className = "row-card";
+        el.style.padding = ".55rem .75rem";
+        el.innerHTML = '<div style="font-weight:700;font-size:.85rem"></div><div class="mono muted" style="font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>' +
+          '<div class="act-bar"><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener">Preview</a><button class="btn btn-ghost btn-sm" data-a="del">Delete</button></div>';
+        el.querySelector("div").textContent = c.title || "(no title)";
+        el.querySelectorAll("div")[1].textContent = (c.kind || "video") + " · batch " + (c.courseId || "—") + " · " + (c.videoUrl || "");
+        el.querySelector("a").href = "watch.html?id=" + encodeURIComponent(c.id);
+        el.querySelector("[data-a='del']").addEventListener("click", function () {
+          if (!confirm("Delete this lesson?")) return;
+          F.deleteDoc(F.doc(db, "custom_content", c.id)).then(function () { ui.toast("Deleted", "Lesson removed"); loadCustom(); })
+            .catch(function () { ui.toast("Failed", "Delete denied"); });
+        });
+        list.appendChild(el);
+      });
+    }).catch(function () { list.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load.</div>'; });
+  }
+  var ccAdd = document.getElementById("cc-add");
+  if (ccAdd) ccAdd.addEventListener("click", function () {
+    var courseId = document.getElementById("cc-course").value.trim();
+    var title = document.getElementById("cc-title").value.trim();
+    var videoUrl = document.getElementById("cc-url").value.trim();
+    var kind = document.getElementById("cc-kind").value;
+    if (!courseId || !title || !videoUrl) return ui.toast("Missing fields", "Batch, title and URL are required");
+    F.setDoc(F.doc(db, "custom_content", Date.now().toString()), { courseId: courseId, title: title, videoUrl: videoUrl, kind: kind, createdAt: Date.now(), active: true })
+      .then(function () {
+        ui.toast("Published", "Lesson is live in the course");
+        document.getElementById("cc-title").value = ""; document.getElementById("cc-url").value = "";
+        loadCustom();
+      }).catch(function () { ui.toast("Failed", "Write denied"); });
+  });
 
   /* ---------- team notices ---------- */
   async function loadNotices() {
