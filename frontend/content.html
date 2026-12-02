@@ -267,7 +267,7 @@
       if (slot) slot.innerHTML = '<span class="badge-free">FREE</span>';
     }).catch(function () {});
   }
-  function renderGrid() {
+  async function renderGrid() {
     var folders = items.filter(function (x) { return x.type === "folder"; });
     var files = items.filter(function (x) { return x.type === "file"; });
     var vids = files.filter(function (f) { return !(f.data && Number(f.data.file_type) === 1); }).length;
@@ -279,33 +279,33 @@
       }).join("") +
       '<div class="panel span-12"><h3>About this batch</h3><p class="muted" style="margin:0">Concepts first, then problem solving. Lectures and notes open in a calm, distraction-free player.</p></div>';
     var grid = document.getElementById("grid"); grid.innerHTML = "";
-    if (!items.length) {
-      grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><h3>Empty folder</h3><p>Go back or try another chapter.</p></div>';
-    } else {
-      items.forEach(function (it, i) { grid.appendChild(it.type === "folder" ? folderCard(it, i) : fileCard(it, i)); });
-      if (!pathIds.length) customCards(grid);
-    }
+    items.forEach(function (it, i) { grid.appendChild(it.type === "folder" ? folderCard(it, i) : fileCard(it, i)); });
+    if (!pathIds.length) await customCards(grid);
+    if (!grid.children.length) grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><h3>Empty folder</h3><p>Go back or try another chapter.</p></div>';
     markFree();
   }
 
   async function customCards(grid) {
     try {
-      var data = await api.custom(courseId || null).catch(function () { return []; });
-      if (!Array.isArray(data)) data = [];
+      var result = await api.custom(courseId || null);
+      var data = Array.isArray(result) ? result : (result && Array.isArray(result.lessons) ? result.lessons : []);
       data.forEach(function (c, i) {
         if (c.active === false) return;
+        var isLive = c.isLive === true || (c.isLive === undefined && c.kind === "live");
         var el = document.createElement("article");
         el.className = "bcard anim-rise"; el.style.setProperty("--d", Math.min(i * 0.04, 0.4) + "s");
         el.style.cursor = "pointer"; el.tabIndex = 0;
-        el.innerHTML = '<div class="thumb" style="display:grid;place-items:center;font-size:2rem;min-height:120px">' + (c.kind === "live" ? "◉" : "▶") + '</div>' +
-          '<div class="body"><div class="meta">' + (c.kind === "live" ? "LIVE CLASS" : "VIDEO LESSON") + '</div><h3></h3>' +
+        el.innerHTML = '<div class="thumb" style="display:grid;place-items:center;font-size:1.6rem;min-height:120px" aria-hidden="true">' + (isLive ? "LIVE" : "PLAY") + '</div>' +
+          '<div class="body"><div class="meta">' + (isLive ? "LIVE NOW" : "VIDEO LESSON") + '</div><h3></h3>' +
           '<div><span class="mono" style="font-size:.75rem;color:var(--primary-dark)">Watch →</span></div></div>';
         el.querySelector("h3").textContent = c.title || "Lesson";
         el.addEventListener("click", function () { location.href = "watch.html?id=" + encodeURIComponent(c.id); });
         el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); location.href = "watch.html?id=" + encodeURIComponent(c.id); } });
         grid.appendChild(el);
       });
-    } catch (e) {}
+    } catch (e) {
+      console.error("Could not load custom lessons", e);
+    }
   }
 
   document.querySelectorAll(".tabs button").forEach(function (b) {
@@ -405,8 +405,8 @@
   }).then(function (data) {
     items = data;
     data.forEach(function (it) { titles.set(String(it.entity_id), it.title); });
-    saveTitles(); crumbs(); renderGrid();
-    ui.load(false);
+    saveTitles(); crumbs();
+    renderGrid().finally(function () { ui.load(false); });
   }).catch(function (e) {
     ui.load(false);
     document.getElementById("grid").innerHTML = '<div class="empty" style="grid-column:1/-1"><h3>Couldn\'t reach the server</h3><p>' + ui.esc(e.message || e) + '</p><button class="btn btn-primary btn-sm" id="retry" style="margin-top:.75rem">Retry</button></div>';

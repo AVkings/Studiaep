@@ -323,9 +323,35 @@ window.SK.api = (function () {
     var url = "/api/courses/custom" + (courseId ? "?course=" + encodeURIComponent(courseId) : "");
     return req("GET", url, { timeout: 15000 });
   }
+  async function customLesson(id) {
+    return req("GET", "/api/courses/custom?id=" + encodeURIComponent(id), { timeout: 15000 });
+  }
   async function customAdmin(payload) {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
     return req("POST", "/api/courses/custom-admin", { headers: headers, body: payload || {}, timeout: 15000 });
+  }
+  async function qr(data, format) {
+    await ensureSite();
+    var type = format === "png" ? "image/png" : "image/svg+xml";
+    var url = base() + "/api/qr?data=" + encodeURIComponent(data) + "&size=320&format=" + (format === "png" ? "png" : "svg") + "&_t=" + Date.now();
+    var response = await fetch(url, {
+      headers: Object.assign({ Accept: type }, siteToken ? { "X-SK-Site": siteToken } : {}),
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      var text = await response.text();
+      var message = "QR generation failed (HTTP " + response.status + ")";
+      try {
+        var result = JSON.parse(text);
+        if (result && result.error) message = result.error;
+      } catch (e) {}
+      throw new Error(message);
+    }
+    if ((response.headers.get("content-type") || "").indexOf(type) !== 0) {
+      throw new Error("QR service returned an invalid image");
+    }
+    return URL.createObjectURL(await response.blob());
   }
   async function session(action) {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
@@ -348,7 +374,7 @@ window.SK.api = (function () {
 
   return {
     request: req, ensureSite: ensureSite, getConfig: getConfig, catalog: catalog, allBatches: allBatches,
-    content: content, play: play, live: live, liveSchedule: liveSchedule, session: session, trial: trial, customize: customize, like: like, custom: custom, customAdmin: customAdmin,
+    content: content, play: play, live: live, liveSchedule: liveSchedule, session: session, trial: trial, customize: customize, like: like, custom: custom, customLesson: customLesson, customAdmin: customAdmin, qr: qr,
     sendOtp: sendOtp, verifyOtp: verifyOtp, isAdmin: isAdmin, createTelegramLink: createTelegramLink,
     updateLeaderboardProfile: updateLeaderboardProfile, suspendLeaderboardUser: suspendLeaderboardUser,
     phoneProfile: phoneProfile, aiChat: aiChat, brand: brand, strike: strike, streak: streak,

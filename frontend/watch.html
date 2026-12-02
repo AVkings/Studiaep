@@ -14,6 +14,7 @@
 <script src="assets/js/theme.js"></script>
 <link rel="stylesheet" href="assets/css/main.css" />
 <script src="assets/js/seo.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -62,41 +63,145 @@
   var ui = SK.ui, fb = SK.fb;
   var id = new URLSearchParams(location.search).get("id") || "";
   var stage = document.getElementById("stage");
+  var livePlayer = null, activeHls = null;
   ui.boot({ login: true }).catch(function () {});
   ui.nav(); ui.authArea();
 
-  function ytId(url) {
-    var m = String(url || "").match(/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
-    return m ? m[1] : "";
+  function ytId(value) {
+    try {
+      var url = new URL(value);
+      var host = url.hostname.toLowerCase();
+      if (host === "youtu.be") {
+        var shortId = url.pathname.slice(1).split("/")[0];
+        return /^[A-Za-z0-9_-]{11}$/.test(shortId) ? shortId : "";
+      }
+      if (host !== "youtube.com" && host !== "www.youtube.com" && host !== "m.youtube.com" && host !== "www.youtube-nocookie.com") return "";
+      if (url.pathname === "/watch") {
+        var queryId = url.searchParams.get("v") || "";
+        return /^[A-Za-z0-9_-]{11}$/.test(queryId) ? queryId : "";
+      }
+      var match = url.pathname.match(/^\/(?:embed|live|shorts)\/([A-Za-z0-9_-]{11})/);
+      return match ? match[1] : "";
+    } catch (e) {
+      return "";
+    }
   }
   function fail(msg) {
     stage.innerHTML = '<div style="padding:2rem;text-align:center"><h2 style="margin:.2rem 0">Lesson unavailable</h2><p class="muted" style="margin:0">' + ui.esc(msg) + '</p></div>';
   }
 
+  function loadYoutubeApi() {
+    if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
+    return new Promise(function (resolve, reject) {
+      var previous = window.onYouTubeIframeAPIReady;
+      var timeout = setTimeout(function () { reject(new Error("YouTube player did not load")); }, 12000);
+      window.onYouTubeIframeAPIReady = function () {
+        clearTimeout(timeout);
+        if (typeof previous === "function") previous();
+        resolve(window.YT);
+      };
+      var script = document.createElement("script");
+      script.src = "https://www.youtube.com/iframe_api";
+      script.onerror = function () { clearTimeout(timeout); reject(new Error("YouTube player did not load")); };
+      document.head.appendChild(script);
+    });
+  }
+
   fb.requireLogin("watch.html").then(async function () {
     if (!id) { fail("No lesson was specified."); return; }
-    await fb.ensure();
-    var S = fb.raw().S;
-    var snap = await S._fs.getDoc(S._fs.doc(S.sDb, "custom_content", id));
-    if (!snap.exists()) { fail("This lesson could not be found."); return; }
-    var c = snap.data() || {};
+    var result = await SK.api.customLesson(id);
+    if (!result || !result.lesson) { fail("This lesson could not be found."); return; }
+    var c = result.lesson;
     var title = c.title || "Lesson";
     document.getElementById("doc-title").textContent = title;
     document.title = title + " — StudiKitEZ";
-    document.getElementById("meta").textContent = (c.kind === "live" ? "Live class" : "Video lesson") + " · batch " + (c.courseId || "—");
+    var isLive = c.isLive === true || (c.isLive === undefined && c.kind === "live");
+    document.getElementById("meta").textContent = (isLive ? "Live now" : "Video lesson") + " · batch " + (c.courseId || "—");
     document.getElementById("back-btn").addEventListener("click", function () {
       location.href = "content.html?course=" + encodeURIComponent(c.courseId || "");
     });
-    var yt = ytId(c.videoUrl);
-    if (yt) {
-      stage.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + ui.esc(yt) + '?rel=0&playsinline=1" title="' + ui.esc(title) + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>';
-    } else {
-      stage.innerHTML = '<video id="cv" src="' + ui.esc(c.videoUrl) + '" controls playsinline preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>';
-      var v = document.getElementById("cv");
-      if (v) v.addEventListener("error", function () { fail("The video could not be loaded. Ask the team to check the link."); });
+    var finishedLive = false;
+    function renderSource(sourceUrl, liveMode) {
+      var youtubeId = ytId(sourceUrl);
+      if (livePlayer && typeof livePlayer.destroy === "function") {
+        livePlayer.destroy();
+        livePlayer = null;
+      }
+      if (activeHls) {
+        activeHls.destroy();
+        activeHls = null;
+      }
+      stage.replaceChildren();
+      if (youtubeId) {
+        var mount = document.createElement("div");
+        mount.id = "custom-youtube-player";
+        mount.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
+        stage.appendChild(mount);
+        loadYoutubeApi().then(function (YT) {
+          if (!stage.contains(mount)) return;
+          livePlayer = new YT.Player(mount, {
+            videoId: youtubeId,
+            playerVars: { rel: 0, playsinline: 1, controls: 1, autoplay: liveMode ? 1 : 0, mute: liveMode ? 1 : 0 },
+            events: {
+              onStateChange: function (event) {
+                if (liveMode && !finishedLive && event.data === YT.PlayerState.ENDED) {
+                  finishedLive = true;
+                  var fallback = c.fallbackUrl || sourceUrl;
+                  document.getElementById("meta").textContent = "Live stream ended · recording";
+                  renderSource(fallback, false);
+                }
+              }
+            }
+          });
+        }).catch(function () {
+          if (!stage.contains(mount)) return;
+          var frame = document.createElement("iframe");
+          frame.title = title;
+          frame.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(youtubeId) + "?rel=0&playsinline=1" + (liveMode ? "&autoplay=1&mute=1" : "");
+          frame.allow = "autoplay; encrypted-media; picture-in-picture";
+          frame.allowFullscreen = true;
+          frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0";
+          mount.appendChild(frame);
+        });
+        return;
+      }
+      var parsed;
+      try { parsed = new URL(sourceUrl); } catch (e) { fail("This lesson has an invalid video link."); return; }
+      if (parsed.protocol !== "https:") { fail("This lesson link is not secure."); return; }
+      var video = document.createElement("video");
+      video.controls = true;
+      video.playsInline = true;
+      video.preload = "metadata";
+      video.style.cssText = "position:absolute;inset:0;width:100%;height:100%;background:#000";
+      stage.appendChild(video);
+      video.addEventListener("error", function () { fail("The video could not be loaded. Ask the team to check the link."); });
+      video.addEventListener("ended", function () {
+        if (liveMode && !finishedLive) {
+          finishedLive = true;
+          if (c.fallbackUrl) {
+            document.getElementById("meta").textContent = "Live stream ended · recording";
+            renderSource(c.fallbackUrl, false);
+          }
+        }
+      });
+      if (/\.m3u8(?:[?#]|$)/i.test(parsed.href) && window.Hls && Hls.isSupported()) {
+        activeHls = new Hls();
+        activeHls.loadSource(parsed.href);
+        activeHls.attachMedia(video);
+        activeHls.on(Hls.Events.ERROR, function (event, data) {
+          if (data && data.fatal) fail("The stream could not be played. Ask the team to check the link.");
+        });
+      } else {
+        video.src = parsed.href;
+      }
     }
+    if (!c.videoUrl) { fail("This lesson has no video link."); return; }
+    renderSource(c.videoUrl, isLive);
     if (typeof fb.presenceBeat === "function") fb.presenceBeat(undefined, "watching · " + title);
-  }).catch(function () {});
+  }).catch(function (error) {
+    console.error("Could not load custom lesson", error);
+    fail(error && error.message ? error.message : "Sign in to watch this lesson, or reload if you are already signed in.");
+  });
 })();
 </script>
 </body>

@@ -1174,11 +1174,8 @@ body { background: var(--bg); color: var(--ink); }
 /* ---- dashboard premium ---- */
 .dash-shell { display: grid; gap: 1rem; grid-template-columns: 1fr; }
 @media (min-width: 900px) { .dash-shell { grid-template-columns: 1.55fr 1fr; align-items: start; } }
-.dash-hero { background:
-  radial-gradient(700px 300px at 92% -10%, color-mix(in srgb, var(--brand-2) 24%, transparent), transparent 62%),
-  radial-gradient(600px 300px at 0% 0%, color-mix(in srgb, var(--brand) 26%, transparent), transparent 62%),
-  linear-gradient(150deg, var(--surface), var(--brand-soft));
-  border: 1px solid var(--brand-line); border-radius: 26px; padding: clamp(1.1rem,3vw,1.9rem); position: relative; overflow: hidden;
+.dash-hero { background: var(--surface);
+  border: 1px solid var(--line); border-radius: 26px; padding: clamp(1.1rem,3vw,1.9rem); position: relative; overflow: hidden;
 }
 .dash-hero h1 { font-size: clamp(1.5rem, 3.6vw, 2.15rem); margin: .25rem 0 .3rem; }
 .dash-hero .hero-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .9rem; }

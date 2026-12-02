@@ -97,11 +97,13 @@
 
     <section class="panel span-6 anim-rise" aria-label="Course content">
       <span class="kicker">Course content</span>
-      <p class="muted" style="font-size:.78rem;margin:.2rem 0 .6rem">Publish a video or live lesson. Direct links (.mp4 / .m3u8) play in our own player; YouTube links open in our branded player page.</p>
+      <p class="muted" style="font-size:.78rem;margin:.2rem 0 .6rem">Add a lesson to any batch. YouTube is embedded using its supported player; HTTPS MP4, WebM and HLS links play in the StudiKitEZ player.</p>
       <input class="input" id="cc-course" placeholder="Batch / course id — e.g. 123" style="margin-bottom:.5rem;font-size:.85rem" />
       <input class="input" id="cc-title" placeholder="Lesson title" style="margin-bottom:.5rem;font-size:.85rem" />
-      <input class="input" id="cc-url" placeholder="Video URL (mp4 / m3u8) or YouTube link" style="margin-bottom:.5rem;font-size:.85rem" />
-      <select class="input" id="cc-kind" style="margin-bottom:.6rem;font-size:.85rem"><option value="video">Video lesson</option><option value="live">Live class</option></select>
+      <select class="input" id="cc-source" style="margin-bottom:.5rem;font-size:.85rem"><option value="youtube">YouTube</option><option value="other">Other video source</option></select>
+      <input class="input" id="cc-url" placeholder="HTTPS video URL" style="margin-bottom:.5rem;font-size:.85rem" />
+      <input class="input" id="cc-fallback" placeholder="After live ends: recording URL (optional)" style="margin-bottom:.5rem;font-size:.85rem" />
+      <label style="display:flex;align-items:center;gap:.5rem;font-size:.85rem;margin:.3rem 0 .7rem"><input type="checkbox" id="cc-live" /> Currently live</label>
       <button class="btn btn-primary btn-sm" id="cc-add">Publish lesson</button>
       <div style="margin-top:1rem">
         <span class="kicker">Published lessons</span>
@@ -722,8 +724,20 @@
         el.innerHTML = '<div style="font-weight:700;font-size:.85rem"></div><div class="mono muted" style="font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>' +
           '<div class="act-bar"><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener">Preview</a><button class="btn btn-ghost btn-sm" data-a="del">Delete</button></div>';
         el.querySelector("div").textContent = c.title || "(no title)";
-        el.querySelectorAll("div")[1].textContent = (c.kind || "video") + " · batch " + (c.courseId || "—") + " · " + (c.videoUrl || "");
+        var isLive = c.isLive === true || (c.isLive === undefined && c.kind === "live");
+        el.querySelectorAll("div")[1].textContent = (isLive ? "LIVE NOW" : "VIDEO") + " · " + (c.sourceType || "legacy") + " · batch " + (c.courseId || "—") + " · " + (c.videoUrl || "");
         el.querySelector("a").href = "watch.html?id=" + encodeURIComponent(c.id);
+        var liveButton = document.createElement("button");
+        liveButton.className = "btn btn-ghost btn-sm";
+        liveButton.textContent = isLive ? "Mark ended" : "Mark live";
+        liveButton.addEventListener("click", async function () {
+          try {
+            await api.customAdmin({ action: "set-live", id: c.id, isLive: !isLive });
+            ui.toast(isLive ? "Live ended" : "Live now", c.title || "Lesson updated");
+            loadCustom();
+          } catch (e) { ui.toast("Failed", e.message || "Could not update live status"); }
+        });
+        el.querySelector(".act-bar").insertBefore(liveButton, el.querySelector("[data-a='del']"));
         el.querySelector("[data-a='del']").addEventListener("click", async function () {
           if (!confirm("Delete this lesson?")) return;
           try {
@@ -741,12 +755,14 @@
     var courseId = document.getElementById("cc-course").value.trim();
     var title = document.getElementById("cc-title").value.trim();
     var videoUrl = document.getElementById("cc-url").value.trim();
-    var kind = document.getElementById("cc-kind").value;
+    var fallbackUrl = document.getElementById("cc-fallback").value.trim();
+    var sourceType = document.getElementById("cc-source").value;
+    var isLive = document.getElementById("cc-live").checked;
     if (!courseId || !title || !videoUrl) return ui.toast("Missing fields", "Batch, title and URL are required");
     try {
-      await api.customAdmin({ action: "create", courseId: courseId, title: title, videoUrl: videoUrl, kind: kind });
+      await api.customAdmin({ action: "create", courseId: courseId, title: title, videoUrl: videoUrl, fallbackUrl: fallbackUrl, sourceType: sourceType, isLive: isLive });
       ui.toast("Published", "Lesson is live in the course");
-      document.getElementById("cc-title").value = ""; document.getElementById("cc-url").value = "";
+      document.getElementById("cc-title").value = ""; document.getElementById("cc-url").value = ""; document.getElementById("cc-fallback").value = ""; document.getElementById("cc-live").checked = false;
       loadCustom();
     } catch (e) { ui.toast("Failed", e.message || "Write denied"); }
   });

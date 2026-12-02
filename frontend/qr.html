@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>QR share — StudiKitEZ</title>
-<meta name="description" content="Create a QR code for any StudiKitEZ page, course, profile or note and share it. QR codes are generated securely on our backend." />
+<meta name="description" content="Create and share a StudiKitEZ QR code for the home page or your profile." />
 <meta name="sk-backend" content="" />
 <meta name="theme-color" content="#090909" />
 <script src="assets/js/theme.js"></script>
@@ -32,20 +32,19 @@
 <main class="page" id="main"><div class="wrap" style="max-width:42rem">
   <section class="panel anim-rise" style="padding:clamp(1.1rem,4vw,2rem)">
     <span class="kicker">QR system</span>
-    <h1 style="margin:.3rem 0 .4rem">Share anything with a QR code</h1>
-    <p class="muted" style="margin:.2rem 0 1rem">Share a course, a link, your profile, a note or any info. Scan to open it. Generated securely on our own site.</p>
+    <h1 style="margin:.3rem 0 .4rem">Share StudiKitEZ</h1>
+    <p class="muted" style="margin:.2rem 0 1rem">Scan the code to open the selected StudiKitEZ page.</p>
 
-    <label class="field" for="qr-data">What to share</label>
-    <input class="input" id="qr-data" readonly placeholder="Choose a target below" style="width:100%" />
     <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem">
       <button class="btn btn-primary btn-sm" id="use-profile" type="button">My profile</button>
-      <button class="btn btn-ghost btn-sm" id="scan-qr" type="button">📷 Scan QR</button>
+      <button class="btn btn-ghost btn-sm" id="scan-qr" type="button">Scan QR</button>
     </div>
+    <p class="muted" id="qr-target" aria-live="polite" style="font-size:.8rem;margin:.75rem 0 0">Target: StudiKitEZ home</p>
 
     <!-- QR scanner -->
     <div id="scan-modal" style="display:none;position:fixed;inset:0;z-index:130;background:rgba(0,0,0,.75);place-items:center;padding:1rem">
       <div class="panel" style="max-width:26rem;width:100%;text-align:center">
-        <div class="row-head" style="justify-content:space-between"><h3 style="margin:0">Scan a QR code</h3><button class="btn btn-ghost btn-sm" id="scan-close" type="button">✕</button></div>
+        <div class="row-head" style="justify-content:space-between"><h3 style="margin:0">Scan a QR code</h3><button class="btn btn-ghost btn-sm" id="scan-close" type="button">Close</button></div>
         <video id="scan-video" autoplay playsinline muted style="width:100%;border-radius:12px;margin:.6rem 0;background:#000;max-height:50vh"></video>
         <canvas id="scan-canvas" style="display:none"></canvas>
         <p class="muted" style="font-size:.78rem;margin:.4rem 0" id="scan-status">Point the camera at a QR code.</p>
@@ -57,7 +56,7 @@
 
     <div class="qr-out" style="display:grid;place-items:center;margin:1.4rem 0;min-height:200px">
       <img id="qr-img" alt="QR code" width="280" height="280" style="background:#fff;padding:.6rem;border-radius:14px;max-width:100%;display:none" />
-      <div class="muted" id="qr-empty" style="font-size:.85rem">Type something above to generate a QR code.</div>
+      <div class="muted" id="qr-empty" style="font-size:.85rem">Generating QR code…</div>
     </div>
 
     <div style="display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center">
@@ -81,43 +80,71 @@
   ui.boot({ onboarding: true }).catch(function () {});
   ui.nav(); ui.authArea();
 
-  var input = document.getElementById("qr-data");
   var img = document.getElementById("qr-img");
   var empty = document.getElementById("qr-empty");
   var dlSvg = document.getElementById("dl-svg");
   var dlPng = document.getElementById("dl-png");
   var copyBtn = document.getElementById("copy-link");
   var shareBtn = document.getElementById("share-native");
-  var base = (window.__SK__ && window.__SK__.backendBaseUrl) || "";
-  var timer = null;
+  var currentData = (window.__SK__ && window.__SK__.siteUrl || location.origin) + "/index.html";
+  var currentLabel = "StudiKitEZ home";
+  var objectUrls = [];
+  var renderSequence = 0;
 
-  function qs(data, format) {
-    return base + "/api/qr?data=" + encodeURIComponent(data) + "&size=320&format=" + format + "&_t=" + Date.now();
-  }
-
-  async function render() {
-    var data = input.value.trim();
-    if (!data) { img.style.display = "none"; empty.style.display = "block"; [dlSvg,dlPng,copyBtn,shareBtn].forEach(function(b){b.style.display="none";}); return; }
-    // ensure first-party cookie for protected backend
-    if (window.SK.api && window.SK.api.ensureSite) { try { await window.SK.api.ensureSite(); } catch (e) {} }
-    var svgUrl = qs(data, "svg"), pngUrl = qs(data, "png");
-    img.src = svgUrl; img.style.display = "block"; empty.style.display = "none";
-    dlSvg.href = svgUrl; dlPng.href = pngUrl;
-    [dlSvg,dlPng,copyBtn,shareBtn].forEach(function(b){b.style.display="inline-flex";});
-    copyBtn.onclick = function () { navigator.clipboard.writeText(svgUrl).then(function(){ ui.toast("Copied","QR share link copied"); }).catch(function(){}); };
-    shareBtn.onclick = function () {
-      if (navigator.share) navigator.share({ title: "StudiKitEZ QR", text: data, url: (/^https?:/.test(data) ? data : undefined) }).catch(function(){});
-    };
+  function showActions() {
+    [dlSvg, dlPng, copyBtn, shareBtn].forEach(function (b) { b.style.display = "inline-flex"; });
     if (!navigator.share) shareBtn.style.display = "none";
   }
-  function schedule() { clearTimeout(timer); timer = setTimeout(render, 250); }
+  async function render(data, label) {
+    currentData = String(data || "").trim();
+    currentLabel = label || "Selected page";
+    document.getElementById("qr-target").textContent = "Target: " + currentLabel;
+    if (!currentData) {
+      img.style.display = "none";
+      empty.textContent = "Choose a page to generate its QR code.";
+      empty.style.display = "block";
+      [dlSvg, dlPng, copyBtn, shareBtn].forEach(function (b) { b.style.display = "none"; });
+      return;
+    }
+    var sequence = ++renderSequence;
+    empty.textContent = "Generating QR code…";
+    empty.style.display = "block";
+    [dlSvg, dlPng, copyBtn, shareBtn].forEach(function (b) { b.style.display = "none"; });
+    try {
+      var generated = await Promise.all([SK.api.qr(currentData, "svg"), SK.api.qr(currentData, "png")]);
+      if (sequence !== renderSequence) {
+        generated.forEach(function (url) { URL.revokeObjectURL(url); });
+        return;
+      }
+      objectUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+      objectUrls = generated;
+      var svgUrl = generated[0], pngUrl = generated[1];
+      img.onload = function () { empty.style.display = "none"; };
+      img.onerror = function () { img.style.display = "none"; empty.textContent = "The QR image could not be displayed."; };
+      img.src = svgUrl; img.style.display = "block";
+      dlSvg.href = svgUrl; dlPng.href = pngUrl;
+      showActions();
+    } catch (e) {
+      if (sequence !== renderSequence) return;
+      img.style.display = "none";
+      empty.textContent = "QR code unavailable: " + (e.message || "Please try again.");
+      ui.toast("QR unavailable", e.message || "Could not generate the code");
+    }
+    copyBtn.onclick = function () {
+      navigator.clipboard.writeText(currentData).then(function(){ ui.toast("Copied", "Page link copied"); }).catch(function(){ ui.toast("Copy unavailable", "Copy the page link from your browser"); });
+    };
+    shareBtn.onclick = function () {
+      if (navigator.share) navigator.share({ title: "StudiKitEZ", text: currentLabel, url: currentData }).catch(function(){});
+    };
+  }
 
-  input.addEventListener("input", schedule);
-  // (only "My profile" + "Scan QR" remain; no arbitrary text/URL entry)
   document.getElementById("use-profile").addEventListener("click", async function () {
     var u = await fb.currentUser().catch(function(){return null;});
-    input.value = (window.__SK__.siteUrl || location.origin) + "/dashboard.html" + (u ? "#me-" + encodeURIComponent(u.uid) : "");
-    render();
+    if (!u) {
+      location.href = "login.html?next=" + encodeURIComponent("qr.html");
+      return;
+    }
+    render((window.__SK__.siteUrl || location.origin) + "/dashboard.html#me-" + encodeURIComponent(u.uid), "Your profile");
   });
 
   // ---- QR scanner ----
@@ -135,7 +162,7 @@
   }
   function onScanResult(text) {
     stopScan(); scanModal.style.display = "none";
-    if (text) { input.value = text; render(); ui.toast("Scanned", "QR content loaded"); }
+    if (text) { render(text, "Scanned QR destination"); ui.toast("Scanned", "QR destination loaded"); }
   }
   async function scanFrame() {
     if (!scanVideo.videoWidth) return;
@@ -185,9 +212,8 @@
   // Default: share the signed-in user's profile.
   (async function () {
     var pre = new URLSearchParams(location.search).get("data") || new URLSearchParams(location.search).get("text") || new URLSearchParams(location.search).get("url");
-    if (pre) { input.value = pre; render(); return; }
-    var u = await fb.currentUser().catch(function () { return null; });
-    if (u) { input.value = "StudiKitEZ profile: " + u.uid; render(); }
+    if (pre) { render(pre, "Shared page"); return; }
+    render(currentData, currentLabel);
   })();
 })();
 </script>

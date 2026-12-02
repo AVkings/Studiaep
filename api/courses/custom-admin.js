@@ -3,6 +3,7 @@
 'use strict';
 const { sendJson, sendOptions, requireMethod, rateLimit } = require('../../lib/http');
 const { authorize } = require('../../lib/verify');
+const crypto = require('crypto');
 let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
 
@@ -24,6 +25,15 @@ function decodeFields(fields) {
   return out;
 }
 function idOf(doc) { return String((doc && doc.name) || '').split('/').pop(); }
+function isYoutubeUrl(value) {
+  try {
+    const url = new URL(value);
+    return ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtube-nocookie.com'].includes(url.hostname.toLowerCase());
+  } catch { return false; }
+}
+function isHttpsUrl(value) {
+  try { return new URL(value).protocol === 'https:'; } catch { return false; }
+}
 
 async function requireAdmin(req, res, who) {
   const doc = await firestore.getDocument('users', who.uid).catch(() => null);
@@ -61,19 +71,48 @@ module.exports = async function handler(req, res) {
       return sendJson(req, res, 200, { success: true });
     }
 
+    if (action === 'set-live') {
+      const id = String(body.id || '').slice(0, 80);
+      if (!id || typeof body.isLive !== 'boolean') {
+        return sendJson(req, res, 400, { success: false, error: 'Lesson id and live state are required' });
+      }
+      const kind = body.isLive ? 'live' : 'video';
+      await firestore.patchDocument('custom_content', id, {
+        isLive: { booleanValue: body.isLive },
+        kind: { stringValue: kind },
+      }, ['isLive', 'kind']);
+      return sendJson(req, res, 200, { success: true, isLive: body.isLive });
+    }
+
     if (action === 'create') {
       const courseId = String(body.courseId || '').trim().slice(0, 80);
       const title = String(body.title || '').trim().slice(0, 160);
       const videoUrl = String(body.videoUrl || '').trim().slice(0, 600);
-      const kind = body.kind === 'live' ? 'live' : 'video';
-      if (!courseId || !title || !videoUrl) return sendJson(req, res, 400, { success: false, error: 'Batch, title and URL are required' });
-      if (!/^https?:\/\//i.test(videoUrl)) return sendJson(req, res, 400, { success: false, error: 'Enter a valid http(s) URL' });
-      const id = Date.now().toString();
+      const fallbackUrl = String(body.fallbackUrl || '').trim().slice(0, 600);
+      const isLive = body.isLive === true;
+      const sourceType = body.sourceType === 'youtube' || body.sourceType === 'other'
+        ? body.sourceType
+        : (isYoutubeUrl(videoUrl) ? 'youtube' : 'other');
+      if (!courseId) return sendJson(req, res, 400, { success: false, error: 'Batch / course ID is required' });
+      if (!title) return sendJson(req, res, 400, { success: false, error: 'Lesson title is required' });
+      if (!videoUrl) return sendJson(req, res, 400, { success: false, error: 'Video URL is required' });
+      if (!isHttpsUrl(videoUrl)) return sendJson(req, res, 400, { success: false, error: 'Use a valid HTTPS video URL' });
+      if (fallbackUrl && !isHttpsUrl(fallbackUrl)) return sendJson(req, res, 400, { success: false, error: 'Fallback URL must use HTTPS' });
+      if (sourceType === 'youtube' && !isYoutubeUrl(videoUrl)) {
+        return sendJson(req, res, 400, { success: false, error: 'Select Other source for non-YouTube links' });
+      }
+      if (sourceType === 'other' && isYoutubeUrl(videoUrl)) {
+        return sendJson(req, res, 400, { success: false, error: 'Select YouTube for YouTube links' });
+      }
+      const id = crypto.randomUUID();
       await firestore.createDocument('custom_content', id, {
         courseId: { stringValue: courseId },
         title: { stringValue: title },
         videoUrl: { stringValue: videoUrl },
-        kind: { stringValue: kind },
+        sourceType: { stringValue: sourceType },
+        isLive: { booleanValue: isLive },
+        fallbackUrl: { stringValue: fallbackUrl },
+        kind: { stringValue: isLive ? 'live' : 'video' },
         active: { booleanValue: true },
         createdAt: { integerValue: String(Date.now()) },
       });
