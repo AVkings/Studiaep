@@ -19,6 +19,7 @@ object NotificationHelper {
 
   const val CHANNEL_ADMIN = "studikitez_admin_notices"
   const val CHANNEL_UPDATES = "studikitez_app_updates"
+  const val CHANNEL_MOTIVATION = "studikitez_motivation"
 
   fun ensureChannels(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -37,8 +38,16 @@ object NotificationHelper {
     ).apply {
       description = "Alerts when a new StudiKitEZ Android version is available."
     }
+    val motivationChannel = NotificationChannel(
+      CHANNEL_MOTIVATION,
+      "Study Reminders",
+      NotificationManager.IMPORTANCE_DEFAULT,
+    ).apply {
+      description = "Periodic study reminders, based on your learning plan."
+    }
     manager.createNotificationChannel(adminChannel)
     manager.createNotificationChannel(updateChannel)
+    manager.createNotificationChannel(motivationChannel)
   }
 
   fun hasPermission(context: Context): Boolean {
@@ -100,5 +109,38 @@ object NotificationHelper {
       .setContentIntent(pending)
       .build()
     NotificationManagerCompat.from(context).notify(9001, notification)
+  }
+
+  fun showMotivationReminder(context: Context) {
+    if (!hasPermission(context)) return
+    ensureChannels(context)
+    val messages = listOf(
+      "A short, focused study session can move you forward.",
+      "Keep your learning plan on track with one small step.",
+      "Review one concept now; consistency builds progress.",
+      "Take a few minutes to practise what you have learned.",
+    )
+    val message = messages[(System.currentTimeMillis() / 14_400_000L % messages.size).toInt()]
+    val intent = Intent(context, MainActivity::class.java).apply {
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    }
+    val pending = PendingIntent.getActivity(
+      context,
+      9002,
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val notification = NotificationCompat.Builder(context, CHANNEL_MOTIVATION)
+      .setSmallIcon(R.drawable.ic_stat_studikitez)
+      .setContentTitle("Study reminder")
+      .setContentText(message)
+      .setAutoCancel(true)
+      .setContentIntent(pending)
+      .build()
+    try {
+      NotificationManagerCompat.from(context).notify(9002, notification)
+    } catch (error: SecurityException) {
+      Log.w("StudiKitEZ", "Notification permission was revoked before the reminder could be shown", error)
+    }
   }
 }

@@ -67,12 +67,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.CommunityPost
 import com.example.data.LeaderboardEntry
+import com.example.data.ProfileEffectPreset
 import com.example.ui.FocusUiState
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.StatPill
 import com.example.ui.components.TactileButton
 import com.example.ui.components.TactileCard
-import com.example.ui.components.profileNameColor
+import com.example.ui.components.PremiumNameText
 
 @Composable
 fun CommunityScreen(
@@ -81,6 +82,7 @@ fun CommunityScreen(
   myDisplayName: String,
   leaderboardHidden: Boolean,
   leaderboard: List<LeaderboardEntry>,
+  profileEffects: List<ProfileEffectPreset>,
   posts: List<CommunityPost>,
   loading: Boolean,
   focusState: FocusUiState,
@@ -272,15 +274,14 @@ fun CommunityScreen(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                      Text(
+                      PremiumNameText(
                         text = entry.name + if (isMe) " (You)" else "",
+                        profileEffect = entry.profileEffect,
+                        nameColor = entry.nameColor,
+                        premiumActive = entry.hasPremiumAccess(),
+                        effects = profileEffects,
+                        fallback = if (isMe) scheme.onPrimary else scheme.onSurface,
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (isMe) scheme.onPrimary else profileNameColor(
-                          entry.profileEffect,
-                          entry.nameColor,
-                          scheme.onSurface,
-                          entry.hasPremiumAccess(),
-                        ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                       )
@@ -338,10 +339,14 @@ fun CommunityScreen(
                   horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  Text(
+                  PremiumNameText(
                     text = post.authorName.uppercase(),
+                    profileEffect = post.profileEffect,
+                    nameColor = post.nameColor,
+                    premiumActive = post.premiumActive,
+                    effects = profileEffects,
+                    fallback = scheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = scheme.onSurfaceVariant,
                   )
                   if (post.authorRole == "admin") {
                     Box(

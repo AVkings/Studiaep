@@ -14,6 +14,8 @@ import com.example.data.ChatThreadSummary
 import com.example.data.CommunityPost
 import com.example.data.CourseContentItem
 import com.example.data.CourseProgress
+import com.example.data.ForceMessageItem
+import com.example.data.ForcePollResults
 import com.example.data.GamificationState
 import com.example.data.InboxMessageItem
 import com.example.data.LatestBatchUpload
@@ -22,6 +24,7 @@ import com.example.data.LearnerLookupItem
 import com.example.data.LectureNoteItem
 import com.example.data.LiveClassItem
 import com.example.data.PlayMediaResult
+import com.example.data.ProfileEffectPreset
 import com.example.data.SessionStore
 import com.example.data.StudiKitApiClient
 import com.example.data.StudiKitRepository
@@ -50,6 +53,8 @@ data class PlayerUiState(
   val contentId: String = "",
   val title: String = "",
   val vdcId: String = "",
+  val customUrl: String = "",
+  val customFileType: Int = 2,
   val media: PlayMediaResult? = null,
   val notes: List<LectureNoteItem> = emptyList(),
   val error: String? = null,
@@ -61,6 +66,7 @@ data class PdfUiState(
   val courseId: String = "",
   val contentId: String = "",
   val title: String = "",
+  val customUrl: String = "",
   val pdfUrl: String = "",
   val pdfBytes: ByteArray? = null,
   val error: String? = null,
@@ -110,8 +116,10 @@ data class AppUiState(
   val focus: FocusUiState = FocusUiState(),
   val availableUpdate: AppVersionInfo? = null,
   val showUpdateDialog: Boolean = false,
+  val profileEffects: List<ProfileEffectPreset> = emptyList(),
   val adminNotices: List<AdminNoticeItem> = emptyList(),
-  val forceMessageText: String? = null,
+  val forceMessage: ForceMessageItem? = null,
+  val forcePollResults: ForcePollResults = ForcePollResults(),
   val banned: Boolean = false,
   val bannedReason: String = "",
   val inboxItems: List<InboxMessageItem> = emptyList(),
@@ -186,6 +194,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   private var focusJob: Job? = null
   private var chatPollJob: Job? = null
   private var appPresenceJob: Job? = null
+  private var alertsPollJob: Job? = null
+  private var alertsRefreshJob: Job? = null
   private var appInForeground = false
 
   init {
@@ -195,8 +205,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!session.isSignedIn) {
           appPresenceJob?.cancel()
           appPresenceJob = null
+          alertsPollJob?.cancel()
+          alertsPollJob = null
         } else if (appInForeground) {
           startAppPresenceHeartbeat(session)
+          startAlertsPolling()
         }
       }
     }
@@ -207,6 +220,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       _ui.update { it.copy(gate = AuthGate.Loading) }
       val gate = repo.bootstrapGate()
       _ui.update { it.copy(gate = gate) }
+      runCatching { repo.getProfileEffects() }
+        .onSuccess { effects -> _ui.update { it.copy(profileEffects = effects) } }
+        .onFailure { Log.w("StudiKitEZ", "Could not load premium profile effects", it) }
       loadBatches(force = false)
       checkForAppUpdate()
       if (gate is AuthGate.Ready) {
@@ -237,6 +253,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         .onFailure { error ->
           _ui.update { it.copy(toastMessage = error.message ?: "Could not update profile name") }
+        }
+    }
+  }
+
+  fun saveProfileStyle(profileEffect: String, nameColor: String) {
+    viewModelScope.launch {
+      runCatching { repo.saveProfileStyle(profileEffect, nameColor) }
+        .onSuccess { profile ->
+          val gate = _ui.value.gate
+          val nextGate = when (gate) {
+            is AuthGate.Ready -> gate.copy(profile = profile ?: gate.profile.copy(profileEffect = profileEffect, nameColor = nameColor))
+            is AuthGate.NeedsOnboarding -> gate.copy(profile = profile ?: gate.profile?.copy(profileEffect = profileEffect, nameColor = nameColor))
+            else -> gate
+          }
+          _ui.update { it.copy(gate = nextGate, toastMessage = "Premium profile style updated") }
+          loadCommunity()
+        }
+        .onFailure { error ->
+          Log.w("StudiKitEZ", "Could not save premium profile style", error)
+          _ui.update { it.copy(toastMessage = error.message ?: "Could not save profile style") }
         }
     }
   }
@@ -621,6 +657,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     vdcId: String,
     title: String,
     forceRefresh: Boolean = false,
+    customUrl: String = "",
+    customFileType: Int = 2,
   ) {
     viewModelScope.launch {
       _ui.update {
@@ -631,10 +669,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             contentId = contentId,
             title = title,
             vdcId = vdcId,
+            customUrl = customUrl,
+            customFileType = customFileType,
           )
         )
       }
-      runCatching { repo.openMedia(courseId, contentId, vdcId, title, forceRefresh) }
+      runCatching { repo.openMedia(courseId, contentId, vdcId, title, forceRefresh, customUrl, customFileType) }
         .onSuccess { res ->
           val notes = repo.getLectureNotes(courseId, contentId)
           val doneAlready = _ui.value.progressByBatch[courseId]?.watched?.get(contentId)?.done == true
@@ -666,6 +706,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     contentId: String,
     vdcId: String,
     title: String,
+    customUrl: String = "",
   ) {
     viewModelScope.launch {
       _ui.update {
@@ -675,11 +716,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             courseId = courseId,
             contentId = contentId,
             title = title,
+            customUrl = customUrl,
           )
         )
       }
       runCatching {
-        val media = repo.openMedia(courseId, contentId, vdcId, title)
+        val media = repo.openMedia(
+          courseId = courseId,
+          contentId = contentId,
+          vdcId = vdcId,
+          title = title,
+          customUrl = customUrl,
+          customFileType = 1,
+        )
         val bytes = repo.downloadPdfBytes(media.fileUrl)
         media to bytes
       }.onSuccess { (media, bytes) ->
@@ -775,8 +824,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun publishPost(title: String, body: String) {
     if (body.isBlank()) return
+    val premiumProfile = (_ui.value.gate as? AuthGate.Ready)?.profile
+      ?.takeIf { it.hasPremiumAccess() }
+    val premiumActive = premiumProfile != null
     viewModelScope.launch {
-      runCatching { repo.createPost(title.trim(), body.trim()) }
+      runCatching {
+        repo.createPost(
+          title = title.trim(),
+          body = body.trim(),
+          profileEffect = premiumProfile?.profileEffect ?: "none",
+          nameColor = premiumProfile?.nameColor.orEmpty(),
+          premiumActive = premiumActive,
+        )
+      }
         .onSuccess {
           _ui.update { it.copy(toastMessage = "Post published") }
           loadCommunity()
@@ -921,22 +981,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   // ---- Admin Notifications & Messaging System ----
 
   fun refreshAlertsAndMessages() {
-    viewModelScope.launch {
+    if (alertsRefreshJob?.isActive == true) return
+    alertsRefreshJob = viewModelScope.launch {
       _ui.update { it.copy(threadsLoading = true) }
       val notices = repo.getActiveNotices()
       val inbox = repo.getInbox()
       val threads = repo.getMyThreads()
-      val forceText = runCatching { repo.getForceMessage() }.getOrElse { error ->
+      val currentForceMessage = _ui.value.forceMessage
+      val forceMessage = runCatching { repo.getForceMessage() }.getOrElse { error ->
         Log.w("StudiKitEZ", "Could not refresh the active force message", error)
-        _ui.value.forceMessageText
+        currentForceMessage
       }
+      val forcePollResults = if (forceMessage?.poll != null) {
+        runCatching { repo.getForcePollResults() }.getOrElse { error ->
+          Log.w("StudiKitEZ", "Could not refresh force poll results", error)
+          _ui.value.forcePollResults
+        }
+      } else ForcePollResults()
       _ui.update {
         it.copy(
           adminNotices = notices,
           inboxItems = inbox,
           threads = threads,
           threadsLoading = false,
-          forceMessageText = forceText,
+          forceMessage = forceMessage,
+          forcePollResults = forcePollResults,
         )
       }
 
@@ -968,6 +1037,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     refreshAlertsAndMessages()
   }
 
+  fun voteForcePoll(optionId: String) {
+    viewModelScope.launch {
+      runCatching { repo.voteForcePoll(optionId) }
+        .onSuccess { results -> _ui.update { it.copy(forcePollResults = results) } }
+        .onFailure { error ->
+          Log.w("StudiKitEZ", "Could not submit force poll vote", error)
+          _ui.update { it.copy(toastMessage = "Your answer could not be saved. Try again.") }
+        }
+    }
+  }
+
   fun refreshForegroundState() {
     val ready = _ui.value.gate as? AuthGate.Ready ?: return
     viewModelScope.launch {
@@ -997,6 +1077,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   fun onAppForeground() {
     appInForeground = true
     refreshForegroundState()
+    startAlertsPolling()
     if (sessionFlow.value.isSignedIn) startAppPresenceHeartbeat(sessionFlow.value)
   }
 
@@ -1004,6 +1085,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     appInForeground = false
     appPresenceJob?.cancel()
     appPresenceJob = null
+    alertsPollJob?.cancel()
+    alertsPollJob = null
+  }
+
+  private fun startAlertsPolling() {
+    if (!sessionFlow.value.isSignedIn || alertsPollJob?.isActive == true) return
+    alertsPollJob = viewModelScope.launch {
+      while (appInForeground) {
+        delay(30_000L)
+        if (appInForeground) refreshAlertsAndMessages()
+      }
+    }
   }
 
   private fun startAppPresenceHeartbeat(session: UserSession) {
@@ -1073,6 +1166,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val clean = text.trim()
     if (clean.isEmpty()) return
     val session = sessionFlow.value
+    val premiumProfile = (_ui.value.gate as? AuthGate.Ready)?.profile
+      ?.takeIf { it.hasPremiumAccess() }
+    val premiumActive = premiumProfile != null
     val optimisticId = "local_${System.currentTimeMillis()}"
     val optimistic = ChatMessageItem(
       id = optimisticId,
@@ -1081,6 +1177,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       authorRole = "user",
       text = clean,
       at = System.currentTimeMillis(),
+      profileEffect = premiumProfile?.profileEffect ?: "none",
+      nameColor = premiumProfile?.nameColor.orEmpty(),
+      premiumActive = premiumActive,
     )
     _ui.update {
       it.copy(
@@ -1090,7 +1189,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       )
     }
     viewModelScope.launch {
-      runCatching { repo.sendThreadMessage(thread.id, clean) }
+      runCatching {
+        repo.sendThreadMessage(
+          threadId = thread.id,
+          text = clean,
+          profileEffect = premiumProfile?.profileEffect ?: "none",
+          nameColor = premiumProfile?.nameColor.orEmpty(),
+          premiumActive = premiumActive,
+        )
+      }
         .onSuccess { sentItem ->
           _ui.update { state ->
             val replaced = state.threadMessages.map { if (it.id == optimisticId) sentItem else it }

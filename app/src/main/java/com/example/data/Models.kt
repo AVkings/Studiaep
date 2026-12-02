@@ -83,6 +83,16 @@ data class UserProfile(
 }
 
 @Immutable
+data class ProfileEffectPreset(
+  val id: String,
+  val name: String,
+  val startColor: String,
+  val highlightColor: String,
+  val endColor: String,
+  val animation: String = "shimmer",
+)
+
+@Immutable
 data class BatchItem(
   val id: String,
   val title: String,
@@ -103,6 +113,10 @@ data class CourseContentItem(
   val videoCount: Int = 0,
   val pdfCount: Int = 0,
   val isFree: Boolean = false,
+  val isCustom: Boolean = false,
+  val customUrl: String = "",
+  val sourceType: String = "",
+  val isLive: Boolean = false,
 ) {
   val isFolder: Boolean get() = type == "folder"
   val isPdf: Boolean get() = !isFolder && fileType == 1
@@ -190,6 +204,9 @@ data class CommunityPost(
   val pollOptions: List<PollOption> = emptyList(),
   val totalVotes: Int = 0,
   val myVoteOptionId: String = "",
+  val profileEffect: String = "none",
+  val nameColor: String = "",
+  val premiumActive: Boolean = false,
 )
 
 @Immutable
@@ -220,6 +237,34 @@ data class AdminNoticeItem(
 )
 
 @Immutable
+data class ForcePollOption(
+  val id: String,
+  val text: String,
+)
+
+@Immutable
+data class ForcePoll(
+  val question: String,
+  val options: List<ForcePollOption>,
+  val endsAt: Long = 0L,
+)
+
+@Immutable
+data class ForcePollResults(
+  val counts: Map<String, Int> = emptyMap(),
+  val total: Int = 0,
+  val mine: String = "",
+)
+
+@Immutable
+data class ForceMessageItem(
+  val id: String,
+  val title: String,
+  val text: String,
+  val poll: ForcePoll? = null,
+)
+
+@Immutable
 data class InboxMessageItem(
   val id: String,
   val fromName: String,
@@ -247,6 +292,9 @@ data class ChatMessageItem(
   val authorRole: String = "user",
   val text: String,
   val at: Long,
+  val profileEffect: String = "none",
+  val nameColor: String = "",
+  val premiumActive: Boolean = false,
 )
 
 @Immutable

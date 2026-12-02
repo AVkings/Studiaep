@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -61,12 +62,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.StudiKitApiClient
+import com.example.data.ProfileEffectPreset
 import com.example.data.UserProfile
 import com.example.data.UserSession
 import com.example.notifications.NotificationHelper
 import com.example.ui.components.TactileButton
 import com.example.ui.components.TactileCard
-import com.example.ui.components.profileNameColor
+import com.example.ui.components.PremiumNameText
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
@@ -81,6 +83,7 @@ fun ProfileScreen(
   isGuest: Boolean,
   darkMode: Boolean,
   hasUpdate: Boolean,
+  profileEffects: List<ProfileEffectPreset>,
   onToggleDarkMode: (Boolean) -> Unit,
   onEditOnboarding: () -> Unit,
   onOpenLogin: () -> Unit,
@@ -91,6 +94,7 @@ fun ProfileScreen(
   onCheckUpdates: () -> Unit,
   onOpenLeaderboardSettings: () -> Unit,
   onSaveDisplayName: (String) -> Unit,
+  onSaveProfileStyle: (String, String) -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
   val context = LocalContext.current
@@ -129,6 +133,8 @@ fun ProfileScreen(
       val initial = displayName.replace(Regex("^\\+91\\s*"), "").firstOrNull()?.uppercaseChar()?.toString() ?: "S"
       var showNameEditor by remember { mutableStateOf(false) }
       var nameDraft by remember(displayName) { mutableStateOf(displayName) }
+      var selectedEffect by remember(profile?.profileEffect) { mutableStateOf(profile?.profileEffect ?: "none") }
+      var selectedNameColor by remember(profile?.nameColor) { mutableStateOf(profile?.nameColor.orEmpty()) }
 
       TactileCard(selected = true) {
         Row(
@@ -151,7 +157,15 @@ fun ProfileScreen(
           }
           Spacer(modifier = Modifier.width(14.dp))
           Column(modifier = Modifier.weight(1f)) {
-            Text(displayName, style = MaterialTheme.typography.titleLarge, color = profileNameColor(profile, scheme.onSurface))
+            PremiumNameText(
+              text = displayName,
+              profileEffect = profile?.profileEffect ?: "none",
+              nameColor = profile?.nameColor.orEmpty(),
+              premiumActive = profile?.hasPremiumAccess() == true,
+              effects = profileEffects,
+              fallback = scheme.onSurface,
+              style = MaterialTheme.typography.titleLarge,
+            )
             val sub = session.email.ifBlank {
               session.mobile.takeIf { it.isNotBlank() }?.let { "+91 $it" } ?: session.uid
             }
@@ -172,6 +186,68 @@ fun ProfileScreen(
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = Color(0xFFC5A24A),
               )
+            }
+          }
+        }
+      }
+      if (profile?.hasPremiumAccess() == true) {
+        TactileCard {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Premium appearance", style = MaterialTheme.typography.titleMedium)
+            Text(
+              "Choose an effect for your name across the app.",
+              style = MaterialTheme.typography.bodySmall,
+              color = scheme.onSurfaceVariant,
+            )
+            PremiumNameText(
+              text = displayName,
+              profileEffect = selectedEffect,
+              nameColor = selectedNameColor,
+              premiumActive = true,
+              effects = profileEffects,
+              fallback = scheme.onSurface,
+              style = MaterialTheme.typography.titleLarge,
+            )
+            val effectOptions = listOf(
+              "none" to "Classic",
+              "gold" to "Gold",
+              "ice" to "Ice",
+              "rose" to "Rose",
+            ) + profileEffects.map { it.id to it.name }
+            Row(
+              modifier = Modifier.horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              effectOptions.distinctBy { it.first }.forEach { (id, label) ->
+                TextButton(onClick = { selectedEffect = id }) {
+                  Text(if (selectedEffect == id) "$label · Selected" else label)
+                }
+              }
+            }
+            Text("Optional name colour", style = MaterialTheme.typography.labelLarge)
+            Row(
+              modifier = Modifier.horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              listOf(
+                "" to "Effect",
+                "#000000" to "Black",
+                "#3659A7" to "Blue",
+                "#2D6A4F" to "Green",
+                "#8D3A58" to "Rose",
+              ).forEach { (value, label) ->
+                TextButton(onClick = { selectedNameColor = value }) {
+                  Text(if (selectedNameColor == value) "$label · Selected" else label)
+                }
+              }
+            }
+            TactileButton(
+              onClick = { onSaveProfileStyle(selectedEffect, selectedNameColor) },
+              modifier = Modifier.fillMaxWidth().testTag("save_profile_style_button"),
+            ) {
+              Text("Save premium appearance", style = MaterialTheme.typography.labelLarge)
             }
           }
         }

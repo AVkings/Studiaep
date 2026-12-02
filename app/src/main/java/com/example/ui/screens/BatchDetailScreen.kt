@@ -353,6 +353,7 @@ fun BatchDetailScreen(
                       ) {
                         val meta = when {
                           item.isFolder -> "${item.videoCount} VIDEOS · ${item.pdfCount} PDFS"
+                          item.isLive -> "LIVE · VIDEO"
                           item.isPdf -> "PDF NOTES"
                           else -> "VIDEO · ${formatDuration(item.durationSeconds)}"
                         }

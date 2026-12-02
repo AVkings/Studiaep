@@ -168,13 +168,7 @@ fun PlayerScreen(
           val url = state.media.fileUrl
           val youtubeId = remember(url) { extractYoutubeId(url) }
           if (youtubeId != null) {
-            YoutubeEmbedView(
-              videoId = youtubeId,
-              onOpenExternal = {
-                val ytUri = Uri.parse("https://www.youtube.com/watch?v=$youtubeId")
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, ytUri)) }
-              },
-            )
+            YoutubeEmbedView(videoId = youtubeId)
           } else {
             ExoVideoStage(url = url)
           }
@@ -358,41 +352,19 @@ private fun ExoVideoStage(url: String) {
 @Composable
 private fun YoutubeEmbedView(
   videoId: String,
-  onOpenExternal: () -> Unit,
 ) {
   val embedUrl = "https://www.youtube.com/embed/$videoId?rel=0&modestbranding=1"
-  Box(modifier = Modifier.fillMaxSize()) {
-    AndroidView(
-      modifier = Modifier.fillMaxSize(),
-      factory = { ctx ->
-        WebView(ctx).apply {
-          settings.javaScriptEnabled = true
-          settings.domStorageEnabled = true
-          webViewClient = WebViewClient()
-          loadUrl(embedUrl)
-        }
-      },
-    )
-    Row(
-      modifier = Modifier
-        .align(Alignment.TopEnd)
-        .padding(8.dp)
-        .clip(CircleShape)
-        .background(InkBlack.copy(alpha = 0.78f))
-        .clickable(onClick = onOpenExternal)
-        .padding(horizontal = 10.dp, vertical = 6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Icon(
-        Icons.Default.OpenInNew,
-        contentDescription = "Open in YouTube",
-        tint = PureWhite,
-        modifier = Modifier.size(14.dp),
-      )
-      Spacer(modifier = Modifier.width(4.dp))
-      Text("YouTube", style = MaterialTheme.typography.labelSmall, color = PureWhite)
-    }
-  }
+  AndroidView(
+    modifier = Modifier.fillMaxSize(),
+    factory = { ctx ->
+      WebView(ctx).apply {
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        webViewClient = WebViewClient()
+        loadUrl(embedUrl)
+      }
+    },
+  )
 }
 
 private fun extractYoutubeId(url: String): String? {

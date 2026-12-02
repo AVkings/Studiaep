@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -136,20 +137,76 @@ class StudiKitApiClient {
 
   suspend fun getCourseContent(courseId: String, folderId: String = "0"): List<CourseContentItem> {
     var attempts = 0
-    while (true) {
+    var upstream = emptyList<CourseContentItem>()
+    var upstreamFailure: ApiException? = null
+    while (upstreamFailure == null) {
       try {
         val url = "$WORKER_BASE/api/courses/content?content=${enc(courseId)}&folder=${enc(folderId)}&_t=${System.currentTimeMillis()}"
         val json = requestJson("GET", url)
         val arr = json.optJSONArray("data") ?: JSONArray()
-        return parseContentArray(arr, courseId)
+        upstream = parseContentArray(arr, courseId)
+        break
       } catch (e: ApiException) {
         attempts++
         if (e.retryable && attempts < 3) {
           delay(attempts * 1100L)
           continue
         }
-        throw e
+        upstreamFailure = e
       }
+    }
+    val custom = try {
+      val customUrl = "$WORKER_BASE/api/courses/custom?course=${enc(courseId)}&parent=${enc(folderId)}&_t=${System.currentTimeMillis()}"
+      val customJson = requestJson("GET", customUrl)
+      parseCustomContentArray(customJson.optJSONArray("lessons") ?: JSONArray(), courseId, folderId)
+    } catch (error: Exception) {
+      Log.w("StudiKitEZ", "Could not load admin-published course content", error)
+      emptyList()
+    }
+    if (upstream.isEmpty() && custom.isEmpty() && upstreamFailure != null) throw upstreamFailure
+    val seen = HashSet<String>()
+    return (upstream + custom).filter { seen.add(it.entityId) }
+  }
+
+  private fun parseCustomContentArray(
+    arr: JSONArray,
+    fallbackCourseId: String,
+    fallbackParentId: String,
+  ): List<CourseContentItem> = buildList {
+    for (i in 0 until arr.length()) {
+      val obj = arr.optJSONObject(i) ?: continue
+      val id = obj.optString("id").trim()
+      if (id.isBlank()) continue
+      val kind = obj.optString("kind")
+      val isFolder = kind == "folder"
+      val url = obj.optString("contentUrl")
+        .ifBlank { obj.optString("pdfUrl") }
+        .ifBlank { obj.optString("videoUrl") }
+        .ifBlank { obj.optString("fallbackUrl") }
+      val isPdf = !isFolder && (
+        obj.optString("contentType") == "pdf" ||
+        obj.optInt("fileType") == 1 ||
+          runCatching { android.net.Uri.parse(url).lastPathSegment?.endsWith(".pdf", ignoreCase = true) == true }
+            .getOrDefault(false)
+        )
+      val counts = obj.optJSONObject("content_counts")
+      add(
+        CourseContentItem(
+          type = if (isFolder) "folder" else "file",
+          courseId = obj.optString("courseId").ifBlank { fallbackCourseId },
+          parentId = if (obj.has("parentId")) obj.optString("parentId").ifBlank { "0" } else fallbackParentId,
+          entityId = id,
+          title = obj.optString("title").trim().ifBlank { "Untitled" },
+          fileType = if (isPdf) 1 else 2,
+          thumbnail = obj.optString("thumbnail").takeIf { it.startsWith("https://") }.orEmpty(),
+          videoCount = counts?.optInt("video", 0) ?: 0,
+          pdfCount = counts?.optInt("pdf", 0) ?: 0,
+          isCustom = true,
+          customUrl = url,
+          sourceType = obj.optString("sourceType"),
+          isLive = obj.optBoolean("isLive", kind == "live"),
+        )
+      )
     }
   }
 
@@ -712,6 +769,46 @@ class StudiKitApiClient {
     )
   }
 
+  suspend fun getProfileEffects(): List<ProfileEffectPreset> {
+    val resp = requestJson("GET", "$WORKER_BASE/api/auth/profile-effects")
+    val effects = resp.optJSONArray("effects") ?: JSONArray()
+    return buildList {
+      for (i in 0 until effects.length()) {
+        val effect = effects.optJSONObject(i) ?: continue
+        val id = effect.optString("id").trim()
+        val startColor = effect.optString("startColor")
+        val highlightColor = effect.optString("highlightColor")
+        val endColor = effect.optString("endColor")
+        if (id.isBlank() || !listOf(startColor, highlightColor, endColor).all { it.matches(Regex("#[0-9a-fA-F]{6}")) }) continue
+        add(
+          ProfileEffectPreset(
+            id = id,
+            name = effect.optString("name").ifBlank { "Custom effect" }.take(40),
+            startColor = startColor,
+            highlightColor = highlightColor,
+            endColor = endColor,
+            animation = effect.optString("animation", "shimmer"),
+          )
+        )
+      }
+    }
+  }
+
+  suspend fun saveProfileStyle(
+    authHeaders: Map<String, String>,
+    profileEffect: String,
+    nameColor: String,
+  ) {
+    requestJson(
+      method = "POST",
+      url = "$WORKER_BASE/api/auth/customize",
+      body = JSONObject()
+        .put("profileEffect", profileEffect)
+        .put("nameColor", nameColor),
+      headers = authHeaders,
+    )
+  }
+
   suspend fun getCommunityPosts(idToken: String?, limit: Int = 20): List<CommunityPost> {
     val cfg = getConfig()
     val url = "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents:runQuery"
@@ -759,6 +856,9 @@ class StudiKitApiClient {
             at = plain.optLong("at", 0L),
             pollQuestion = poll?.optString("question")?.takeIf { it.isNotBlank() },
             pollOptions = options,
+            profileEffect = plain.optString("profileEffect", "none"),
+            nameColor = plain.optString("nameColor"),
+            premiumActive = plain.optBoolean("premiumActive", false),
           )
         )
       }
@@ -770,6 +870,9 @@ class StudiKitApiClient {
     authorName: String,
     title: String,
     bodyText: String,
+    profileEffect: String,
+    nameColor: String,
+    premiumActive: Boolean,
     idToken: String?,
   ) {
     val cfg = getConfig()
@@ -787,6 +890,9 @@ class StudiKitApiClient {
           "body" to bodyText.take(2000),
           "at" to now,
           "likeCount" to 0,
+          "profileEffect" to profileEffect,
+          "nameColor" to nameColor,
+          "premiumActive" to premiumActive,
         )
       ),
     )
@@ -930,10 +1036,49 @@ class StudiKitApiClient {
     val url = "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents/forceMsgs/${enc(uid)}"
     val headers = if (!idToken.isNullOrBlank()) mapOf("Authorization" to "Bearer $idToken") else emptyMap()
     return try {
-      requestJson("GET", url, headers = headers)
+      val doc = requestJson("GET", url, headers = headers)
+      firestoreDocToJson(doc).put("id", uid)
     } catch (e: ApiException) {
-      null
+      if (e.statusCode == 404) null else throw e
     }
+  }
+
+  suspend fun getForcePollResults(uid: String, voterUid: String, idToken: String?): ForcePollResults {
+    val cfg = getConfig()
+    val url = "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents/forceMsgs/${enc(uid)}/votes?pageSize=500"
+    val headers = if (!idToken.isNullOrBlank()) mapOf("Authorization" to "Bearer $idToken") else emptyMap()
+    val resp = requestJson("GET", url, headers = headers)
+    val docs = resp.optJSONArray("documents") ?: JSONArray()
+    val counts = mutableMapOf<String, Int>()
+    var mine = ""
+    var total = 0
+    for (i in 0 until docs.length()) {
+      val doc = docs.optJSONObject(i) ?: continue
+      val fields = firestoreDocToJson(doc)
+      val option = fields.optString("option")
+      if (option.isBlank()) continue
+      counts[option] = (counts[option] ?: 0) + 1
+      total++
+      if (doc.optString("name").substringAfterLast("/") == voterUid) mine = option
+    }
+    return ForcePollResults(counts = counts, total = total, mine = mine)
+  }
+
+  suspend fun voteForcePoll(uid: String, voterUid: String, displayName: String, optionId: String, idToken: String?) {
+    val cfg = getConfig()
+    val url = "https://firestore.googleapis.com/v1/projects/${cfg.studiki.projectId}/databases/(default)/documents/forceMsgs/${enc(uid)}/votes/${enc(voterUid)}"
+    val body = JSONObject().put(
+      "fields",
+      mapToFirestoreFields(
+        mapOf(
+          "option" to optionId,
+          "at" to System.currentTimeMillis(),
+          "name" to displayName.take(40),
+        )
+      ),
+    )
+    val headers = if (!idToken.isNullOrBlank()) mapOf("Authorization" to "Bearer $idToken") else emptyMap()
+    requestJson("PATCH", url, body = body, headers = headers)
   }
 
   suspend fun getActiveNotices(uid: String, idToken: String?): List<AdminNoticeItem> {
@@ -1217,6 +1362,9 @@ class StudiKitApiClient {
               authorRole = plain.optString("authorRole", "user"),
               text = plain.optString("text"),
               at = plain.optLong("at", 0L),
+              profileEffect = plain.optString("profileEffect", "none"),
+              nameColor = plain.optString("nameColor"),
+              premiumActive = plain.optBoolean("premiumActive", false),
             )
           )
         }
@@ -1242,6 +1390,9 @@ class StudiKitApiClient {
               authorRole = plain.optString("authorRole", "user"),
               text = plain.optString("text"),
               at = plain.optLong("at", 0L),
+              profileEffect = plain.optString("profileEffect", "none"),
+              nameColor = plain.optString("nameColor"),
+              premiumActive = plain.optBoolean("premiumActive", false),
             )
           )
         }
@@ -1256,6 +1407,9 @@ class StudiKitApiClient {
     uid: String,
     senderName: String,
     text: String,
+    profileEffect: String,
+    nameColor: String,
+    premiumActive: Boolean,
     idToken: String?,
   ): ChatMessageItem {
     val cfg = getConfig()
@@ -1275,6 +1429,9 @@ class StudiKitApiClient {
           "authorRole" to "user",
           "text" to clean,
           "at" to now,
+          "profileEffect" to profileEffect,
+          "nameColor" to nameColor,
+          "premiumActive" to premiumActive,
         )
       ),
     )
@@ -1336,6 +1493,9 @@ class StudiKitApiClient {
       authorRole = "user",
       text = clean,
       at = now,
+      profileEffect = profileEffect,
+      nameColor = nameColor,
+      premiumActive = premiumActive,
     )
   }
 

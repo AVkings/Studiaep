@@ -361,8 +361,22 @@ class StudiKitRepository(
     vdcId: String = "",
     title: String = "",
     forceRefresh: Boolean = false,
+    customUrl: String = "",
+    customFileType: Int = 2,
   ): PlayMediaResult {
     val session = store.getSession()
+    if (customUrl.isNotBlank()) {
+      if (!session.isSignedIn) throw IllegalStateException("Sign in to access admin-published lessons")
+      val uri = Uri.parse(customUrl)
+      if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
+        throw IllegalArgumentException("This custom lesson has an invalid secure URL")
+      }
+      return PlayMediaResult(
+        fileUrl = customUrl,
+        fileType = customFileType,
+        title = title,
+      )
+    }
     if (!session.isSignedIn) {
       val free = isFreePreview(courseId, contentId)
       if (!free) throw IllegalStateException("Sign in required — first lecture of each batch is free")
@@ -523,7 +537,7 @@ class StudiKitRepository(
     return api.getCommunityPosts(token)
   }
 
-  suspend fun createPost(title: String, body: String) {
+  suspend fun createPost(title: String, body: String, profileEffect: String, nameColor: String, premiumActive: Boolean) {
     val session = store.getSession()
     if (!session.isSignedIn) throw IllegalStateException("Sign in to post")
     val token = ensureFreshIdToken(session)
@@ -532,6 +546,9 @@ class StudiKitRepository(
       authorName = session.displayName.ifBlank { "Learner" },
       title = title,
       bodyText = body,
+      profileEffect = profileEffect,
+      nameColor = nameColor,
+      premiumActive = premiumActive,
       idToken = token,
     )
   }
@@ -591,25 +608,66 @@ class StudiKitRepository(
     return runCatching { api.getActiveNotices(session.uid, token) }.getOrDefault(emptyList())
   }
 
-  suspend fun getForceMessage(): String? {
+  suspend fun getForceMessage(): ForceMessageItem? {
     val session = store.getSession()
     if (!session.isSignedIn) return null
     val token = ensureFreshIdToken(session)
     val doc = api.getForceMessage(session.uid, token) ?: return null
-    val fields = doc.optJSONObject("fields") ?: return null
-    fun fieldStr(k: String): String {
-      val v = fields.optJSONObject(k) ?: return ""
-      return v.optString("stringValue").ifBlank { v.optString("integerValue") }
+    val active = doc.optBoolean("active", true)
+    val released = doc.optBoolean("released", false)
+    val allowLeave = doc.optBoolean("allowLeave", false)
+    if (!active || released || allowLeave) return null
+    val text = doc.optString("text").ifBlank { doc.optString("message") }
+    if (text.isBlank()) return null
+    val rawPoll = doc.optJSONObject("poll")
+    val options = rawPoll?.optJSONArray("options")
+    val pollOptions = buildList {
+      if (options != null) {
+        for (i in 0 until options.length()) {
+          val option = options.optJSONObject(i) ?: continue
+          val optionText = option.optString("text").trim()
+          if (optionText.isNotBlank()) {
+            add(ForcePollOption(option.optString("id").ifBlank { "o$i" }, optionText.take(80)))
+          }
+        }
+      }
     }
-    fun fieldBool(k: String, d: Boolean): Boolean {
-      val v = fields.optJSONObject(k) ?: return d
-      return if (v.has("booleanValue")) v.optBoolean("booleanValue", d) else d
-    }
-    val text = fieldStr("text").takeIf { it.isNotBlank() } ?: fieldStr("message").takeIf { it.isNotBlank() }
-    val active = fieldBool("active", true)
-    val released = fieldBool("released", false)
-    val allowLeave = fieldBool("allowLeave", false)
-    return if (active && !released && !allowLeave && !text.isNullOrBlank()) text else null
+    val poll = rawPoll
+      ?.takeIf { pollOptions.isNotEmpty() }
+      ?.let {
+        ForcePoll(
+          question = it.optString("question").take(140),
+          options = pollOptions,
+          endsAt = it.optLong("endsAt", 0L),
+        )
+      }
+    return ForceMessageItem(
+      id = doc.optString("id", session.uid),
+      title = doc.optString("title").ifBlank { "Important Message" },
+      text = text,
+      poll = poll,
+    )
+  }
+
+  suspend fun getForcePollResults(): ForcePollResults {
+    val session = store.getSession()
+    if (!session.isSignedIn) return ForcePollResults()
+    val token = ensureFreshIdToken(session)
+    return api.getForcePollResults(session.uid, session.uid, token)
+  }
+
+  suspend fun voteForcePoll(optionId: String): ForcePollResults {
+    val session = store.getSession()
+    if (!session.isSignedIn) throw IllegalStateException("Sign in to answer this poll")
+    val token = ensureFreshIdToken(session)
+    api.voteForcePoll(
+      uid = session.uid,
+      voterUid = session.uid,
+      displayName = session.displayName.ifBlank { session.email },
+      optionId = optionId,
+      idToken = token,
+    )
+    return api.getForcePollResults(session.uid, session.uid, token)
   }
 
   suspend fun dismissNotice(noticeId: String) {
@@ -670,6 +728,21 @@ class StudiKitRepository(
     val updatedSession = session.copy(displayName = name)
     store.saveSession(updatedSession)
     return fetchUserProfile(updatedSession)
+  }
+
+  suspend fun getProfileEffects(): List<ProfileEffectPreset> = api.getProfileEffects()
+
+  suspend fun saveProfileStyle(profileEffect: String, nameColor: String): UserProfile? {
+    val session = store.getSession()
+    if (!session.isSignedIn) throw IllegalStateException("Please sign in first")
+    val profile = fetchUserProfile(session)
+    if (profile?.hasPremiumAccess() != true) throw IllegalStateException("Premium is required to customize profile effects")
+    api.saveProfileStyle(
+      authHeaders = buildAuthHeaders(session),
+      profileEffect = profileEffect,
+      nameColor = nameColor,
+    )
+    return fetchUserProfile(session)
   }
 
   // ---- Latest Enrolled Upload Lookup (for Widget) ----
@@ -733,12 +806,27 @@ class StudiKitRepository(
     return api.getThreadMessages(threadId, token)
   }
 
-  suspend fun sendThreadMessage(threadId: String, text: String): ChatMessageItem {
+  suspend fun sendThreadMessage(
+    threadId: String,
+    text: String,
+    profileEffect: String,
+    nameColor: String,
+    premiumActive: Boolean,
+  ): ChatMessageItem {
     val session = store.getSession()
     if (!session.isSignedIn) throw IllegalStateException("Please sign in to send messages")
     val token = ensureFreshIdToken(session)
     val senderName = session.displayName.ifBlank { "Learner" }
-    return api.sendThreadMessage(threadId, session.uid, senderName, text, token)
+    return api.sendThreadMessage(
+      threadId = threadId,
+      uid = session.uid,
+      senderName = senderName,
+      text = text,
+      profileEffect = profileEffect,
+      nameColor = nameColor,
+      premiumActive = premiumActive,
+      idToken = token,
+    )
   }
 
   suspend fun startDirectThread(otherUid: String): String {

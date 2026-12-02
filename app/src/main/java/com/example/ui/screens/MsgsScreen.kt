@@ -69,7 +69,9 @@ import com.example.data.ChatMessageItem
 import com.example.data.ChatThreadSummary
 import com.example.data.InboxMessageItem
 import com.example.data.LearnerLookupItem
+import com.example.data.ProfileEffectPreset
 import com.example.ui.components.PulsingBadgeDot
+import com.example.ui.components.PremiumNameText
 import com.example.ui.components.TactileButton
 import com.example.ui.components.TactileCard
 import java.text.SimpleDateFormat
@@ -97,6 +99,7 @@ fun MsgsScreen(
   adminNotices: List<AdminNoticeItem>,
   inboxItems: List<InboxMessageItem>,
   learnerResults: List<LearnerLookupItem>,
+  profileEffects: List<ProfileEffectPreset>,
   learnersLoading: Boolean,
   onRefresh: () -> Unit,
   onOpenThread: (ChatThreadSummary) -> Unit,
@@ -127,6 +130,7 @@ fun MsgsScreen(
         thread = thread,
         currentUid = currentUid,
         messages = threadMessages,
+        profileEffects = profileEffects,
         loading = messagesLoading,
         error = threadError,
         sending = sendingMessage,
@@ -519,6 +523,7 @@ private fun ThreadChatPane(
   thread: ChatThreadSummary,
   currentUid: String,
   messages: List<ChatMessageItem>,
+  profileEffects: List<ProfileEffectPreset>,
   loading: Boolean,
   error: String?,
   sending: Boolean,
@@ -667,10 +672,14 @@ private fun ThreadChatPane(
               ) {
                 if (!isMine) {
                   val badge = if (msg.authorRole == "admin") " · ADMIN" else ""
-                  Text(
+                  PremiumNameText(
                     text = "${msg.senderName}$badge",
+                    profileEffect = msg.profileEffect,
+                    nameColor = msg.nameColor,
+                    premiumActive = msg.premiumActive,
+                    effects = profileEffects,
+                    fallback = scheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = scheme.onSurfaceVariant,
                   )
                   Spacer(modifier = Modifier.height(2.dp))
                 }

@@ -7,4 +7,7 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="launcher_gold_background">#FF6D4C0F</color>
+    <color name="launcher_ice_background">#FF1B5B7A</color>
+    <color name="launcher_rose_background">#FF7A263D</color>
 </resources>

@@ -91,6 +91,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.AuthGate
 import com.example.notifications.NotificationHelper
+import com.example.notifications.MotivationReminderScheduler
+import com.example.notifications.AlertSyncScheduler
 import com.example.ui.MainViewModel
 import com.example.ui.components.BrandMark
 import com.example.ui.components.MonochromeConfettiBurst
@@ -201,6 +203,8 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
       NotificationHelper.ensureChannels(context)
       viewModel.refreshAlertsAndMessages()
     }
+    syncMotivationReminder(context, ui.gate)
+    syncBackgroundAlerts(context, ui.gate)
   }
 
   val requestNotifications: () -> Unit = {
@@ -209,16 +213,29 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
     } else {
       NotificationHelper.ensureChannels(context)
       viewModel.refreshAlertsAndMessages()
+      syncMotivationReminder(context, ui.gate)
+      syncBackgroundAlerts(context, ui.gate)
     }
   }
 
   LaunchedEffect(ui.gate) {
+    syncMotivationReminder(context, ui.gate)
+    syncBackgroundAlerts(context, ui.gate)
     if (ui.gate is AuthGate.Ready && !askedNotifOnce) {
       askedNotifOnce = true
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !NotificationHelper.hasPermission(context)) {
         notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
       }
     }
+  }
+
+  LaunchedEffect(ui.gate, ui.profileEffects) {
+    val profile = when (val gate = ui.gate) {
+      is AuthGate.Ready -> gate.profile
+      is AuthGate.NeedsOnboarding -> gate.profile
+      else -> null
+    }
+    LauncherIconController.apply(context, profile, ui.profileEffects)
   }
 
   LaunchedEffect(ui.telegramUrlToOpen) {
@@ -290,6 +307,7 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
                 Text("Sign Out", style = MaterialTheme.typography.labelLarge)
               }
             }
+
           }
         }
 
@@ -374,11 +392,40 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
         )
       }
 
-      ui.forceMessageText?.let { msg ->
+      ui.forceMessage?.let { forceMessage ->
         AlertDialog(
           onDismissRequest = { },
-          title = { Text("Important Message") },
-          text = { Text(msg) },
+          title = { Text(forceMessage.title) },
+          text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              Text(forceMessage.text)
+              forceMessage.poll?.let { poll ->
+                Text(poll.question.ifBlank { "Your answer" }, style = MaterialTheme.typography.titleSmall)
+                poll.options.forEach { option ->
+                  val votes = ui.forcePollResults.counts[option.id] ?: 0
+                  val percentage = if (ui.forcePollResults.total == 0) 0 else votes * 100 / ui.forcePollResults.total
+                  val expired = poll.endsAt > 0L && System.currentTimeMillis() > poll.endsAt
+                  val selected = ui.forcePollResults.mine == option.id
+                  TextButton(
+                    onClick = { viewModel.voteForcePoll(option.id) },
+                    enabled = !expired,
+                    modifier = Modifier.fillMaxWidth(),
+                  ) {
+                    Text(
+                      "${if (selected) "Selected · " else ""}${option.text} · $percentage% (${votes})",
+                      modifier = Modifier.fillMaxWidth(),
+                    )
+                  }
+                }
+                Text(
+                  "${ui.forcePollResults.total} responses" +
+                    if (poll.endsAt > 0L && System.currentTimeMillis() > poll.endsAt) " · Poll closed" else "",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+          },
           confirmButton = { TextButton(onClick = viewModel::dismissForceMessage) { Text("Check again") } },
         )
       }
@@ -465,6 +512,7 @@ private fun MainAppNavigation(
             mainBatchId = mainBatchId,
             progressByBatch = ui.progressByBatch,
             activityMap = activityMap,
+            profileEffects = ui.profileEffects,
             availableUpdate = ui.availableUpdate,
             unreadAlertsCount = ui.unreadAlertsCount,
             showTelegramBanner = ui.showTelegramBanner,
@@ -518,6 +566,7 @@ private fun MainAppNavigation(
             myDisplayName = profile?.displayName?.ifBlank { session.displayName } ?: session.displayName,
             leaderboardHidden = profile?.leaderboardHidden ?: false,
             leaderboard = ui.leaderboard,
+            profileEffects = ui.profileEffects,
             posts = ui.posts,
             loading = ui.communityLoading,
             focusState = ui.focus,
@@ -547,6 +596,7 @@ private fun MainAppNavigation(
             adminNotices = ui.adminNotices,
             inboxItems = ui.inboxItems,
             learnerResults = ui.learnerResults,
+            profileEffects = ui.profileEffects,
             learnersLoading = ui.learnersLoading,
             onRefresh = viewModel::refreshAlertsAndMessages,
             onOpenThread = viewModel::openThread,
@@ -568,6 +618,7 @@ private fun MainAppNavigation(
             isGuest = isGuest,
             darkMode = darkMode,
             hasUpdate = ui.availableUpdate != null,
+            profileEffects = ui.profileEffects,
             onToggleDarkMode = viewModel::setDarkMode,
             onEditOnboarding = viewModel::startEditOnboarding,
             onOpenLogin = viewModel::exitGuestPreviewToLogin,
@@ -578,6 +629,7 @@ private fun MainAppNavigation(
             onCheckUpdates = { viewModel.checkForAppUpdate(userInitiated = true) },
             onOpenLeaderboardSettings = viewModel::openLeaderboardDialog,
             onSaveDisplayName = viewModel::saveProfileName,
+            onSaveProfileStyle = viewModel::saveProfileStyle,
           )
         }
 
@@ -601,10 +653,17 @@ private fun MainAppNavigation(
               onOpenFolder = viewModel::openFolder,
               onOpenContent = { item ->
                 if (item.isPdf) {
-                  viewModel.openPdfDocument(batch.id, item.entityId, item.vdcId, item.title)
+                  viewModel.openPdfDocument(batch.id, item.entityId, item.vdcId, item.title, item.customUrl)
                   navController.navigate(Routes.PDF)
                 } else {
-                  viewModel.openVideoLecture(batch.id, item.entityId, item.vdcId, item.title)
+                  viewModel.openVideoLecture(
+                    batch.id,
+                    item.entityId,
+                    item.vdcId,
+                    item.title,
+                    customUrl = item.customUrl,
+                    customFileType = item.fileType,
+                  )
                   navController.navigate(Routes.PLAYER)
                 }
               },
@@ -629,7 +688,12 @@ private fun MainAppNavigation(
             onBack = { navController.popBackStack() },
             onRefreshLink = {
               val p = ui.player
-              viewModel.openVideoLecture(p.courseId, p.contentId, p.vdcId, p.title, forceRefresh = true)
+              viewModel.openVideoLecture(
+                p.courseId, p.contentId, p.vdcId, p.title,
+                forceRefresh = true,
+                customUrl = p.customUrl,
+                customFileType = p.customFileType,
+              )
             },
             onMarkCompleted = {
               val p = ui.player
@@ -771,11 +835,37 @@ private fun MainAppNavigation(
                   unselectedTextColor = scheme.onSurfaceVariant,
                 ),
                 modifier = Modifier.testTag("nav_${tab.route}"),
-              )
-            }
-          }
-        }
+                      )
+                    }
+                  }
+                }
       }
     }
+  }
+}
+
+private fun syncMotivationReminder(context: android.content.Context, gate: AuthGate) {
+  val profile = when (gate) {
+    is AuthGate.Ready -> gate.profile
+    is AuthGate.NeedsOnboarding -> gate.profile
+    else -> null
+  }
+  if (profile?.onboarding?.reminders == true && NotificationHelper.hasPermission(context)) {
+    MotivationReminderScheduler.schedule(context)
+  } else {
+    MotivationReminderScheduler.cancel(context)
+  }
+}
+
+private fun syncBackgroundAlerts(context: android.content.Context, gate: AuthGate) {
+  val session = when (gate) {
+    is AuthGate.Ready -> gate.session
+    is AuthGate.NeedsOnboarding -> gate.session
+    else -> null
+  }
+  if (session?.isSignedIn == true && NotificationHelper.hasPermission(context)) {
+    AlertSyncScheduler.schedule(context)
+  } else {
+    AlertSyncScheduler.cancel(context)
   }
 }

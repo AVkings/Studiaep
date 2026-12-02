@@ -73,6 +73,7 @@ import com.example.data.AppVersionInfo
 import com.example.data.BatchItem
 import com.example.data.CourseProgress
 import com.example.data.LatestBatchUpload
+import com.example.data.ProfileEffectPreset
 import com.example.data.SessionStore
 import com.example.data.UserProfile
 import com.example.ui.components.AnimatedCounterText
@@ -83,7 +84,7 @@ import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.StatPill
 import com.example.ui.components.TactileButton
 import com.example.ui.components.TactileCard
-import com.example.ui.components.profileNameColor
+import com.example.ui.components.PremiumNameText
 import java.util.Calendar
 import java.text.DateFormat
 import java.util.Date
@@ -97,6 +98,7 @@ fun HomeScreen(
   mainBatchId: String,
   progressByBatch: Map<String, CourseProgress>,
   activityMap: Map<String, Int>,
+  profileEffects: List<ProfileEffectPreset>,
   availableUpdate: AppVersionInfo? = null,
   unreadAlertsCount: Int = 0,
   showTelegramBanner: Boolean = false,
@@ -162,10 +164,14 @@ fun HomeScreen(
           BrandMark(size = 36.dp, onBoop = onBoopMascot)
           Spacer(modifier = Modifier.width(10.dp))
           Column {
-            Text(
+            PremiumNameText(
               text = if (isGuest) "Free Preview" else "Hi, $firstName",
+              profileEffect = profile?.profileEffect ?: "none",
+              nameColor = profile?.nameColor.orEmpty(),
+              premiumActive = profile?.hasPremiumAccess() == true,
+              effects = profileEffects,
+              fallback = scheme.onSurface,
               style = MaterialTheme.typography.titleLarge,
-              color = profileNameColor(profile, scheme.onSurface),
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
