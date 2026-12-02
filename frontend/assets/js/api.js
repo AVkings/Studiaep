@@ -319,6 +319,14 @@ window.SK.api = (function () {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
     return req("POST", "/api/auth/like", { headers: headers, body: { to: to }, timeout: 12000 });
   }
+  async function custom(courseId) {
+    var url = "/api/courses/custom" + (courseId ? "?course=" + encodeURIComponent(courseId) : "");
+    return req("GET", url, { timeout: 15000 });
+  }
+  async function customAdmin(payload) {
+    var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
+    return req("POST", "/api/courses/custom-admin", { headers: headers, body: payload || {}, timeout: 15000 });
+  }
   async function session(action) {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
     return req("POST", "/api/auth/session", { headers: headers, body: { action: action || "create" }, timeout: 12000 });
@@ -340,7 +348,7 @@ window.SK.api = (function () {
 
   return {
     request: req, ensureSite: ensureSite, getConfig: getConfig, catalog: catalog, allBatches: allBatches,
-    content: content, play: play, live: live, liveSchedule: liveSchedule, session: session, trial: trial, customize: customize, like: like,
+    content: content, play: play, live: live, liveSchedule: liveSchedule, session: session, trial: trial, customize: customize, like: like, custom: custom, customAdmin: customAdmin,
     sendOtp: sendOtp, verifyOtp: verifyOtp, isAdmin: isAdmin, createTelegramLink: createTelegramLink,
     updateLeaderboardProfile: updateLeaderboardProfile, suspendLeaderboardUser: suspendLeaderboardUser,
     phoneProfile: phoneProfile, aiChat: aiChat, brand: brand, strike: strike, streak: streak,

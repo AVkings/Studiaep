@@ -32,6 +32,8 @@ import telegramMe from '../api/telegram/me.js';
 
 import coursesBatches from '../api/courses/batches.js';
 import coursesContent from '../api/courses/content.js';
+import coursesCustom from '../api/courses/custom.js';
+import coursesCustomAdmin from '../api/courses/custom-admin.js';
 import mediaLive from '../api/media/live.js';
 import mediaPlay from '../api/media/play.js';
 import aiChat from '../api/ai/chat.js';
@@ -56,6 +58,7 @@ const routes = new Map([
   ['/api/telegram/link', telegramLink], ['/api/telegram/verify', telegramVerify],
   ['/api/telegram/unlink', telegramUnlink], ['/api/telegram/me', telegramMe],
   ['/api/courses/batches', coursesBatches], ['/api/courses/content', coursesContent],
+  ['/api/courses/custom', coursesCustom], ['/api/courses/custom-admin', coursesCustomAdmin],
   ['/api/media/live', mediaLive], ['/api/media/play', mediaPlay], ['/api/ai/chat', aiChat],
   ['/api/qr', qr],
   ['/api/cron/maintenance', cronMaintenance],

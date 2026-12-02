@@ -707,14 +707,15 @@
   }
 
   /* ---------- custom course content ---------- */
-  function loadCustom() {
+  async function loadCustom() {
     var list = document.getElementById("cc-list");
     if (!list) return;
     list.innerHTML = '<div class="muted" style="font-size:.75rem">Loading…</div>';
-    F.getDocs(F.query(F.collection(db, "custom_content"), F.orderBy("createdAt", "desc"), F.limit(20))).then(function (snap) {
-      list.innerHTML = snap.empty ? '<div class="muted" style="font-size:.75rem">Nothing published yet.</div>' : "";
-      snap.forEach(function (d) {
-        var c = Object.assign({ id: d.id }, d.data() || {});
+    try {
+      var r = await api.customAdmin({ action: "list" }).catch(function () { return { lessons: [] }; });
+      var lessons = (r && r.lessons) || [];
+      list.innerHTML = lessons.length ? "" : '<div class="muted" style="font-size:.75rem">Nothing published yet.</div>';
+      lessons.forEach(function (c) {
         var el = document.createElement("div");
         el.className = "row-card";
         el.style.padding = ".55rem .75rem";
@@ -723,28 +724,31 @@
         el.querySelector("div").textContent = c.title || "(no title)";
         el.querySelectorAll("div")[1].textContent = (c.kind || "video") + " · batch " + (c.courseId || "—") + " · " + (c.videoUrl || "");
         el.querySelector("a").href = "watch.html?id=" + encodeURIComponent(c.id);
-        el.querySelector("[data-a='del']").addEventListener("click", function () {
+        el.querySelector("[data-a='del']").addEventListener("click", async function () {
           if (!confirm("Delete this lesson?")) return;
-          F.deleteDoc(F.doc(db, "custom_content", c.id)).then(function () { ui.toast("Deleted", "Lesson removed"); loadCustom(); })
-            .catch(function () { ui.toast("Failed", "Delete denied"); });
+          try {
+            await api.customAdmin({ action: "delete", id: c.id });
+            ui.toast("Deleted", "Lesson removed");
+            loadCustom();
+          } catch (e) { ui.toast("Failed", "Delete denied"); }
         });
         list.appendChild(el);
       });
-    }).catch(function () { list.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load.</div>'; });
+    } catch (e) { list.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load.</div>'; }
   }
   var ccAdd = document.getElementById("cc-add");
-  if (ccAdd) ccAdd.addEventListener("click", function () {
+  if (ccAdd) ccAdd.addEventListener("click", async function () {
     var courseId = document.getElementById("cc-course").value.trim();
     var title = document.getElementById("cc-title").value.trim();
     var videoUrl = document.getElementById("cc-url").value.trim();
     var kind = document.getElementById("cc-kind").value;
     if (!courseId || !title || !videoUrl) return ui.toast("Missing fields", "Batch, title and URL are required");
-    F.setDoc(F.doc(db, "custom_content", Date.now().toString()), { courseId: courseId, title: title, videoUrl: videoUrl, kind: kind, createdAt: Date.now(), active: true })
-      .then(function () {
-        ui.toast("Published", "Lesson is live in the course");
-        document.getElementById("cc-title").value = ""; document.getElementById("cc-url").value = "";
-        loadCustom();
-      }).catch(function () { ui.toast("Failed", "Write denied"); });
+    try {
+      await api.customAdmin({ action: "create", courseId: courseId, title: title, videoUrl: videoUrl, kind: kind });
+      ui.toast("Published", "Lesson is live in the course");
+      document.getElementById("cc-title").value = ""; document.getElementById("cc-url").value = "";
+      loadCustom();
+    } catch (e) { ui.toast("Failed", e.message || "Write denied"); }
   });
 
   /* ---------- team notices ---------- */

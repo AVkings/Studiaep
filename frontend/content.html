@@ -290,11 +290,9 @@
 
   async function customCards(grid) {
     try {
-      await fb.ensure();
-      var S = fb.raw().S;
-      var snap = await S._fs.getDocs(S._fs.query(S._fs.collection(S.sDb, "custom_content"), S._fs.where("courseId", "==", String(courseId)), S._fs.limit(20)));
-      snap.forEach(function (d, i) {
-        var c = d.data() || {};
+      var data = await api.custom(courseId || null).catch(function () { return []; });
+      if (!Array.isArray(data)) data = [];
+      data.forEach(function (c, i) {
         if (c.active === false) return;
         var el = document.createElement("article");
         el.className = "bcard anim-rise"; el.style.setProperty("--d", Math.min(i * 0.04, 0.4) + "s");
@@ -303,8 +301,8 @@
           '<div class="body"><div class="meta">' + (c.kind === "live" ? "LIVE CLASS" : "VIDEO LESSON") + '</div><h3></h3>' +
           '<div><span class="mono" style="font-size:.75rem;color:var(--primary-dark)">Watch →</span></div></div>';
         el.querySelector("h3").textContent = c.title || "Lesson";
-        el.addEventListener("click", function () { location.href = "watch.html?id=" + encodeURIComponent(d.id); });
-        el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); location.href = "watch.html?id=" + encodeURIComponent(d.id); } });
+        el.addEventListener("click", function () { location.href = "watch.html?id=" + encodeURIComponent(c.id); });
+        el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); location.href = "watch.html?id=" + encodeURIComponent(c.id); } });
         grid.appendChild(el);
       });
     } catch (e) {}
