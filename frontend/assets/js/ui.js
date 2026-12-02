@@ -19,19 +19,34 @@ window.SK.ui = (function () {
     return String(s === null || s === undefined ? "" : s)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
+  function isPremiumActive(profile) {
+    profile = profile || {};
+    if (String(profile.role || '').toLowerCase() === 'admin') return true;
+    var sub = profile.subscription;
+    if (!sub || sub.active !== true) return false;
+    var hasExpiry = sub.expiry !== undefined && sub.expiry !== null && sub.expiry !== "";
+    var expiry = Number(sub.expiry);
+    if (hasExpiry && !isFinite(expiry) && typeof sub.expiry === "string") expiry = Date.parse(sub.expiry);
+    if (hasExpiry && !isFinite(expiry)) return false;
+    if (!isFinite(expiry)) expiry = 0;
+    if (expiry > 0 && expiry < 1e10) expiry *= 1000;
+    return !expiry || expiry > Date.now();
+  }
   function applyProfileStyle(el, profile) {
     if (!el) return;
     profile = profile || {};
+    var active = isPremiumActive(profile);
+    var style = active ? profile : {};
     var fonts = {
       default: "inherit", jakarta: "'Plus Jakarta Sans', system-ui, sans-serif",
       inter: "Inter, system-ui, sans-serif", mono: "ui-monospace, monospace",
       serif: "Georgia, 'Times New Roman', serif", rounded: "'Nunito', system-ui, sans-serif",
       display: "var(--font-display)"
     };
-    var effect = ["gold", "ice", "rose"].indexOf(profile.profileEffect) >= 0 ? profile.profileEffect : "";
+    var effect = ["gold", "ice", "rose"].indexOf(style.profileEffect) >= 0 ? style.profileEffect : "";
     ["gold", "ice", "rose"].forEach(function (name) { el.classList.remove("profile-effect-" + name); });
-    el.style.fontFamily = fonts[profile.profileFont] || fonts.default;
-    el.style.color = /^#[0-9a-f]{6}$/i.test(String(profile.nameColor || "")) ? profile.nameColor : "";
+    el.style.fontFamily = fonts[style.profileFont] || fonts.default;
+    el.style.color = /^#[0-9a-f]{6}$/i.test(String(style.nameColor || "")) ? style.nameColor : "";
     if (effect) el.classList.add("profile-effect-" + effect);
   }
   function courseSlug(title) {
@@ -1210,7 +1225,7 @@ window.SK.ui = (function () {
   function toggleTheme() { setTheme(currentTheme() === "dark" ? "light" : "dark"); return currentTheme(); }
 
   return {
-    esc: esc, applyProfileStyle: applyProfileStyle, toast: toast, nav: nav, gateNav: gateNav, gatePage: gatePage, boot: boot,
+    esc: esc, applyProfileStyle: applyProfileStyle, isPremiumActive: isPremiumActive, toast: toast, nav: nav, gateNav: gateNav, gatePage: gatePage, boot: boot,
     reveal: reveal, botUrl: botUrl, telegram: telegram, telegramNag: telegramNag,
     announcePopup: announcePopup, modal: modal, closeModal: closeModal, authArea: authArea,
     skeleton: skeleton, load: load, countUp: countUp, confetti: confetti, initShell: initShell,

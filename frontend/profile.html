@@ -101,7 +101,7 @@
     var sub = d.subscription || null;
     var expiry = sub && Number(sub.expiry);
     if (expiry && expiry < 1e10) expiry *= 1000;
-    var premium = d.role === "admin" || !!(sub && (sub.active === true || sub.plan) && (!expiry || expiry > Date.now()));
+    var premium = ui.isPremiumActive(d);
     var name = d.displayName || d.name || "Learner";
     var premiumLabel = d.role === "admin" ? "Admin access" : "Premium member";
     var premiumPlan = sub && sub.plan ? String(sub.plan) : "";

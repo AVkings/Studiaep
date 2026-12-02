@@ -24,6 +24,7 @@ import appLeaderboard from '../api/auth/app-leaderboard.js';
 import session from '../api/auth/session.js';
 import trial from '../api/auth/trial.js';
 import customize from '../api/auth/customize.js';
+import subscriptionAdmin from '../api/auth/subscription-admin.js';
 import feedback from '../api/auth/feedback.js';
 import like from '../api/auth/like.js';
 
@@ -56,6 +57,7 @@ const routes = new Map([
   ['/api/auth/session', session],
   ['/api/auth/trial', trial],
   ['/api/auth/customize', customize],
+  ['/api/auth/subscription-admin', subscriptionAdmin],
   ['/api/auth/feedback', feedback],
   ['/api/auth/like', like],
   ['/api/telegram/link', telegramLink], ['/api/telegram/verify', telegramVerify],

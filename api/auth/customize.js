@@ -6,6 +6,7 @@
 'use strict';
 const { sendJson, sendOptions, requireMethod, rateLimit } = require('../../lib/http');
 const { authorize } = require('../../lib/verify');
+const { decodeFirestoreValue, isPremiumActive } = require('../../lib/subscription');
 let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
 
@@ -21,6 +22,18 @@ function hex(value) {
   return HEX.test(v) ? v.toLowerCase() : '';
 }
 function fieldString(v) { return { stringValue: String(v) }; }
+const PREMIUM_STYLE_DEFAULTS = {
+  profileFont: fieldString('default'),
+  nameColor: fieldString(''),
+  tickColor: fieldString(''),
+  profileEffect: fieldString('none'),
+};
+
+function hasPremiumStyle(profile) {
+  return (profile.profileFont && profile.profileFont !== 'default') ||
+    !!profile.nameColor || !!profile.tickColor ||
+    (profile.profileEffect && profile.profileEffect !== 'none');
+}
 
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return sendOptions(req, res);
@@ -34,11 +47,16 @@ module.exports = async function handler(req, res) {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const doc = await firestore.getDocument('users', who.uid);
     const f = (doc && doc.fields) || {};
-    const role = String((f.role && f.role.stringValue) || '');
-    const sub = (f.subscription && f.subscription.mapValue && f.subscription.mapValue.fields) || null;
-    let expiry = sub && Number(sub.expiry && (sub.expiry.integerValue || sub.expiry.doubleValue) || 0);
-    if (expiry && expiry < 1e10) expiry *= 1000;
-    const subActive = role === 'admin' || !!(sub && sub.active && sub.active.booleanValue === true && (!expiry || expiry > Date.now()));
+    const profile = decodeFirestoreValue({ mapValue: { fields: f } }) || {};
+    const subActive = isPremiumActive(profile);
+    const premiumStyleRequested = body.profileFont !== undefined || body.nameColor !== undefined ||
+      body.tickColor !== undefined || body.profileEffect !== undefined;
+    if (!subActive && hasPremiumStyle(profile)) {
+      await firestore.patchDocument('users', who.uid, PREMIUM_STYLE_DEFAULTS, Object.keys(PREMIUM_STYLE_DEFAULTS));
+    }
+    if (!subActive && premiumStyleRequested) {
+      return sendJson(req, res, 403, { success: false, error: 'Premium is required for profile fonts, colours, and effects' });
+    }
 
     const fields = {};
     const mask = [];
@@ -61,10 +79,6 @@ module.exports = async function handler(req, res) {
       const username = clean(body.username, 30).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '');
       if (username.length < 3) return sendJson(req, res, 400, { success: false, error: 'Username needs at least 3 characters' });
       fields.username = fieldString(username); mask.push('username');
-    }
-
-    if (!subActive && (body.profileFont !== undefined || body.nameColor !== undefined || body.tickColor !== undefined || body.profileEffect !== undefined)) {
-      return sendJson(req, res, 403, { success: false, error: 'Premium is required for profile fonts, colours, and effects' });
     }
 
     if (body.profileFont !== undefined) {

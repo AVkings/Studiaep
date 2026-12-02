@@ -205,7 +205,7 @@
       var sub = profile && profile.subscription;
       var expiry = sub && Number(sub.expiry);
       if (expiry && expiry < 1e10) expiry *= 1000;
-      var active = profile && (profile.role === "admin" || !!(sub && (sub.active === true || sub.plan) && (!expiry || expiry > Date.now())));
+      var active = profile && ui.isPremiumActive(profile);
       if (!active) return;
       var detail = profile.role === "admin" ? "Administrator access" : (sub.plan ? String(sub.plan) + " plan" : "Premium member");
       if (expiry) detail += " · Active through " + new Date(expiry).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -302,9 +302,7 @@
   async function trialPrompt() {
     var d = await fb.userDoc(user.uid).catch(function () { return null; });
     if (!d) return;
-    var sub = d.subscription || null;
-    var active = !!(sub && (sub.active === true || sub.plan) && (!sub.expiry || Number(sub.expiry) > Date.now()));
-    if (active || d.trialGranted === true) return;
+    if (ui.isPremiumActive(d) || d.trialGranted === true) return;
     var declinedAt = Number(localStorage.getItem("sk_trial_declined_at") || 0);
     if (declinedAt && Date.now() - declinedAt < 24 * 3600 * 1000) return;
     setTimeout(function () {

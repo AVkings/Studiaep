@@ -71,9 +71,14 @@ window.SK.fb = (function () {
   }
   async function profileStyle(uid) {
     if (!uid) return {};
-    if (!profileStyleCache[uid]) {
-      profileStyleCache[uid] = userDoc(uid).then(function (profile) {
+    var cached = profileStyleCache[uid];
+    if (!cached || Date.now() - cached.at > 30000) {
+      cached = { at: Date.now() };
+      cached.promise = userDoc(uid).then(function (profile) {
         return profile ? {
+          uid: uid,
+          role: profile.role || "user",
+          subscription: profile.subscription || null,
           profileFont: profile.profileFont || "default",
           nameColor: profile.nameColor || "",
           profileEffect: profile.profileEffect || "none"
@@ -82,8 +87,9 @@ window.SK.fb = (function () {
         delete profileStyleCache[uid];
         throw error;
       });
+      profileStyleCache[uid] = cached;
     }
-    return Object.assign({}, await profileStyleCache[uid]);
+    return Object.assign({}, await cached.promise);
   }
   async function banCheck(uid) {
     var d = await userDoc(uid);
@@ -1162,6 +1168,7 @@ window.SK.fb = (function () {
           hidden: v.leaderboardHidden === true,
           suspended: v.leaderboardSuspended === true,
           role: String(v.role || "user"),
+          subscription: v.subscription || null,
           profileFont: String(v.profileFont || "default"),
           nameColor: String(v.nameColor || ""),
           profileEffect: String(v.profileEffect || "none")

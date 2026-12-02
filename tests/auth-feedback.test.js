@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const Module = require('node:module');
 const path = require('node:path');
 const test = require('node:test');
+const { isPremiumActive } = require('../lib/subscription');
 
 function loadWithMocks(relativePath, mocks) {
   const file = path.resolve(__dirname, '..', relativePath);
@@ -184,4 +185,93 @@ test('app presence listing requires admin authorization', async () => {
 
   assert.equal(response.status, 403);
   assert.equal(queried, false);
+});
+
+test('premium access requires an active, unexpired subscription', () => {
+  const now = 1_800_000_000_000;
+  assert.equal(isPremiumActive({ subscription: { active: true, expiry: now + 60_000 } }, now), true);
+  assert.equal(isPremiumActive({ subscription: { active: false, expiry: now + 60_000 } }, now), false);
+  assert.equal(isPremiumActive({ subscription: { active: true, expiry: now - 1 } }, now), false);
+  assert.equal(isPremiumActive({ subscription: { active: true, expiry: 1_800_000_060 } }, now), true);
+  assert.equal(isPremiumActive({ subscription: { active: true, expiry: new Date(now + 60_000).toISOString() } }, now), true);
+  assert.equal(isPremiumActive({ subscription: { active: true, expiry: 'not-a-date' } }, now), false);
+  assert.equal(isPremiumActive({ role: 'admin', subscription: { active: false } }, now), true);
+});
+
+test('admin subscription revocation clears premium profile styles', async () => {
+  let patched;
+  const handler = loadWithMocks('api/auth/subscription-admin.js', {
+    '../../lib/http': httpMocks(),
+    '../../lib/verify': {
+      async requireAdmin() { return { uid: 'admin_1', email: 'admin@example.test' }; },
+    },
+    '../../lib/firestore-admin': {
+      async getDocument() {
+        return {
+          fields: {
+            role: { stringValue: 'user' },
+            subscription: {
+              mapValue: {
+                fields: {
+                  active: { booleanValue: true },
+                  plan: { stringValue: 'monthly' },
+                  expiry: { integerValue: String(Date.now() + 60_000) },
+                },
+              },
+            },
+            profileEffect: { stringValue: 'gold' },
+            nameColor: { stringValue: '#c5a24a' },
+          },
+        };
+      },
+      async patchDocument(collection, id, fields, updateMask) {
+        patched = { collection, id, fields, updateMask };
+      },
+    },
+  });
+  const response = {};
+  await handler({ method: 'POST', body: { uid: 'learner_1', plan: '__revoke__' } }, response);
+
+  assert.equal(response.status, 200);
+  assert.equal(patched.collection, 'users');
+  assert.equal(patched.id, 'learner_1');
+  assert.equal(patched.fields.subscription.mapValue.fields.active.booleanValue, false);
+  assert.equal(patched.fields.profileFont.stringValue, 'default');
+  assert.equal(patched.fields.profileEffect.stringValue, 'none');
+  assert.equal(patched.fields.nameColor.stringValue, '');
+  assert.equal(patched.fields.tickColor.stringValue, '');
+});
+
+test('expired or revoked users cannot retain stored profile styles through customize', async () => {
+  let patched;
+  const handler = loadWithMocks('api/auth/customize.js', {
+    '../../lib/http': httpMocks(),
+    '../../lib/verify': { async authorize() { return { uid: 'learner_1' }; } },
+    '../../lib/firestore-admin': {
+      async getDocument() {
+        return {
+          fields: {
+            role: { stringValue: 'user' },
+            subscription: {
+              mapValue: {
+                fields: {
+                  active: { booleanValue: false },
+                  plan: { stringValue: 'monthly' },
+                  expiry: { integerValue: String(Date.now() + 60_000) },
+                },
+              },
+            },
+            profileEffect: { stringValue: 'gold' },
+          },
+        };
+      },
+      async patchDocument(_collection, _id, fields) { patched = fields; },
+    },
+  });
+  const response = {};
+  await handler({ method: 'POST', body: { profileEffect: 'rose' } }, response);
+
+  assert.equal(response.status, 403);
+  assert.equal(patched.profileFont.stringValue, 'default');
+  assert.equal(patched.profileEffect.stringValue, 'none');
 });

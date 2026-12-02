@@ -217,6 +217,14 @@ window.SK.api = (function () {
       timeout: 12000
     });
   }
+  async function updateSubscriptionPlan(uid, plan) {
+    var headers = window.SK.fb ? await window.SK.fb.authHeaders() : {};
+    return req("POST", "/api/auth/subscription-admin", {
+      headers: headers,
+      body: { uid: uid, plan: plan },
+      timeout: 12000
+    });
+  }
   async function createTelegramLink(headers) {
     headers = headers || (window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {});
     return req("POST", "/api/telegram/link", {
@@ -405,6 +413,7 @@ window.SK.api = (function () {
     content: content, play: play, live: live, liveSchedule: liveSchedule, session: session, trial: trial, customize: customize, contentFeedback: contentFeedback, appPresence: appPresence, like: like, custom: custom, customLesson: customLesson, customAdmin: customAdmin, qr: qr,
     sendOtp: sendOtp, verifyOtp: verifyOtp, isAdmin: isAdmin, createTelegramLink: createTelegramLink,
     updateLeaderboardProfile: updateLeaderboardProfile, suspendLeaderboardUser: suspendLeaderboardUser,
+    updateSubscriptionPlan: updateSubscriptionPlan,
     phoneProfile: phoneProfile, aiChat: aiChat, brand: brand, strike: strike, streak: streak,
     freePreviewId: freePreviewId, isFreePreview: isFreePreview,
     deviceId: deviceId, validMobile: validMobile, fmtDur: fmtDur, parseLinks: parseLinks

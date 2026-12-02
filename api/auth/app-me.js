@@ -5,6 +5,7 @@
 const { sendJson, sendOptions, requireMethod } = require('../../lib/http');
 const { authorize } = require('../../lib/verify');
 const firestore = require('../../lib/firestore-admin');
+const { isPremiumActive } = require('../../lib/subscription');
 
 function decodeValue(v) {
   if (!v) return undefined;
@@ -34,6 +35,13 @@ module.exports = async function handler(req, res) {
     const user = doc && doc.fields ? decodeFields(doc.fields) : {};
     user.uid = identity.uid;
     user.provider = user.provider || identity.via || '';
+    user.premiumActive = isPremiumActive(user);
+    if (!user.premiumActive) {
+      user.profileFont = 'default';
+      user.nameColor = '';
+      user.tickColor = '';
+      user.profileEffect = 'none';
+    }
     return sendJson(req, res, 200, { success: true, user });
   } catch (err) {
     const status = err.status || 500;

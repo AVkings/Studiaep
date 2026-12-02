@@ -287,9 +287,7 @@
     return Math.floor(s / 86400) + "d ago";
   }
   function subActive(sub) {
-    if (!sub || sub.active !== true) return false;
-    if (sub.expiry == null) return true;
-    return sub.expiry > Date.now();
+    return ui.isPremiumActive({ subscription: sub });
   }
   function subLabel(u) {
     var sub = u.subscription;
@@ -297,7 +295,9 @@
     var on = subActive(sub);
     var plan = { trial: "Trial 24h", monthly: "Monthly", lifetime: "Lifetime" }[sub.plan] || sub.plan || "?";
     if (!on) return '<span class="chip">' + plan + " · expired</span>";
-    var exp = sub.expiry == null ? "never" : timeAgo(0).replace("ago", "") === "" ? "" : new Date(sub.expiry).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+    var expiry = Number(sub.expiry) || 0;
+    if (expiry > 0 && expiry < 1e10) expiry *= 1000;
+    var exp = expiry ? new Date(expiry).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "";
     return '<span class="chip on">' + plan + (exp ? " · to " + exp : "") + "</span>";
   }
 
@@ -368,15 +368,11 @@
       tr.querySelector("[data-a='apply']").addEventListener("click", function () {
         var v = tr.querySelector("[data-a='plan']").value;
         if (!v) return ui.toast("Pick a plan", "Choose a plan first");
-        var now = Date.now();
-        var sub = v === "__revoke__"
-          ? { active: false, plan: (u.subscription && u.subscription.plan) || "monthly", expiry: now }
-          : { active: true, plan: v, expiry: v === "lifetime" ? null : now + (v === "trial" ? 86400000 : 2592000000), startedAt: now, grantedBy: me.email || "admin" };
-        F.setDoc(F.doc(db, "users", u.id), { subscription: sub }, { merge: true }).then(function () {
-          u.subscription = sub;
+        api.updateSubscriptionPlan(u.id, v).then(function (result) {
+          u.subscription = result.subscription;
           ui.toast("Saved", (u.email || u.id) + " → " + (v === "__revoke__" ? "revoked" : v));
           renderStats(); render();
-        }).catch(function () { ui.toast("Failed", "Write denied"); });
+        }).catch(function (error) { ui.toast("Failed", error.message || "Could not update subscription"); });
       });
       tr.querySelector("[data-a='strikes']").addEventListener("click", function () {
         if (!confirm("Reset " + (u.strikes || 0) + " strike(s) for " + (u.email || u.id) + " and unban them?")) return;
