@@ -4,6 +4,9 @@ Third-party sites can reuse StudiKitEZ accounts, catalogue and messaging without
 ever touching our Firebase project. Everything is server-mediated and every
 request is tied to a registered domain and an authenticated user.
 
+**Human-readable reference:** `https://studikitesz.pages.dev/api-docs` — covers
+auth, every route, examples, quota and the full error contract.
+
 ## 1. Create a client (super admin)
 
 `admin.html` → **API clients** → *Create client key*.

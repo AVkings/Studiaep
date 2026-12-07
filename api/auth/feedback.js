@@ -2,7 +2,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { sendJson, sendOptions, requireMethod, rateLimit } = require('../../lib/http');
+const { sendJson, sendOptions, requireMethod, rateLimit, readJsonBody } = require('../../lib/http');
 const { authorize } = require('../../lib/verify');
 let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
@@ -63,7 +63,7 @@ module.exports = async function handler(req, res) {
   if (!firestore) return sendJson(req, res, 503, { success: false, error: 'Feedback service unavailable' });
 
   try {
-    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const body = await readJsonBody(req);
     const action = string(body.action, 20);
     const user = await authenticatedUser(req);
 
@@ -137,6 +137,7 @@ module.exports = async function handler(req, res) {
     return sendJson(req, res, 200, { success: true, submitted: true });
   } catch (error) {
     const status = error.status || 500;
+    if (status >= 500) console.error('[feedback]', (error && (error.stack || error.message)) || error);
     return sendJson(req, res, status, {
       success: false,
       error: status < 500 ? error.message || 'Could not save feedback' : 'Feedback service unavailable',

@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#090909" />
+<title>API documentation — StudiKitEZ</title>
+<meta name="description" content="StudiKitEZ API reference: authentication, partner sign-in, catalogue, lessons, messaging, watermarked playback, quota, and every error code." />
+<meta name="robots" content="noindex, nofollow" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23111827%27/%3E%3Cpath d=%27M14 18h9l9 22 9-22h9L38 50h-12L14 18z%27 fill=%27white%27/%3E%3C/svg%3E" />
+<script src="assets/js/theme.js"></script>
+<link rel="stylesheet" href="assets/css/main.css" />
+<style>
+  .docs-layout {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    gap: clamp(1.2rem, 3vw, 2.6rem);
+    align-items: start;
+  }
+  .docs-toc {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100vh - 2rem);
+    overflow: auto;
+    padding: .3rem .2rem 1rem;
+    scrollbar-width: thin;
+  }
+  .docs-toc .kicker { display: block; margin: 0 0 .5rem .6rem; }
+  .docs-toc a {
+    display: block;
+    padding: .42rem .6rem;
+    border-radius: 9px;
+    color: var(--muted);
+    font-size: .82rem;
+    line-height: 1.3;
+    text-decoration: none;
+  }
+  .docs-toc a:hover { color: var(--ink); background: var(--surface-2); }
+  .docs-toc a.sub { padding-left: 1.35rem; font-size: .78rem; }
+  .docs-toc a.active { color: var(--primary); background: var(--primary-soft); font-weight: 700; }
+  .docs-body { min-width: 0; }
+  .docs-hero {
+    border: 1px solid var(--line);
+    background:
+      radial-gradient(120% 140% at 100% 0%, var(--primary-soft) 0%, transparent 58%),
+      var(--surface);
+    border-radius: var(--radius);
+    padding: clamp(1.2rem, 3vw, 2rem);
+    margin-bottom: 1.6rem;
+  }
+  .docs-hero h1 { margin: .2rem 0 .5rem; font-size: clamp(1.6rem, 4vw, 2.35rem); letter-spacing: -.04em; }
+  .docs-hero p { margin: 0; color: var(--muted); max-width: 62ch; line-height: 1.6; }
+  .docs-meta { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: 1rem; }
+  .docs-meta .chip { font-size: .72rem; }
+  .doc-section { margin: 2.2rem 0 0; scroll-margin-top: 1rem; }
+  .doc-section > h2 {
+    font-size: 1.35rem;
+    letter-spacing: -.03em;
+    margin: 0 0 .35rem;
+    padding-bottom: .5rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .doc-section > h3 { font-size: 1.02rem; letter-spacing: -.02em; margin: 1.6rem 0 .4rem; }
+  .doc-section p, .doc-section li { color: var(--ink-2); line-height: 1.65; }
+  .doc-section p { margin: .55rem 0; }
+  .doc-section ul, .doc-section ol { margin: .5rem 0 .8rem; padding-left: 1.25rem; }
+  .doc-section li { margin: .28rem 0; }
+  .doc-note {
+    border-left: 3px solid var(--primary);
+    background: var(--primary-softer);
+    padding: .7rem .9rem;
+    border-radius: 0 10px 10px 0;
+    font-size: .86rem;
+    margin: .8rem 0;
+  }
+  .doc-note.warn { border-color: var(--accent); background: var(--accent-soft); }
+  .doc-note.danger { border-color: var(--danger); background: var(--danger-soft); }
+  .endpoint {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    margin: 1rem 0;
+    overflow: hidden;
+  }
+  .ep-head {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    flex-wrap: wrap;
+    padding: .7rem .9rem;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .ep-head .path { font-family: var(--mono); font-size: .84rem; font-weight: 700; word-break: break-all; }
+  .ep-body { padding: .9rem; }
+  .ep-body > p:first-child { margin-top: 0; }
+  .method {
+    font-family: var(--mono);
+    font-size: .64rem;
+    font-weight: 800;
+    letter-spacing: .06em;
+    padding: .2rem .45rem;
+    border-radius: 6px;
+    color: #fff;
+    background: var(--muted);
+  }
+  .method.get { background: #12805c; }
+  .method.post { background: #2559d6; }
+  .method.admin { background: #8a3ffc; }
+  .tag {
+    font-size: .64rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--muted);
+    border: 1px solid var(--line-strong);
+    border-radius: 99px;
+    padding: .14rem .5rem;
+  }
+  .doc-table { width: 100%; border-collapse: collapse; font-size: .84rem; margin: .6rem 0; display: block; overflow-x: auto; }
+  .doc-table th, .doc-table td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .doc-table th { font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); white-space: nowrap; }
+  .doc-table td code, .doc-section p code, .doc-section li code {
+    font-family: var(--mono); font-size: .8em; background: var(--surface-2);
+    padding: .08rem .3rem; border-radius: 5px; border: 1px solid var(--line);
+    word-break: break-word;
+  }
+  pre.code {
+    position: relative;
+    margin: .7rem 0;
+    padding: .85rem .95rem;
+    padding-right: 4.2rem;
+    background: #12101e;
+    color: #e9e6ff;
+    border-radius: 11px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: .78rem;
+    line-height: 1.6;
+    tab-size: 2;
+  }
+  pre.code .copy {
+    position: absolute; top: .45rem; right: .45rem;
+    font: 700 .64rem var(--font); letter-spacing: .04em;
+    color: #cfc9ff; background: rgba(255,255,255,.09);
+    border: 1px solid rgba(255,255,255,.16); border-radius: 6px;
+    padding: .24rem .5rem; cursor: pointer;
+  }
+  pre.code .copy:hover { background: rgba(255,255,255,.18); }
+  .pill-ok { color: var(--success); font-weight: 700; }
+  .status-code { font-family: var(--mono); font-weight: 700; }
+  .status-code.s2 { color: var(--success); }
+  .status-code.s4 { color: #d97706; }
+  .status-code.s5 { color: var(--danger); }
+  .doc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .7rem; margin: .8rem 0; }
+  .doc-card { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: .8rem .9rem; }
+  .doc-card strong { display: block; margin-bottom: .2rem; font-size: .88rem; }
+  .doc-card span { color: var(--muted); font-size: .8rem; line-height: 1.5; }
+  .docs-foot { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem; }
+
+  @media (max-width: 860px) {
+    .docs-layout { grid-template-columns: 1fr; }
+    .docs-toc {
+      position: sticky; top: 0; z-index: 30;
+      display: flex; gap: .4rem; overflow-x: auto; max-height: none;
+      padding: .55rem 0; margin: -.4rem 0 .2rem;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+      scrollbar-width: none;
+    }
+    .docs-toc::-webkit-scrollbar { display: none; }
+    .docs-toc .kicker, .docs-toc a.sub { display: none; }
+    .docs-toc a { flex: none; white-space: nowrap; border: 1px solid var(--line); border-radius: 99px; padding: .38rem .7rem; background: var(--surface); }
+    .docs-toc a.active { border-color: var(--primary); }
+  }
+  @media print {
+    .docs-toc, .site-header, .site-footer, pre.code .copy { display: none !important; }
+    .docs-layout { grid-template-columns: 1fr; }
+    pre.code { background: #f4f4f6; color: #111; }
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="nav-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">S</span><span>StudiKitEZ</span></a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="dashboard.html">Dashboard</a>
+      <a href="index.html?browse=1">Catalog</a>
+      <a href="tenant.html">Tenant</a>
+    </nav>
+    <span style="display:flex;gap:.5rem"><a class="btn btn-secondary btn-sm" href="login.html">Sign in</a></span>
+  </div>
+</header>
+
+<main class="page" id="main"><div class="wrap wide">
+  <div class="docs-layout">
+    <aside class="docs-toc" aria-label="Contents">
+      <span class="kicker">API reference</span>
+      <a href="#overview">Overview</a>
+      <a href="#quickstart">Quick start</a>
+      <a href="#auth">Authentication</a>
+      <a class="sub" href="#auth-site">Site token</a>
+      <a class="sub" href="#auth-user">User session</a>
+      <a class="sub" href="#auth-partner">Partner token</a>
+      <a class="sub" href="#auth-admin">Admin</a>
+      <a href="#conventions">Request rules</a>
+      <a href="#partner">Partner API</a>
+      <a class="sub" href="#ep-redeem">Redeem a code</a>
+      <a class="sub" href="#ep-me">Profile &amp; quota</a>
+      <a class="sub" href="#ep-content">Catalogue</a>
+      <a class="sub" href="#ep-lessons">Lessons</a>
+      <a class="sub" href="#ep-messages">Messaging</a>
+      <a class="sub" href="#ep-embed">Playback ticket</a>
+      <a class="sub" href="#ep-myquota">Learner quota</a>
+      <a class="sub" href="#ep-overview">Tenant overview</a>
+      <a class="sub" href="#ep-clients">Manage clients</a>
+      <a href="#player">Embedded player</a>
+      <a href="#app">First-party endpoints</a>
+      <a href="#quota">Quota &amp; rate limits</a>
+      <a href="#errors">Errors</a>
+      <a href="#security">Security model</a>
+      <a href="#examples">Examples</a>
+    </aside>
+
+    <article class="docs-body">
+      <section class="docs-hero">
+        <span class="kicker">StudiKitEZ platform</span>
+        <h1>API documentation</h1>
+        <p>Everything a first-party client or an approved partner site needs: sign-in, the catalogue, lessons, tenant messaging, watermarked playback, quota, and the full error contract. All responses are JSON.</p>
+        <div class="docs-meta">
+          <span class="chip">Version 1</span>
+          <span class="chip">REST over HTTPS</span>
+          <span class="chip">JSON in / JSON out</span>
+          <span class="chip">No public signup</span>
+        </div>
+      </section>
+
+      <!-- ============================================================ OVERVIEW -->
+      <section class="doc-section" id="overview">
+        <h2>Overview</h2>
+        <p>StudiKitEZ exposes two API surfaces on the same origin:</p>
+        <div class="doc-grid">
+          <div class="doc-card"><strong>First-party API</strong><span>Used by our own pages (the site, dashboard, app and admin console). It is protected by a signed site token plus a user session.</span></div>
+          <div class="doc-card"><strong>Partner API</strong><span>Used by approved third-party websites. It is protected by a registered client key, an exact host match and an HMAC partner token.</span></div>
+        </div>
+        <p><strong>Base URL</strong></p>
+        <pre class="code" data-copy>https://studikitesz.studikitesz.workers.dev</pre>
+        <p><strong>Website</strong> (player, sign-in pages and consoles)</p>
+        <pre class="code" data-copy>https://studikitesz.pages.dev</pre>
+        <div class="doc-note">There is no public API signup. Client keys are created only by a StudiKitEZ admin. Unknown domains and unknown paths receive the same generic rejection, so probing the API reveals nothing.</div>
+        <h3>What you can build</h3>
+        <ul>
+          <li>Sign users in with their existing StudiKitEZ account and keep them signed in on your site.</li>
+          <li>Browse the catalogue and lesson folders that your key is allowed to serve.</li>
+          <li>Run a tenant-scoped lobby and a private support channel to StudiKitEZ.</li>
+          <li>Play video and PDF lessons in our watermarked player, without exposing source files.</li>
+          <li>Give a tenant admin a read-only console for their own users, messages and quota.</li>
+        </ul>
+      </section>
+
+      <!-- =========================================================== QUICK START -->
+      <section class="doc-section" id="quickstart">
+        <h2>Quick start</h2>
+        <ol>
+          <li><strong>Get a client key.</strong> A StudiKitEZ admin creates one in <em>Admin → API clients</em> and registers your exact domains. You receive a public key such as <code>skc_1a2b3c4d5e6f7890</code>.</li>
+          <li><strong>Send users to our consent page.</strong> The page signs them in on our origin and redirects back to you with a one-time code.</li>
+          <li><strong>Redeem the code</strong> from your server or browser. You get a 12-hour partner token.</li>
+          <li><strong>Call the Partner API</strong> with <code>Authorization: Bearer &lt;token&gt;</code>.</li>
+          <li><strong>Embed lessons</strong> with the watermarked player, passing the token in the URL fragment.</li>
+        </ol>
+        <pre class="code" data-copy>https://studikitesz.pages.dev/partner-login?client=skc_1a2b3c4d5e6f7890&amp;redirect=https%3A%2F%2Fpartner.com%2Fcallback</pre>
+        <div class="doc-note">The redirect must be <code>https://</code> on a registered host. <code>http://localhost</code> and <code>http://127.0.0.1</code> are allowed for testing only.</div>
+      </section>
+
+      <!-- ========================================================= AUTHENTICATION -->
+      <section class="doc-section" id="auth">
+        <h2>Authentication</h2>
+        <p>Every protected route names the credentials it accepts. There are four layers, and they can be combined.</p>
+
+        <h3 id="auth-site">1. Site token — first-party only</h3>
+        <p>All non-partner routes sit behind the site gate. Get a short-lived signed token and send it on every call:</p>
+        <pre class="code" data-copy>GET /api/site/boot
+→ { "success": true, "token": "sksite1.…", "expiresIn": 43200 }</pre>
+        <p>Send it as <code>X-SK-Site: &lt;token&gt;</code>, or rely on the <code>sk_site</code> cookie set on <code>/api/site/boot</code>. Browser clients should call <code>/api/site/boot</code> once and cache the token.</p>
+        <div class="doc-note warn">Partner routes (<code>/api/partner/*</code>) are exempt from the site gate. They carry their own cryptographic proof instead.</div>
+
+        <h3 id="auth-user">2. User session</h3>
+        <p>Any of these identifies the signed-in learner:</p>
+        <table class="doc-table">
+          <thead><tr><th>Credential</th><th>How to send</th><th>Used by</th></tr></thead>
+          <tbody>
+            <tr><td>Firebase ID token</td><td><code>Authorization: Bearer &lt;idToken&gt;</code></td><td>Google sign-in</td></tr>
+            <tr><td>Phone session</td><td><code>x-sk-session: &lt;session&gt;</code></td><td>OTP sign-in</td></tr>
+            <tr><td>Session cookie</td><td><code>sk_session=…</code> (HttpOnly, set by <code>/api/auth/session</code>)</td><td>Browser pages</td></tr>
+          </tbody>
+        </table>
+        <p>To move a Firebase or phone session into the HttpOnly cookie:</p>
+        <pre class="code" data-copy>POST /api/auth/session
+Content-Type: application/json
+Authorization: Bearer &lt;idToken&gt;
+
+{ "action": "create" }
+→ { "success": true, "uid": "…", "provider": "google" }</pre>
+        <p>Send <code>{ "action": "clear" }</code> to sign out and delete the cookie.</p>
+
+        <h3 id="auth-partner">3. Partner token</h3>
+        <p>Issued only by <code>POST /api/partner/redeem</code>. Send it as <code>Authorization: Bearer skp1.…</code> or <code>x-sk-partner: skp1.…</code>.</p>
+        <p>A partner token is an HMAC-signed value bound to four things: the client key, the user id, the exact host it was issued for, and the client's current key version. It expires after 12 hours. Rotating the client key instantly invalidates every outstanding token.</p>
+        <div class="doc-note danger">The client key <code>skc_…</code> is a public tenant identifier, not a secret and not a credential. Never treat it as authorisation on its own.</div>
+
+        <h3 id="auth-admin">4. Admin</h3>
+        <p>Admin routes need a normal user session whose account is either in the <code>ADMIN_EMAILS</code> allowlist or has <code>users/{uid}.role = "admin"</code>. Admin calls are same-origin only.</p>
+      </section>
+
+      <!-- =========================================================== CONVENTIONS -->
+      <section class="doc-section" id="conventions">
+        <h2>Request rules</h2>
+        <ul>
+          <li><strong>Transport:</strong> HTTPS only outside localhost.</li>
+          <li><strong>Bodies:</strong> <code>Content-Type: application/json</code>, maximum 32&nbsp;KB.</li>
+          <li><strong>Responses:</strong> always JSON with a boolean <code>success</code> field. Successful calls also include the payload described below.</li>
+          <li><strong>Methods:</strong> <code>GET</code> for reads, <code>POST</code> for writes. Unsupported methods return <code>405</code>.</li>
+          <li><strong>CORS:</strong> partner routes echo an allowed <code>Origin</code> and allow credentials. First-party routes only allow recognised origins.</li>
+          <li><strong>Caching:</strong> API responses are <code>no-store</code> unless a route explicitly says otherwise.</li>
+          <li><strong>IDs:</strong> course, folder, content and client ids are numeric strings or <code>skc_</code> keys. Never send HTML or long free text in an id field.</li>
+        </ul>
+        <h3>Standard success shape</h3>
+        <pre class="code" data-copy>{
+  "success": true,
+  "...": "route-specific fields"
+}</pre>
+        <h3>Standard error shape</h3>
+        <pre class="code" data-copy>{
+  "success": false,
+  "error": "Human-readable message",
+  "code": "quota"
+}</pre>
+        <p><code>code</code> is only present for machine-readable cases such as quota exhaustion. See <a href="#errors">Errors</a>.</p>
+      </section>
+
+      <!-- ============================================================ PARTNER API -->
+      <section class="doc-section" id="partner">
+        <h2>Partner API</h2>
+        <p>The partner flow has two halves: a same-origin sign-in step that mints a one-time code, and a cross-origin redeem step that turns that code into a token.</p>
+        <pre class="code" data-copy>partner page
+  └─ link to /partner-login?client=skc_…&amp;redirect=https%3A%2F%2Fpartner.com%2Fcallback
+        user signs in on StudiKitEZ (Google or phone)
+        └─ redirect to https://partner.com/callback#code=ONE_TIME_CODE
+              └─ POST /api/partner/redeem  { clientId, code }
+                    └─ { token, expiresIn, user, tenant, quota }</pre>
+
+        <!-- redeem -->
+        <div class="endpoint" id="ep-redeem">
+          <div class="ep-head"><span class="method post">POST</span><span class="path">/api/partner/redeem</span><span class="tag">no auth</span></div>
+          <div class="ep-body">
+            <p>Exchange a one-time login code for a partner token. Must be called from a registered host; the request <code>Origin</code> is checked against that client's domain list.</p>
+            <table class="doc-table">
+              <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+              <tbody>
+                <tr><td><code>clientId</code></td><td>string</td><td>yes</td><td>Public key, e.g. <code>skc_1a2b3c4d5e6f7890</code></td></tr>
+                <tr><td><code>code</code></td><td>string</td><td>yes</td><td>One-time code from the redirect fragment</td></tr>
+              </tbody>
+            </table>
+            <pre class="code" data-copy>POST /api/partner/redeem
+Origin: https://partner.com
+Content-Type: application/json
+
+{ "clientId": "skc_1a2b3c4d5e6f7890", "code": "…" }</pre>
+            <p><strong>200</strong></p>
+            <pre class="code" data-copy>{
+  "success": true,
+  "token": "skp1.…",
+  "expiresIn": 43200,
+  "user": { "uid": "…", "name": "Learner", "shortId": "a1b2c3" },
+  "tenant": { "clientId": "skc_…", "name": "Physics Hub", "prefix": "SK-7F" },
+  "quota": { "used": 120, "limit": 20000, "day": "20261207" }
+}</pre>
+            <p><strong>Errors:</strong> <code>400</code> malformed body, <code>403</code> unregistered origin or generic <code>Rejected</code>, <code>404</code> unknown/disabled client, <code>429</code> rate limit or quota, <code>503</code> sign-in unavailable.</p>
+            <p>Codes are single-use, bound to the requesting host, and expire after <strong>90 seconds</strong>. Reusing one returns an error.</p>
+          </div>
+        </div>
+
+        <!-- me -->
+        <div class="endpoint" id="ep-me">
+          <div class="ep-head"><span class="method get">GET</span><span class="method post">POST</span><span class="path">/api/partner/me</span><span class="tag">partner token</span></div>
+          <div class="ep-body">
+            <p>Returns the signed-in partner user, the tenant and live quota usage. Useful as a session check on page load.</p>
+            <pre class="code" data-copy>GET /api/partner/me
+Authorization: Bearer skp1.…
+→ {
+  "success": true,
+  "user": { "uid": "…", "name": "…", "shortId": "…" },
+  "tenant": { "clientId": "skc_…", "name": "…", "prefix": "SK-…" },
+  "quota": { "used": 120, "limit": 20000, "remaining": 19880 },
+  "content": { "restricted": false }
+}</pre>
+            <p><strong>Errors:</strong> <code>401</code> missing/expired token or revoked session, <code>403</code> disabled client or origin mismatch, <code>429</code> rate limit, <code>503</code> unavailable.</p>
+          </div>
+        </div>
+
+        <!-- content -->
+        <div class="endpoint" id="ep-content">
+          <div class="ep-head"><span class="method get">GET</span><span class="method post">POST</span><span class="path">/api/partner/content</span><span class="tag">partner token</span></div>
+          <div class="ep-body">
+            <p>Returns the catalogue this client may serve. If the admin left the batch allowlist empty, the whole catalogue is returned; otherwise only the listed batches appear.</p>
+            <pre class="code" data-copy>GET /api/partner/content
+Authorization: Bearer skp1.…
+→ {
+  "success": true,
+  "restricted": true,
+  "total": 12,
+  "batches": [
+    { "id": 123, "title": "Physics — Class 12", "thumbnail": "https://…" }
+  ]
+}</pre>
+            <p>Results are cached briefly (<code>Cache-Control: private, max-age=60</code>).</p>
+            <p><strong>Errors:</strong> <code>401</code>/<code>403</code> as above, <code>429</code> rate limit or quota, <code>503</code> upstream catalogue unavailable.</p>
+          </div>
+        </div>
+
+        <!-- lessons -->
+        <div class="endpoint" id="ep-lessons">
+          <div class="ep-head"><span class="method get">GET</span><span class="path">/api/partner/lessons</span><span class="tag">partner token</span></div>
+          <div class="ep-body">
+            <p>Lists folders and lessons for one course. The course must be inside the client's allowlist when one is configured.</p>
+            <table class="doc-table">
+              <thead><tr><th>Query</th><th>Required</th><th>Notes</th></tr></thead>
+              <tbody>
+                <tr><td><code>course</code> (or <code>course_id</code>)</td><td>yes</td><td>Numeric course/batch id</td></tr>
+                <tr><td><code>folder</code></td><td>no</td><td>Folder id, defaults to <code>0</code> (root)</td></tr>
+              </tbody>
+            </table>
+            <pre class="code" data-copy>GET /api/partner/lessons?course=123&amp;folder=0
+Authorization: Bearer skp1.…
+→ {
+  "success": true,
+  "course": "123",
+  "folder": "0",
+  "items": [
+    { "id": "456", "type": "video", "title": "Lesson 1" },
+    { "id": "457", "type": "pdf", "title": "Notes" }
+  ]
+}</pre>
+            <p><strong>Errors:</strong> <code>400</code> missing course, <code>403</code> course not available for this client, <code>401</code>/<code>429</code> as above.</p>
+          </div>
+        </div>
+
+        <!-- messages -->
+        <div class="endpoint" id="ep-messages">
+          <div class="ep-head"><span class="method get">GET</span><span class="method post">POST</span><span class="path">/api/partner/messages</span><span class="tag">partner token</span></div>
+          <div class="ep-body">
+            <p>A tenant-isolated lobby. Messages are stored under <code>partner_tenants/{clientId}/messages</code> and are invisible to other tenants and to the public site.</p>
+            <p><strong>GET</strong> returns the latest 50 messages:</p>
+            <pre class="code" data-copy>GET /api/partner/messages
+Authorization: Bearer skp1.…
+→ {
+  "success": true,
+  "messages": [
+    { "id": "…", "uid": "…", "name": "Learner", "text": "Hi", "kind": "chat", "at": 1765000000000, "mine": true }
+  ]
+}</pre>
+            <p><strong>POST</strong> sends a message. Use <code>support: true</code> to open a private support thread to StudiKitEZ instead of the public lobby.</p>
+            <table class="doc-table">
+              <thead><tr><th>Field</th><th>Type</th><th>Notes</th></tr></thead>
+              <tbody>
+                <tr><td><code>text</code></td><td>string</td><td>Required, trimmed, max 1,000 characters</td></tr>
+                <tr><td><code>support</code></td><td>boolean</td><td>Optional. <code>true</code> sends to the support channel</td></tr>
+              </tbody>
+            </table>
+            <pre class="code" data-copy>POST /api/partner/messages
+Authorization: Bearer skp1.…
+Content-Type: application/json
+
+{ "text": "Hello", "support": false }
+→ { "success": true, "message": { "id": "…", "name": "Learner", "text": "Hello", "kind": "chat", "at": 1765000000000, "mine": true } }</pre>
+            <p>Other members' user ids are hidden in GET responses. Per-user posting is limited to 30 messages per minute.</p>
+            <p><strong>Errors:</strong> <code>400</code> empty message, <code>401</code>/<code>403</code> auth, <code>429</code> rate limit or quota.</p>
+          </div>
+        </div>
+
+        <!-- embed ticket -->
+        <div class="endpoint" id="ep-embed">
+          <div class="ep-head"><span class="method post">POST</span><span class="path">/api/partner/embed/ticket</span><span class="tag">partner token</span></div>
+          <div class="ep-body">
+            <p>Mints a short-lived playback ticket exactly scoped to one user, one course and one lesson. The player consumes it through <code>/api/media/play</code>, so the partner token is never exposed to the media route.</p>
+            <pre class="code" data-copy>POST /api/partner/embed/ticket
+Authorization: Bearer skp1.…
+Content-Type: application/json
+
+{ "courseId": "123", "contentId": "456" }
+→ {
+  "success": true,
+  "pt": "skt1.…",
+  "expiresIn": 180,
+  "watermark": "SK-7F · a1b2c3"
+}</pre>
+            <p>The ticket expires after <strong>3 minutes</strong> and is bound to the client, user, course and content. Request a fresh one for each playback or reload.</p>
+            <p><strong>Errors:</strong> <code>400</code> missing lesson, <code>403</code> lesson not allowed, <code>401</code>/<code>429</code> as above.</p>
+          </div>
+        </div>
+
+        <!-- my quota -->
+        <div class="endpoint" id="ep-myquota">
+          <div class="ep-head"><span class="method get">GET</span><span class="path">/api/partner/my-quota</span><span class="tag">user session</span><span class="tag">same-origin</span></div>
+          <div class="ep-body">
+            <p>Used by the StudiKitEZ dashboard to show the quota of the partner site the learner arrived through. Returned as nulls when the user is not a member of that tenant, so it never leaks tenant information.</p>
+            <pre class="code" data-copy>GET /api/partner/my-quota?client=skc_1a2b3c4d5e6f7890
+Cookie: sk_session=…  (or Authorization)
+→ {
+  "success": true,
+  "tenant": { "clientId": "skc_…", "name": "…", "prefix": "SK-…" },
+  "quota": { "used": 120, "limit": 20000, "remaining": 19880, "day": "20261207" }
+}</pre>
+            <p>If no client is supplied, the <code>sk_tenant</code> cookie is used. Unknown client or non-member returns <code>{ "success": true, "tenant": null, "quota": null }</code>.</p>
+          </div>
+        </div>
+
+        <!-- tenant overview -->
+        <div class="endpoint" id="ep-overview">
+          <div class="ep-head"><span class="method get">GET</span><span class="path">/api/partner/admin/overview</span><span class="tag">admin / tenant admin</span><span class="tag">read-only</span></div>
+          <div class="ep-body">
+            <p>Read-only tenant dashboard. A super admin can pass any <code>clientId</code>. A tenant admin is automatically scoped to the client assigned to their user id and cannot read anybody else's tenant.</p>
+            <pre class="code" data-copy>GET /api/partner/admin/overview?clientId=skc_1a2b3c4d5e6f7890
+Cookie: sk_session=…
+→ {
+  "success": true,
+  "role": "tenant",
+  "client": { "clientId": "skc_…", "name": "…", "prefix": "SK-…", "status": "active", "restricted": false, "tenantAdminUid": "…" },
+  "quota": { "used": 120, "limit": 20000, "remaining": 19880, "day": "20261207" },
+  "members": [ { "name": "Learner", "shortId": "a1b2c3", "joinedAt": 1765000000000, "lastSeen": 1765000000000 } ],
+  "messages": [ { "name": "Learner", "text": "Hi", "kind": "chat", "at": 1765000000000 } ],
+  "stats": { "members": 12, "messages": 40, "support": 3 },
+  "audit": []
+}</pre>
+            <p>Hosts, the allowlist and the audit log are only included for super admins. Tenant admins see no other tenant and cannot modify anything.</p>
+            <p><strong>Errors:</strong> <code>401</code> not signed in, <code>403</code> not a tenant admin / wrong tenant, <code>404</code> unknown client, <code>503</code> unavailable.</p>
+          </div>
+        </div>
+
+        <!-- admin clients -->
+        <div class="endpoint" id="ep-clients">
+          <div class="ep-head"><span class="method admin">ADMIN</span><span class="path">/api/partner/admin/clients</span><span class="tag">super admin</span></div>
+          <div class="ep-body">
+            <p>Create and manage client keys. <strong>GET</strong> lists every client. <strong>POST</strong> takes an <code>action</code>:</p>
+            <table class="doc-table">
+              <thead><tr><th>Action</th><th>Fields</th><th>Effect</th></tr></thead>
+              <tbody>
+                <tr><td><code>create</code></td><td><code>name</code>, <code>hosts[]</code>, <code>quota</code>, <code>contentAllowlist[]</code></td><td>Creates a key and returns it once</td></tr>
+                <tr><td><code>update</code></td><td><code>clientId</code> plus any of <code>name</code>, <code>hosts</code>, <code>quota</code>, <code>contentAllowlist</code>, <code>status</code></td><td>Updates fields; pausing/activating bumps the token version</td></tr>
+                <tr><td><code>rotate</code></td><td><code>clientId</code></td><td>Bumps the key version; every live token stops working</td></tr>
+                <tr><td><code>revoke</code></td><td><code>clientId</code></td><td>Disables the client and invalidates tokens</td></tr>
+                <tr><td><code>restore</code></td><td><code>clientId</code></td><td>Re-enables the client with a new key version</td></tr>
+                <tr><td><code>assign</code></td><td><code>clientId</code>, <code>uid</code></td><td>Assigns or clears the read-only tenant admin</td></tr>
+              </tbody>
+            </table>
+            <pre class="code" data-copy>POST /api/partner/admin/clients
+Authorization: Bearer &lt;firebase-id-token&gt;
+Content-Type: application/json
+
+{
+  "action": "create",
+  "name": "Physics Hub",
+  "hosts": ["example.com", "www.example.com"],
+  "quota": 20000,
+  "contentAllowlist": []
+}
+→ {
+  "success": true,
+  "client": {
+    "clientId": "skc_1a2b3c4d5e6f7890",
+    "name": "Physics Hub",
+    "prefix": "SK-7F",
+    "hosts": ["example.com", "www.example.com"],
+    "quota": 20000,
+    "status": "active",
+    "contentAllowlist": [],
+    "tenantAdminUid": "",
+    "tokenVersion": 1
+  }
+}</pre>
+            <p>Hosts must be exact lowercase hostnames (optionally with a port). Wildcards and subdomains are not supported; list each host. <code>localhost</code> and <code>127.0.0.1</code> always work for testing.</p>
+            <p><strong>Errors:</strong> <code>400</code> invalid input, <code>401</code> not signed in, <code>403</code> not an admin, <code>404</code> unknown client.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ PLAYER -->
+      <section class="doc-section" id="player">
+        <h2>Embedded player</h2>
+        <p>The player is a StudiKitEZ page that partners embed in an iframe. It always shows our branding, composites a moving, user-traceable watermark and blocks download shortcuts.</p>
+        <pre class="code" data-copy>&lt;iframe
+  src="https://studikitesz.pages.dev/embed-player?course=123&amp;content=456#t=PARTNER_TOKEN"
+  style="width:100%;aspect-ratio:16/9;border:0;border-radius:14px"
+  allow="autoplay; fullscreen; encrypted-media"
+  referrerpolicy="no-referrer"
+  title="Lesson"&gt;&lt;/iframe&gt;</pre>
+        <ul>
+          <li>The partner token travels in the URL <strong>fragment</strong>, so it is never sent to our server logs or to any referrer.</li>
+          <li>Video frames are drawn to a canvas with a moving <code>SK-XXXX · user-code</code> watermark; PDF pages get a tiled watermark and a timestamp.</li>
+          <li>A fixed StudiKitEZ bar is always visible. Partner logos or branding are not supported.</li>
+          <li>Right-click, <kbd>Ctrl+S</kbd>/<kbd>Ctrl+P</kbd>/<kbd>Ctrl+U</kbd> and download UI are blocked. Source file URLs are never given to the page.</li>
+          <li>Screen recording cannot be prevented, but every recording carries the client prefix and the user's short id, so leaks are traceable.</li>
+        </ul>
+        <div class="doc-note danger">Do not proxy or re-host the player. Framing our page is the supported integration, and the CSP on <code>/embed-player</code> is the only place framing is allowed.</div>
+      </section>
+
+      <!-- ===================================================== FIRST-PARTY ROUTES -->
+      <section class="doc-section" id="app">
+        <h2>First-party endpoints</h2>
+        <p>These power our own pages. They require the site token, and most also require a user session. They are listed so integrators understand the platform; partner sites should use the Partner API instead.</p>
+        <table class="doc-table">
+          <thead><tr><th>Route</th><th>Method</th><th>Auth</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>/api/health</code></td><td>GET</td><td>public</td><td>Liveness check: <code>{ ok, service, time }</code></td></tr>
+            <tr><td><code>/api/config</code></td><td>GET</td><td>site token</td><td>Public Firebase web config and site URLs</td></tr>
+            <tr><td><code>/api/site/boot</code></td><td>GET</td><td>public origin</td><td>Issues the signed site token</td></tr>
+            <tr><td><code>/api/auth/send-otp</code></td><td>POST</td><td>site token</td><td>Send an OTP to an Indian mobile number</td></tr>
+            <tr><td><code>/api/auth/verify-otp</code></td><td>POST</td><td>site token</td><td>Verify OTP, returns a phone session</td></tr>
+            <tr><td><code>/api/auth/session</code></td><td>POST</td><td>user session</td><td>Create or clear the HttpOnly <code>sk_session</code> cookie</td></tr>
+            <tr><td><code>/api/auth/profile</code></td><td>GET/POST</td><td>user session</td><td>Read or update the learner profile</td></tr>
+            <tr><td><code>/api/courses/batches</code></td><td>GET</td><td>site token</td><td>Full catalogue (15-minute cache with a bundled fallback)</td></tr>
+            <tr><td><code>/api/courses/content</code></td><td>GET</td><td>site token</td><td>Catalogue content/folders proxied from the media vendor</td></tr>
+            <tr><td><code>/api/media/play</code></td><td>GET</td><td>app key or media ticket</td><td>Resolve a playback URL for a video or PDF</td></tr>
+            <tr><td><code>/api/media/live</code></td><td>GET</td><td>user session</td><td>Live class schedule and links</td></tr>
+            <tr><td><code>/api/auth/feedback</code></td><td>POST</td><td>user or guest id</td><td>Submit / check / list / delete lecture feedback</td></tr>
+            <tr><td><code>/api/auth/leaderboard</code></td><td>GET</td><td>user session</td><td>Web leaderboard</td></tr>
+            <tr><td><code>/api/auth/streak</code></td><td>GET/POST</td><td>user session</td><td>Study streak</td></tr>
+            <tr><td><code>/api/auth/like</code></td><td>POST</td><td>user session</td><td>Like / unlike content</td></tr>
+            <tr><td><code>/api/telegram/link</code></td><td>POST</td><td>user session</td><td>Link a Telegram account</td></tr>
+            <tr><td><code>/api/telegram/me</code></td><td>GET</td><td>user session</td><td>Telegram link status</td></tr>
+            <tr><td><code>/api/telegram/unlink</code></td><td>POST</td><td>user session</td><td>Unlink Telegram</td></tr>
+            <tr><td><code>/api/qr</code></td><td>GET</td><td>site token</td><td>QR code generation</td></tr>
+            <tr><td><code>/api/ai/chat</code></td><td>POST</td><td>site token</td><td>Study assistant</td></tr>
+          </tbody>
+        </table>
+        <h3>Lecture feedback</h3>
+        <p><code>POST /api/auth/feedback</code> accepts <code>{ action }</code>:</p>
+        <table class="doc-table">
+          <thead><tr><th>Action</th><th>Fields</th><th>Who</th></tr></thead>
+          <tbody>
+            <tr><td><code>status</code></td><td><code>courseId</code>, <code>contentId</code>, <code>guestId</code> (if signed out)</td><td>Any viewer</td></tr>
+            <tr><td><code>submit</code></td><td><code>courseId</code>, <code>contentId</code>, <code>rating</code>, <code>comment</code>, <code>guestId</code></td><td>Any viewer, once per lesson</td></tr>
+            <tr><td><code>list</code></td><td>none</td><td>Admin only</td></tr>
+            <tr><td><code>delete</code></td><td><code>id</code></td><td>Admin only</td></tr>
+          </tbody>
+        </table>
+        <p>Feedback is keyed by a hash of identity + course + lesson, so a second submission returns <code>409</code>.</p>
+      </section>
+
+      <!-- ================================================================= QUOTA -->
+      <section class="doc-section" id="quota">
+        <h2>Quota &amp; rate limits</h2>
+        <p>Every client has a shared daily request budget. The default is <strong>20,000 requests per UTC day</strong>, configurable from 100 to 1,000,000.</p>
+        <div class="doc-note warn">When the daily budget is exhausted, partner routes return <code>429</code> with <code>code: "quota"</code>. This is a soft cap: it protects the platform from runaway integrations, not a billing boundary. The product itself is free.</div>
+        <table class="doc-table">
+          <thead><tr><th>Limit</th><th>Value</th><th>Scope</th></tr></thead>
+          <tbody>
+            <tr><td>Client daily quota</td><td>20,000/day (default)</td><td>All partner routes for one client</td></tr>
+            <tr><td>Partner route requests</td><td>600–1,200/min</td><td>Per client, per route family</td></tr>
+            <tr><td>Messages sent</td><td>30/min</td><td>Per client + user</td></tr>
+            <tr><td>Login code minting</td><td>30 / 10 min</td><td>Per IP</td></tr>
+            <tr><td>Code redemption</td><td>20 / 10 min</td><td>Per IP</td></tr>
+            <tr><td>Lecture feedback</td><td>80/min</td><td>Per IP</td></tr>
+          </tbody>
+        </table>
+        <p>Usage is counted in memory per Worker isolate and flushed to Firestore every 20 calls. Admin, tenant and dashboard figures show the larger of memory and stored usage, so they are near-real-time rather than exact to the request.</p>
+      </section>
+
+      <!-- ================================================================ ERRORS -->
+      <section class="doc-section" id="errors">
+        <h2>Errors</h2>
+        <p>All errors use <code>{ success: false, error }</code>. The HTTP status carries the category; <code>code</code> is added only where a client must branch automatically.</p>
+        <table class="doc-table">
+          <thead><tr><th>Status</th><th>Meaning</th><th>Typical <code>error</code></th><th>What to do</th></tr></thead>
+          <tbody>
+            <tr><td class="status-code s4">400</td><td>Bad request</td><td><code>Invalid JSON body</code>, <code>Missing lesson</code>, <code>Message is empty</code></td><td>Fix the body or query</td></tr>
+            <tr><td class="status-code s4">401</td><td>Not signed in / token invalid</td><td><code>Sign in required</code>, <code>Invalid or expired partner session</code>, <code>Partner session revoked</code></td><td>Re-run the sign-in flow; never retry blindly</td></tr>
+            <tr><td class="status-code s4">403</td><td>Forbidden</td><td><code>Rejected</code>, <code>Domain is not registered for this client</code>, <code>This course is not available for this client</code></td><td>Register the host or request the batch from the admin</td></tr>
+            <tr><td class="status-code s4">404</td><td>Unknown route or client</td><td><code>Not found</code>, <code>Unknown client</code></td><td>Check the path and client key</td></tr>
+            <tr><td class="status-code s4">405</td><td>Wrong method</td><td><code>Use GET</code>, <code>Use POST</code></td><td>Switch method</td></tr>
+            <tr><td class="status-code s4">409</td><td>Conflict</td><td><code>Feedback already submitted for this lesson</code></td><td>Treat as success</td></tr>
+            <tr><td class="status-code s4">429</td><td>Too many requests</td><td><code>Too many requests. Please slow down.</code>, <code>Daily request limit reached.</code></td><td>Back off; if <code>code: "quota"</code>, wait for the next UTC day</td></tr>
+            <tr><td class="status-code s5">500</td><td>Server error</td><td><code>Feedback service unavailable</code></td><td>Retry once, then report it</td></tr>
+            <tr><td class="status-code s5">503</td><td>Upstream unavailable</td><td><code>Service unavailable</code>, <code>Sign-in service unavailable</code></td><td>Retry with backoff</td></tr>
+          </tbody>
+        </table>
+        <h3>Machine-readable codes</h3>
+        <table class="doc-table">
+          <thead><tr><th><code>code</code></th><th>Status</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>quota</code></td><td>429</td><td>Daily client quota exhausted</td></tr>
+          </tbody>
+        </table>
+        <div class="doc-note">Unregistered domains get a plain <code>403 { "success": false, "error": "Rejected" }</code> with no detail. This is intentional: an attacker cannot use the API to discover which keys or domains exist.</div>
+      </section>
+
+      <!-- =============================================================== SECURITY -->
+      <section class="doc-section" id="security">
+        <h2>Security model</h2>
+        <ul>
+          <li><strong>Host binding.</strong> A client key only works from hosts the admin registered, exactly, with no wildcard subdomains. <code>localhost</code>/<code>127.0.0.1</code> are testing-only exceptions.</li>
+          <li><strong>Short-lived proofs.</strong> Login codes live 90 seconds and are single-use. Partner tokens live 12 hours. Media tickets live 3 minutes.</li>
+          <li><strong>Revision control.</strong> Every client has a key version. Rotating, pausing or revoking bumps it, instantly invalidating all outstanding tokens.</li>
+          <li><strong>Server-side only storage.</strong> Partner data is written by the Worker's service account under <code>partner_tenants/{clientId}/…</code>. Firestore stays closed to browsers.</li>
+          <li><strong>Tenant isolation.</strong> A tenant admin can only read their own client. They cannot ban, delete, post as admin or see another tenant.</li>
+          <li><strong>Minimal profile data.</strong> Partners receive a display name, an opaque user id and a short traceable id — never email, phone, tokens or Firebase credentials.</li>
+          <li><strong>No partner branding.</strong> The player and consoles are 100% StudiKitEZ.</li>
+          <li><strong>Audit trail.</strong> Logins, embed opens, support messages and admin changes are recorded per client.</li>
+        </ul>
+        <h3>What a partner must never do</h3>
+        <ul>
+          <li>Ship the partner token in HTML, logs or analytics. Keep it in memory or <code>localStorage</code> on your own origin.</li>
+          <li>Treat the <code>skc_</code> key as a secret. It is public by design; host and token checks do the real work.</li>
+          <li>Call our API from a server that spoofs the <code>Origin</code> header. The token is also bound to the host, so spoofing does not help.</li>
+          <li>Proxy, download or re-host media. Use the embed player.</li>
+        </ul>
+      </section>
+
+      <!-- =============================================================== EXAMPLES -->
+      <section class="doc-section" id="examples">
+        <h2>Examples</h2>
+
+        <h3>Redeem a login code (browser)</h3>
+        <pre class="code" data-copy>const params = new URLSearchParams(location.hash.slice(1));
+const code = params.get("code");
+
+const r = await fetch("https://studikitesz.studikitesz.workers.dev/api/partner/redeem", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ clientId: "skc_1a2b3c4d5e6f7890", code }),
+}).then((x) => x.json());
+
+if (r.success) localStorage.setItem("sk_partner_token", r.token);
+else console.error(r.error);</pre>
+
+        <h3>List lessons (curl)</h3>
+        <pre class="code" data-copy>curl "https://studikitesz.studikitesz.workers.dev/api/partner/lessons?course=123&amp;folder=0" \
+  -H "Authorization: Bearer $SK_PARTNER_TOKEN"</pre>
+
+        <h3>Embed a lesson (JavaScript)</h3>
+        <pre class="code" data-copy>// Sign-in already gave you a partner token.
+const token = localStorage.getItem("sk_partner_token");
+
+document.getElementById("player").src =
+  "https://studikitesz.pages.dev/embed-player?course=123&amp;content=456#t=" +
+  encodeURIComponent(token);
+
+// The player exchanges this token for a 3-minute media ticket itself;
+// you do not need to call /api/partner/embed/ticket for the iframe.</pre>
+
+        <h3>Direct playback ticket (advanced)</h3>
+        <p>Only needed if you build your own player instead of using the iframe. The ticket is short-lived and scoped to one course + lesson.</p>
+        <pre class="code" data-copy>const r = await fetch("https://studikitesz.studikitesz.workers.dev/api/partner/embed/ticket", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "Authorization": "Bearer " + token,
+  },
+  body: JSON.stringify({ courseId: "123", contentId: "456" }),
+}).then((x) => x.json());
+
+// Media route: /api/media/play?course_id=123&amp;content_id=456&amp;pt=&lt;r.pt&gt;
+// The ticket expires in 180 seconds and works only for that lesson.</pre>
+
+        <h3>Send a support message (curl)</h3>
+        <pre class="code" data-copy>curl -X POST "https://studikitesz.studikitesz.workers.dev/api/partner/messages" \
+  -H "Authorization: Bearer $SK_PARTNER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"text":"I cannot open lesson 4","support":true}'</pre>
+
+        <h3>Create a client key (admin curl)</h3>
+        <pre class="code" data-copy>curl -X POST "https://studikitesz.studikitesz.workers.dev/api/partner/admin/clients" \
+  -H "Authorization: Bearer $FIREBASE_ID_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"create","name":"Physics Hub","hosts":["example.com"],"quota":20000}'</pre>
+
+        <div class="docs-foot">
+          <p>Questions or a new host to register? Contact the StudiKitEZ team. Client keys are never issued automatically.</p>
+          <p><a href="index.html">← Back to StudiKitEZ</a> · <a href="tenant.html">Tenant console</a> · <a href="dashboard.html">Dashboard</a></p>
+        </div>
+      </section>
+    </article>
+  </div>
+</div></main>
+
+<footer class="site-footer"><div class="wrap">
+  <span class="muted" style="font-size:.85rem">© 2026 StudiKitEZ · API documentation</span>
+  <span style="display:flex;gap:1rem"><a href="index.html" style="font-size:.85rem">Home</a><a href="contact.html" style="font-size:.85rem">Contact</a></span>
+</div></footer>
+
+<script>
+(function () {
+  "use strict";
+
+  // Copy buttons on every code block.
+  document.querySelectorAll("pre.code").forEach(function (pre) {
+    var text = pre.textContent;
+    var btn = document.createElement("button");
+    btn.className = "copy";
+    btn.type = "button";
+    btn.textContent = "Copy";
+    btn.addEventListener("click", function () {
+      function done(ok) {
+        btn.textContent = ok ? "Copied" : "Press Ctrl+C";
+        setTimeout(function () { btn.textContent = "Copy"; }, 1600);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+      } else {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); done(true); } catch (e) { done(false); }
+        document.body.removeChild(ta);
+      }
+    });
+    pre.appendChild(btn);
+  });
+
+  // Highlight the section currently in view.
+  var links = Array.prototype.slice.call(document.querySelectorAll(".docs-toc a[href^='#']"));
+  var sections = links.map(function (a) {
+    return document.getElementById(a.getAttribute("href").slice(1));
+  }).filter(Boolean);
+  if (!("IntersectionObserver" in window) || !sections.length) return;
+
+  var byId = {};
+  links.forEach(function (a) { byId[a.getAttribute("href").slice(1)] = a; });
+
+  var current = null;
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      var link = byId[entry.target.id];
+      if (!link) return;
+      if (current) current.classList.remove("active");
+      current = link;
+      current.classList.add("active");
+    });
+  }, { rootMargin: "-15% 0px -70% 0px", threshold: 0 });
+
+  sections.forEach(function (s) { io.observe(s); });
+})();
+</script>
+</body>
+</html>
