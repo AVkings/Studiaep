@@ -173,19 +173,26 @@ module.exports = async function handler(req, res) {
     if (action === 'assign') {
       const uid = String(body.uid || '').trim();
       if (uid && !uidOk(uid)) return partner.json(res, 400, { success: false, error: 'Invalid user id' }, origin);
+      const previous = String(current.tenantAdminUid || '');
       await firestore.patchDocument(partner.API_CLIENTS, clientId, {
         tenantAdminUid: partner.S(uid),
       }, ['tenantAdminUid']);
       partner.invalidateClient(clientId);
-      if (uid) {
-        // Mirror on the user so the tenant console can find them.
-        try {
+      // Mirror on the user so the tenant console can find them, and clear a
+      // previous holder so removing an admin really removes their access.
+      try {
+        if (previous && previous !== uid) {
+          await firestore.patchDocument('users', previous, {
+            tenantAdmin: partner.S(''), tenantAdminName: partner.S(''),
+          }, ['tenantAdmin', 'tenantAdminName']);
+        }
+        if (uid) {
           await firestore.patchDocument('users', uid, {
             tenantAdmin: partner.S(clientId),
             tenantAdminName: partner.S(current.name || ''),
           }, ['tenantAdmin', 'tenantAdminName']);
-        } catch { /* non-fatal */ }
-      }
+        }
+      } catch { /* non-fatal */ }
       partner.audit(req, clientId, uid ? 'tenant_admin_assigned' : 'tenant_admin_cleared', { uid });
       return partner.json(res, 200, { success: true, tenantAdminUid: uid }, origin);
     }
