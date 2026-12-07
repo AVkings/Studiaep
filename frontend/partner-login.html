@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#090909" />
+<title>Continue with StudiKitEZ</title>
+<meta name="robots" content="noindex, nofollow" />
+<link rel="stylesheet" href="assets/css/main.css" />
+<script src="assets/js/theme.js"></script>
+</head>
+<body>
+<main class="page" id="main"><div class="wrap" style="max-width:34rem">
+  <div class="panel" style="margin-top:8vh" role="dialog" aria-labelledby="pt-title">
+    <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:.6rem">
+      <span class="brand-mark" aria-hidden="true">S</span>
+      <div>
+        <span class="kicker" style="margin:0">StudiKitEZ</span>
+        <h1 id="pt-title" style="font-size:1.15rem;margin:.15rem 0 0">Connecting a partner site</h1>
+      </div>
+    </div>
+    <p id="pt-copy" class="sub">Sign in with your StudiKitEZ account to continue. Your password never leaves StudiKitEZ.</p>
+    <div id="pt-state" class="mono muted" style="font-size:.72rem;margin-top:.8rem" aria-live="polite">Checking your session…</div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem">
+      <button class="btn btn-primary" id="pt-go" type="button" disabled>Continue</button>
+      <a class="btn btn-ghost" href="index.html">Cancel</a>
+    </div>
+    <p class="mono muted" style="font-size:.6rem;margin-top:1rem;line-height:1.5">
+      The partner receives only your display name and an opaque StudiKitEZ id. It never sees your phone, email or password.
+      Content opens in the StudiKitEZ player, watermarked with this site's key and your id.
+    </p>
+  </div>
+</div></main>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/firebase.js"></script>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var clientId = String(params.get("client") || "").slice(0, 40);
+  var redirect = String(params.get("redirect") || "").slice(0, 500);
+  var state = document.getElementById("pt-state");
+  var go = document.getElementById("pt-go");
+
+  function fail(msg) {
+    state.textContent = msg || "This link is invalid.";
+    state.style.color = "var(--danger, #c0392b)";
+    go.disabled = true;
+  }
+
+  if (!/^skc_[a-f0-9]{8,32}$/.test(clientId)) { fail("Missing or invalid client."); return; }
+  var target = null;
+  try { target = new URL(redirect); } catch (e) { target = null; }
+  if (!target || !/^https?:$/.test(target.protocol)) { fail("Missing or invalid redirect."); return; }
+
+  function back(code) {
+    var u = new URL(target.toString());
+    u.hash = "code=" + encodeURIComponent(code);
+    location.replace(u.toString());
+  }
+
+  async function connect() {
+    go.disabled = true;
+    state.textContent = "Authorising…";
+    try {
+      var authHeaders = {};
+      try { authHeaders = await SK.fb.authHeaders(); } catch (e) {}
+      var r = await SK.api.request("POST", "/api/partner/ticket", {
+        headers: authHeaders || {},
+        body: { clientId: clientId, redirect: target.toString() },
+        timeout: 15000
+      });
+      if (!r || !r.code) throw new Error("No code returned");
+      try { if (r.tenant && r.tenant.clientId) localStorage.setItem("sk_tenant_client", r.tenant.clientId); } catch (e) {}
+      state.textContent = "Returning to the partner site…";
+      back(r.code);
+    } catch (e) {
+      var msg = String((e && e.message) || "");
+      if ((e && e.status === 401) || /sign in/i.test(msg)) {
+        location.replace("login.html?next=" + encodeURIComponent(location.pathname + location.search));
+        return;
+      }
+      fail(msg || "Could not authorise.");
+    }
+  }
+
+  go.addEventListener("click", connect);
+
+  SK.fb.currentUser().then(function (user) {
+    if (!user) {
+      location.replace("login.html?next=" + encodeURIComponent(location.pathname + location.search));
+      return;
+    }
+    state.textContent = "Signed in. Continue to the partner site.";
+    go.disabled = false;
+    go.focus();
+  }).catch(function () {
+    location.replace("login.html?next=" + encodeURIComponent(location.pathname + location.search));
+  });
+})();
+</script>
+</body>
+</html>

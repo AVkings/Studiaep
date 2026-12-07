@@ -12,6 +12,7 @@ try { firestore = require('../../lib/firestore-admin'); } catch { firestore = nu
 
 const FONTS = ['default', 'jakarta', 'inter', 'mono', 'serif', 'rounded', 'display'];
 const PROFILE_EFFECTS = ['none', 'gold', 'ice', 'rose'];
+const EFFECT_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 function clean(value, max) {
@@ -98,8 +99,17 @@ module.exports = async function handler(req, res) {
       fields.tickColor = fieldString(tickColor); mask.push('tickColor');
     }
     if (body.profileEffect !== undefined) {
-      const effect = clean(body.profileEffect, 24);
-      if (!PROFILE_EFFECTS.includes(effect)) return sendJson(req, res, 400, { success: false, error: 'Choose a supported profile effect' });
+      const effect = clean(body.profileEffect, 80);
+      if (!PROFILE_EFFECTS.includes(effect)) {
+        if (!EFFECT_ID.test(effect)) return sendJson(req, res, 400, { success: false, error: 'Choose a supported profile effect' });
+        const effectDocument = await firestore.getDocument('profile_effects', effect);
+        const effectData = effectDocument && effectDocument.fields
+          ? decodeFirestoreValue({ mapValue: { fields: effectDocument.fields } }) || {}
+          : null;
+        if (!effectData || effectData.active === false) {
+          return sendJson(req, res, 400, { success: false, error: 'Choose an available profile effect' });
+        }
+      }
       fields.profileEffect = fieldString(effect);
       mask.push('profileEffect');
     }

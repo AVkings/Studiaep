@@ -84,12 +84,15 @@
 (function () {
   var ui = SK.ui, api = SK.api, fb = SK.fb;
   var qp = function (k) { return new URLSearchParams(location.search).get(k) || ""; };
+  var customId = qp("custom");
   var savedCtx = null;
   try { savedCtx = JSON.parse(sessionStorage.getItem("sk_pdf_ctx") || "null"); } catch (e) { savedCtx = null; }
   var courseId = qp("course") || qp("courseId") || (savedCtx && savedCtx.courseId) || "";
   var contentId = qp("content") || qp("contentId") || (savedCtx && savedCtx.contentId) || "";
   var vdcId = qp("vdc_id") || (savedCtx && savedCtx.vdcId) || "";
   var user = null, pdfUrl = "", pdf = null, page = 1, scale = null, lastPageSave = 0;
+  var customParentId = "";
+  var customBackUrl = "";
   /* Title comes from the grid link, else the cached list item, else the
      backend payload (PDF URLs carry the real filename). */
   var cachedItem = null;
@@ -125,7 +128,7 @@
   ui.boot({ status: "Opening notes…" }).catch(function () {});
   ui.nav(); ui.telegram(); ui.telegramNag();
   document.getElementById("back-btn").addEventListener("click", function () {
-    location.href = SK.ui.courseUrl("", courseId);
+    location.href = customBackUrl || SK.ui.courseUrl("", courseId);
   });
   if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
@@ -134,6 +137,11 @@
   async function boot(forceRefresh) {
     user = await fb.currentUser().catch(function () { return null; });
     if (!user) {
+      if (customId) {
+        var customNext = "pdf.html?custom=" + encodeURIComponent(customId);
+        setTimeout(function () { location.href = "login.html?next=" + encodeURIComponent(customNext); }, 800);
+        return;
+      }
       var ok = await api.isFreePreview(courseId, contentId).catch(function () { return false; });
       if (!ok) {
         ui.toast("Sign in required", "First document is free — sign in for the rest");
@@ -144,18 +152,48 @@
         return;
       }
     }
-    var key;
-    try { key = await fb.mintKey(); }
-    catch (e) { fail("Playback keys need the backend + Firebase."); return; }
     var d;
-    try {
-      var headers = await fb.authHeaders().catch(function () { return {}; });
-      d = await api.play(courseId, contentId, key.key, key.deviceId, headers, vdcId, hintedTitle, !!forceRefresh);
-    }
-    catch (e) {
-      var auth = e.status === 401 || /sign in|auth|session/i.test(String(e.message || ""));
-      fail(auth ? "Your session ended — sign in again to open this document." : (e.message || "The document link expired. Get a fresh link below."));
-      return;
+    if (customId) {
+      try {
+        var customResult = await api.customLesson(customId);
+        var customLesson = customResult && customResult.lesson;
+        if (!customLesson || customLesson.active === false ||
+            (customLesson.contentType !== "pdf" && Number(customLesson.fileType) !== 1)) {
+          fail("This PDF note could not be found.");
+          return;
+        }
+        courseId = String(customLesson.courseId || "");
+        contentId = String(customLesson.id || customId);
+        customParentId = String(customLesson.parentId || "");
+        hintedTitle = String(customLesson.title || "PDF notes");
+        setDrawKey();
+        d = {
+          title: hintedTitle,
+          file_url: customLesson.contentUrl || customLesson.pdfUrl || customLesson.videoUrl || "",
+          file_type: 1
+        };
+        if (!d.file_url || new URL(d.file_url).protocol !== "https:") {
+          fail("This PDF note has an invalid or insecure URL.");
+          return;
+        }
+        setCustomBackUrl();
+      } catch (e) {
+        fail(e.message || "Could not load this PDF note.");
+        return;
+      }
+    } else {
+      var key;
+      try { key = await fb.mintKey(); }
+      catch (e) { fail("Playback keys need the backend + Firebase."); return; }
+      try {
+        var headers = await fb.authHeaders().catch(function () { return {}; });
+        d = await api.play(courseId, contentId, key.key, key.deviceId, headers, vdcId, hintedTitle, !!forceRefresh);
+      }
+      catch (e) {
+        var auth = e.status === 401 || /sign in|auth|session/i.test(String(e.message || ""));
+        fail(auth ? "Your session ended — sign in again to open this document." : (e.message || "The document link expired. Get a fresh link below."));
+        return;
+      }
     }
     /* Only hand off to the video player when the source really is a video.
        A null file_type (videos come from /vc/{vdc_id}) must NOT bounce PDFs. */
@@ -213,6 +251,27 @@
       fail("Could not render this document — tap Retry, or use Download.");
     }
   }
+  function setCustomBackUrl() {
+    customBackUrl = SK.ui.courseUrl("", courseId);
+    if (!customParentId) return;
+    api.custom(courseId, "", true).then(function (result) {
+      var lessons = result && Array.isArray(result.lessons) ? result.lessons : [];
+      var byId = new Map(lessons.map(function (item) { return [String(item.id), item]; }));
+      var path = [], parentId = customParentId, seen = new Set();
+      while (parentId && !seen.has(parentId)) {
+        seen.add(parentId);
+        var parent = byId.get(parentId);
+        if (!parent || parent.kind !== "folder") break;
+        path.unshift(parentId);
+        parentId = String(parent.parentId || "");
+      }
+      if (path.length) {
+        var back = new URL(SK.ui.courseUrl("", courseId), location.origin);
+        back.searchParams.set("customPath", path.join("/"));
+        customBackUrl = back.pathname + back.search;
+      }
+    }).catch(function () {});
+  }
   function fail(msg) {
     console.error("[PDF] Failed:", msg);
     var stage = document.getElementById("pdf-stage");
@@ -264,7 +323,11 @@
      and a draw layer per page saved to THIS device's localStorage. */
   var rendered = {}, pageDims = {}, drawData = {}, drawOn = false, drawColor = "#111111", drawW = 4;
   var drawKey = "sk_pdf_draw_" + courseId + "_" + contentId;
-  try { drawData = JSON.parse(localStorage.getItem(drawKey) || "{}") || {}; } catch (e) { drawData = {}; }
+  function setDrawKey() {
+    drawKey = "sk_pdf_draw_" + courseId + "_" + contentId;
+    try { drawData = JSON.parse(localStorage.getItem(drawKey) || "{}") || {}; } catch (e) { drawData = {}; }
+  }
+  setDrawKey();
   function saveDraw() {
     try { localStorage.setItem(drawKey, JSON.stringify(drawData)); } catch (e) {
       try {

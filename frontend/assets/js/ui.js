@@ -8,6 +8,7 @@ window.SK.ui = (function () {
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var shellReady = false, shellUser = null, shellAdmin = false;
+  var profileEffectMap = null, profileEffectLoad = null;
   var PAGE = (function () {
     try {
       if (/^\/course\/[^/]+\/?$/.test(location.pathname)) return "content.html";
@@ -43,11 +44,45 @@ window.SK.ui = (function () {
       serif: "Georgia, 'Times New Roman', serif", rounded: "'Nunito', system-ui, sans-serif",
       display: "var(--font-display)"
     };
-    var effect = ["gold", "ice", "rose"].indexOf(style.profileEffect) >= 0 ? style.profileEffect : "";
-    ["gold", "ice", "rose"].forEach(function (name) { el.classList.remove("profile-effect-" + name); });
+    var effectId = String(style.profileEffect || "none");
+    var effect = ["gold", "ice", "rose"].indexOf(effectId) >= 0 ? effectId : "";
+    var customEffect = profileEffectMap && profileEffectMap[effectId];
+    ["gold", "ice", "rose", "custom", "shimmer", "glow", "static"].forEach(function (name) {
+      el.classList.remove("profile-effect-" + name);
+    });
+    el.style.removeProperty("--profile-effect-start");
+    el.style.removeProperty("--profile-effect-highlight");
+    el.style.removeProperty("--profile-effect-end");
     el.style.fontFamily = fonts[style.profileFont] || fonts.default;
     el.style.color = /^#[0-9a-f]{6}$/i.test(String(style.nameColor || "")) ? style.nameColor : "";
-    if (effect) el.classList.add("profile-effect-" + effect);
+    if (effect) {
+      el.classList.add("profile-effect-" + effect);
+    } else if (customEffect) {
+      el.style.setProperty("--profile-effect-start", customEffect.startColor);
+      el.style.setProperty("--profile-effect-highlight", customEffect.highlightColor);
+      el.style.setProperty("--profile-effect-end", customEffect.endColor);
+      el.classList.add("profile-effect-custom", "profile-effect-" + customEffect.animation);
+    } else if (effectId !== "none" && !profileEffectMap && window.SK.api && window.SK.api.profileEffects) {
+      if (!profileEffectLoad) {
+        profileEffectLoad = window.SK.api.profileEffects().then(function (effects) {
+          profileEffectMap = {};
+          effects.forEach(function (item) {
+            if (item && item.id && /^#[0-9a-f]{6}$/i.test(item.startColor || "") &&
+                /^#[0-9a-f]{6}$/i.test(item.highlightColor || "") &&
+                /^#[0-9a-f]{6}$/i.test(item.endColor || "") &&
+                ["shimmer", "glow", "static"].indexOf(item.animation) >= 0) {
+              profileEffectMap[item.id] = item;
+            }
+          });
+        }).catch(function (error) {
+          console.error("Could not load premium name effects", error);
+          profileEffectMap = {};
+        }).then(function () { profileEffectLoad = null; });
+      }
+      profileEffectLoad.then(function () {
+        if (document.contains(el)) applyProfileStyle(el, profile);
+      });
+    }
   }
   function courseSlug(title) {
     return String(title || "course").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")

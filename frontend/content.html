@@ -126,6 +126,19 @@
 
   try { titles = new Map(JSON.parse(sessionStorage.getItem("sk_titles_" + courseId) || "[]")); } catch (e) {}
   function saveTitles() { try { sessionStorage.setItem("sk_titles_" + courseId, JSON.stringify(Array.from(titles.entries()).slice(-60))); } catch (e) {} }
+  function customFolderUrl(path) {
+    var url = new URL(ui.courseUrl(info.title, courseId), location.origin);
+    url.searchParams.delete("path");
+    if (path.length) url.searchParams.set("customPath", path.join("/"));
+    else url.searchParams.delete("customPath");
+    return url.pathname + url.search + url.hash;
+  }
+  function isPdfLesson(lesson) {
+    if (!lesson) return false;
+    if (lesson.contentType === "pdf" || lesson.kind === "pdf" || lesson.sourceType === "pdf" || Number(lesson.fileType) === 1) return true;
+    var url = lesson.contentUrl || lesson.pdfUrl || lesson.videoUrl || "";
+    try { return new URL(url, location.href).pathname.toLowerCase().endsWith(".pdf"); } catch (e) { return false; }
+  }
 
   fb.currentUser().then(function (u) { user = u; ui.authArea(); if (courseId) markFree(); }).catch(function () { ui.authArea(); if (courseId) markFree(); });
 
@@ -193,13 +206,6 @@
         location.href = ui.courseUrl(info.title, courseId, p);
       });
       bs.appendChild(b);
-    }
-    function customFolderUrl(path) {
-      var url = new URL(ui.courseUrl(info.title, courseId), location.origin);
-      url.searchParams.delete("path");
-      if (path.length) url.searchParams.set("customPath", path.join("/"));
-      else url.searchParams.delete("customPath");
-      return url.pathname + url.search + url.hash;
     }
   }
 
@@ -316,17 +322,24 @@
         if (c.active === false) return;
         var isFolder = c.kind === "folder";
         var isLive = c.isLive === true || (c.isLive === undefined && c.kind === "live");
+        var isPdf = isPdfLesson(c);
+        var actionLabel = isFolder ? "Open folder →" : (isPdf ? "Read PDF →" : "Watch →");
+        var cardLabel = isFolder ? "CUSTOM FOLDER" : (isPdf ? "PDF NOTES" : (isLive ? "LIVE NOW" : "CUSTOM LESSON"));
         var el = document.createElement("article");
         el.className = "bcard anim-rise"; el.style.setProperty("--d", Math.min(i * 0.04, 0.4) + "s");
         el.style.cursor = "pointer"; el.tabIndex = 0;
-        el.innerHTML = '<div class="thumb" style="display:grid;place-items:center;font-size:1.1rem;min-height:120px" aria-hidden="true">' + (isFolder ? "FOLDER" : (isLive ? "LIVE" : "LESSON")) + '</div>' +
-          '<div class="body"><div class="meta">' + (isFolder ? "CUSTOM FOLDER" : (isLive ? "LIVE NOW" : "CUSTOM LESSON")) + '</div><h3></h3>' +
-          '<div><span class="mono" style="font-size:.75rem;color:var(--primary-dark)">' + (isFolder ? "Open folder →" : "Watch →") + '</span></div></div>';
+        el.innerHTML = '<div class="thumb" style="display:grid;place-items:center;font-size:1.1rem;min-height:120px" aria-hidden="true">' + (isFolder ? "FOLDER" : (isPdf ? "PDF" : (isLive ? "LIVE" : "LESSON"))) + '</div>' +
+          '<div class="body"><div class="meta"></div><h3></h3>' +
+          '<div><span class="mono" style="font-size:.75rem;color:var(--primary-dark)"></span></div></div>';
+        el.querySelector(".meta").textContent = cardLabel;
         el.querySelector("h3").textContent = c.title || "Lesson";
+        el.querySelector(".mono").textContent = actionLabel;
         function open() {
           if (isFolder) {
             customTitles.set(String(c.id), c.title || "Folder");
             location.href = customFolderUrl(customPathIds.concat([c.id]));
+          } else if (isPdf) {
+            location.href = "pdf.html?custom=" + encodeURIComponent(c.id);
           } else {
             location.href = "watch.html?id=" + encodeURIComponent(c.id);
           }
@@ -379,7 +392,7 @@
       var customLessons = Array.isArray(customResult) ? customResult : (customResult && customResult.lessons) || [];
       customLive = customLessons.filter(function (lesson) {
         var state = lesson.liveState || (lesson.isLive === true ? "live" : "none");
-        return (liveTab === "1" && state === "live") || (liveTab === "2" && state === "completed");
+        return !isPdfLesson(lesson) && ((liveTab === "1" && state === "live") || (liveTab === "2" && state === "completed"));
       });
     } catch (e) {
       console.error("Could not load custom live lessons", e);

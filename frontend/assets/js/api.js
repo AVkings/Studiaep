@@ -323,6 +323,28 @@ window.SK.api = (function () {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
     return req("POST", "/api/auth/customize", { headers: headers, body: payload || {}, timeout: 12000 });
   }
+  var profileEffectsCache = null;
+  async function profileEffects(includeInactive, force) {
+    if (!includeInactive && !force && profileEffectsCache) return profileEffectsCache;
+    var headers = includeInactive && window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
+    var result = await req("GET", "/api/auth/profile-effects", {
+      params: includeInactive ? { all: "1" } : {},
+      headers: headers,
+      timeout: 12000
+    });
+    if (!includeInactive) profileEffectsCache = result.effects || [];
+    return result.effects || [];
+  }
+  async function manageProfileEffect(payload) {
+    var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
+    var result = await req("POST", "/api/auth/profile-effects", {
+      headers: headers,
+      body: payload || {},
+      timeout: 12000
+    });
+    profileEffectsCache = null;
+    return result;
+  }
   async function contentFeedback(action, payload) {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
     return req("POST", "/api/auth/feedback", {
@@ -410,7 +432,7 @@ window.SK.api = (function () {
 
   return {
     request: req, ensureSite: ensureSite, getConfig: getConfig, catalog: catalog, allBatches: allBatches,
-    content: content, play: play, live: live, liveSchedule: liveSchedule, session: session, trial: trial, customize: customize, contentFeedback: contentFeedback, appPresence: appPresence, like: like, custom: custom, customLesson: customLesson, customAdmin: customAdmin, qr: qr,
+    content: content, play: play, live: live, liveSchedule: liveSchedule, session: session, trial: trial, customize: customize, profileEffects: profileEffects, manageProfileEffect: manageProfileEffect, contentFeedback: contentFeedback, appPresence: appPresence, like: like, custom: custom, customLesson: customLesson, customAdmin: customAdmin, qr: qr,
     sendOtp: sendOtp, verifyOtp: verifyOtp, isAdmin: isAdmin, createTelegramLink: createTelegramLink,
     updateLeaderboardProfile: updateLeaderboardProfile, suspendLeaderboardUser: suspendLeaderboardUser,
     updateSubscriptionPlan: updateSubscriptionPlan,

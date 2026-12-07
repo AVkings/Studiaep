@@ -37,22 +37,36 @@
   </nav>
 </header>
 
-<main class="page" id="main"><div class="wrap">
+<main class="page" id="main"><div class="wrap wide">
   <div class="page-head">
     <span class="kicker">Restricted</span>
     <h1>Admin Dashboard</h1>
     <p>Users, moderation, announcements, messages and releases.</p>
   </div>
 
-  <div class="bento">
-    <section class="panel span-3 anim-rise"><span class="kicker">Users</span><div class="stat-num"><span id="st-total">—</span></div></section>
-    <section class="panel span-3 anim-rise" style="--d:.04s"><span class="kicker">Online now</span><div class="stat-num"><span id="st-online">—</span></div></section>
-    <section class="panel span-3 anim-rise" style="--d:.08s"><span class="kicker">Banned</span><div class="stat-num"><span id="st-banned">—</span></div></section>
-    <section class="panel span-3 anim-rise" style="--d:.12s"><span class="kicker">Active subs</span><div class="stat-num"><span id="st-subs">—</span></div></section>
-    <section class="panel span-3 anim-rise"><span class="kicker">App users seen</span><div class="stat-num"><span id="st-app-users">—</span></div></section>
-    <section class="panel span-3 anim-rise"><span class="kicker">App online</span><div class="stat-num"><span id="st-app-online">—</span></div></section>
+  <div class="admin-shell">
+    <aside class="admin-sidebar" aria-label="Admin sections">
+      <a class="admin-link" href="#overview" data-sec-link="overview"><span aria-hidden="true">◧</span> Overview</a>
+      <a class="admin-link" href="#users" data-sec-link="users"><span aria-hidden="true">☰</span> Users</a>
+      <a class="admin-link" href="#content" data-sec-link="content"><span aria-hidden="true">▤</span> Content</a>
+      <a class="admin-link" href="#comms" data-sec-link="comms"><span aria-hidden="true">✉</span> Comms</a>
+      <a class="admin-link" href="#inbox" data-sec-link="inbox"><span aria-hidden="true">▣</span> Inbox</a>
+      <a class="admin-link" href="#community" data-sec-link="community"><span aria-hidden="true">◎</span> Community</a>
+      <a class="admin-link" href="#api" data-sec-link="api"><span aria-hidden="true">⚿</span> API clients</a>
+      <div class="admin-side-foot mono muted">StudiKitEZ<br>v2 console</div>
+    </aside>
+    <div class="admin-content">
+      <div class="admin-sec-head" id="admin-sec-head"><h2>Overview</h2><p>Live signals at a glance.</p></div>
 
-    <section class="panel span-6 anim-rise" aria-label="Live now">
+  <div class="bento">
+    <section data-sec="overview" class="panel span-3 anim-rise"><span class="kicker">Users</span><div class="stat-num"><span id="st-total">—</span></div></section>
+    <section data-sec="overview" class="panel span-3 anim-rise" style="--d:.04s"><span class="kicker">Online now</span><div class="stat-num"><span id="st-online">—</span></div></section>
+    <section data-sec="overview" class="panel span-3 anim-rise" style="--d:.08s"><span class="kicker">Banned</span><div class="stat-num"><span id="st-banned">—</span></div></section>
+    <section data-sec="overview" class="panel span-3 anim-rise" style="--d:.12s"><span class="kicker">Active subs</span><div class="stat-num"><span id="st-subs">—</span></div></section>
+    <section data-sec="overview" class="panel span-3 anim-rise"><span class="kicker">App users seen</span><div class="stat-num"><span id="st-app-users">—</span></div></section>
+    <section data-sec="overview" class="panel span-3 anim-rise"><span class="kicker">App online</span><div class="stat-num"><span id="st-app-online">—</span></div></section>
+
+    <section data-sec="overview" class="panel span-6 anim-rise" aria-label="Live now">
       <div class="row-head" style="justify-content:space-between">
         <span class="kicker" style="margin:0"> Live now <span id="presence-count" class="muted"></span></span>
         <button class="btn btn-ghost btn-sm" id="presence-reload">Reload</button>
@@ -62,7 +76,7 @@
       <p class="mono muted" style="font-size:.62rem;margin:.7rem 0 0">Auto-refreshes every 8 seconds · heartbeat 15s</p>
     </section>
 
-    <section class="panel span-6 anim-rise" aria-label="App users">
+    <section data-sec="overview" class="panel span-6 anim-rise" aria-label="App users">
       <div class="row-head" style="justify-content:space-between">
         <span class="kicker" style="margin:0">App activity <span id="app-user-count" class="muted"></span></span>
         <button class="btn btn-ghost btn-sm" id="app-user-reload">Reload</button>
@@ -72,7 +86,7 @@
       <div id="app-user-empty" class="muted" style="font-size:.8rem;display:none">No authenticated app sessions recorded yet.</div>
     </section>
 
-    <section class="panel span-6 anim-rise" style="--d:.05s" aria-label="All users">
+    <section data-sec="users" class="panel span-6 anim-rise" style="--d:.05s" aria-label="All users">
       <div class="row-head" style="justify-content:space-between">
         <span class="kicker" style="margin:0">All users <span id="user-count" class="muted"></span></span>
         <div style="display:flex;gap:.4rem">
@@ -90,7 +104,7 @@
       <div style="text-align:center;margin-top:.5rem"><button class="btn btn-ghost btn-sm" id="more-btn" style="display:none">Load more</button></div>
     </section>
 
-    <section class="panel span-6 anim-rise" aria-label="Send announcement">
+    <section data-sec="comms" class="panel span-6 anim-rise" aria-label="Send announcement">
       <span class="kicker">Send announcement</span>
       <input class="input" id="ann-title" placeholder="Title — e.g. New batch added!" style="margin-bottom:.5rem;font-size:.85rem" />
       <textarea class="input" id="ann-body" rows="2" placeholder="Message…" style="margin-bottom:.5rem;font-size:.85rem"></textarea>
@@ -107,7 +121,7 @@
       </div>
     </section>
 
-    <section class="panel span-6 anim-rise" aria-label="Course content">
+    <section data-sec="content" class="panel span-6 anim-rise" aria-label="Course content">
       <span class="kicker">Course content</span>
       <p class="muted" style="font-size:.78rem;margin:.2rem 0 .6rem">Add a lesson to any batch. YouTube is embedded using its supported player; HTTPS MP4, WebM and HLS links play in the StudiKitEZ player.</p>
       <input class="input" id="cc-course" placeholder="Batch / course id — e.g. 123" style="margin-bottom:.5rem;font-size:.85rem" />
@@ -117,10 +131,13 @@
         <button class="btn btn-secondary btn-sm" id="cc-folder">Create folder</button>
         <button class="btn btn-primary btn-sm" id="cc-add">Publish lesson</button>
       </div>
-      <select class="input" id="cc-source" style="margin-bottom:.5rem;font-size:.85rem"><option value="youtube">YouTube</option><option value="other">Other video source</option></select>
+      <select class="input" id="cc-type" style="margin-bottom:.5rem;font-size:.85rem"><option value="video">Video lesson</option><option value="pdf">PDF notes</option></select>
+      <div id="cc-video-options">
+        <select class="input" id="cc-source" style="margin-bottom:.5rem;font-size:.85rem"><option value="youtube">YouTube</option><option value="other">Other video source</option></select>
+        <input class="input" id="cc-fallback" placeholder="After live ends: recording URL (optional)" style="margin-bottom:.5rem;font-size:.85rem" />
+        <label style="display:flex;align-items:center;gap:.5rem;font-size:.85rem;margin:.3rem 0 .7rem"><input type="checkbox" id="cc-live" /> Currently live</label>
+      </div>
       <input class="input" id="cc-url" placeholder="HTTPS video URL" style="margin-bottom:.5rem;font-size:.85rem" />
-      <input class="input" id="cc-fallback" placeholder="After live ends: recording URL (optional)" style="margin-bottom:.5rem;font-size:.85rem" />
-      <label style="display:flex;align-items:center;gap:.5rem;font-size:.85rem;margin:.3rem 0 .7rem"><input type="checkbox" id="cc-live" /> Currently live</label>
       <button class="btn btn-danger btn-sm" id="cc-delete-course" style="margin-top:.25rem">Delete all StudiKitEZ content in this batch</button>
       <p class="muted" style="font-size:.72rem;margin:.35rem 0 0">This removes only folders and lessons added here; it does not delete the upstream course.</p>
       <div style="margin-top:1rem">
@@ -129,7 +146,25 @@
       </div>
     </section>
 
-    <section class="panel span-6 anim-rise" style="--d:.05s" aria-label="Message a user">
+    <section data-sec="content" class="panel span-6 anim-rise" aria-label="Premium name effects">
+      <span class="kicker">Premium name effects</span>
+      <p class="muted" style="font-size:.76rem;margin:.25rem 0 .65rem">Create safe, reusable styles for premium members. Effects use validated colours and built-in animation presets; arbitrary code is never stored or run.</p>
+      <input class="input" id="effect-name" maxlength="40" placeholder="Effect name — e.g. Aurora" style="font-size:.84rem;margin-bottom:.5rem" />
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem">
+        <label class="field" style="font-size:.72rem">Start<input class="input" id="effect-start" type="color" value="#274bdb" /></label>
+        <label class="field" style="font-size:.72rem">Highlight<input class="input" id="effect-highlight" type="color" value="#b7e5ff" /></label>
+        <label class="field" style="font-size:.72rem">End<input class="input" id="effect-end" type="color" value="#7257e8" /></label>
+      </div>
+      <select class="input" id="effect-animation" style="font-size:.84rem;margin:.5rem 0">
+        <option value="shimmer">Shimmer</option>
+        <option value="glow">Glow</option>
+        <option value="static">Static gradient</option>
+      </select>
+      <button class="btn btn-primary btn-sm" id="effect-create">Create effect</button>
+      <div id="effect-list" style="display:flex;flex-direction:column;gap:.45rem;margin-top:.8rem"></div>
+    </section>
+
+    <section data-sec="comms" class="panel span-6 anim-rise" style="--d:.05s" aria-label="Message a user">
       <span class="kicker">Message a user</span>
       <input class="input" id="msg-q" placeholder="Search user to message…" style="font-size:.85rem;margin-bottom:.5rem" />
       <div id="msg-results" style="display:flex;flex-direction:column;gap:.35rem;max-height:9rem;overflow-y:auto"></div>
@@ -162,7 +197,7 @@
       <p class="mono muted" style="font-size:.62rem;margin:.7rem 0 0">General → lands in their Messages page as a notification. Force → remains active until you release or delete it.</p>
     </section>
 
-    <section class="panel span-6 anim-rise" aria-label="Active force messages">
+    <section data-sec="comms" class="panel span-6 anim-rise" aria-label="Active force messages">
       <div class="row-head" style="justify-content:space-between">
         <span class="kicker" style="margin:0">Active force messages <span id="force-live-count" class="muted"></span></span>
         <button class="btn btn-ghost btn-sm" id="force-list-reload">Reload</button>
@@ -171,7 +206,7 @@
       <div id="force-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.6rem"><span class="muted" style="font-size:.78rem">Loading…</span></div>
     </section>
 
-    <section class="panel span-6 anim-rise" aria-label="Notices">
+    <section data-sec="comms" class="panel span-6 anim-rise" aria-label="Notices">
       <div class="row-head" style="justify-content:space-between"><span class="kicker" style="margin:0">Team notices</span><button class="btn btn-ghost btn-sm" id="nt-reload">Reload</button></div>
       <p class="sub" style="margin-top:.5rem">Notices appear in every user's notification bell. Target everyone or one user, with a timer and view limit.</p>
       <input class="input" id="nt-title" placeholder="Notice title" style="font-size:.84rem;margin-top:.6rem" />
@@ -187,7 +222,7 @@
       <div id="nt-list" style="display:flex;flex-direction:column;gap:.4rem;margin-top:.7rem;max-height:16rem;overflow-y:auto"></div>
     </section>
 
-    <section class="panel span-6 anim-rise" aria-label="Moderation">
+    <section data-sec="users" class="panel span-6 anim-rise" aria-label="Moderation">
       <div class="row-head" style="justify-content:space-between">
         <span class="kicker" style="margin:0"> Moderation <span id="mod-count" class="muted"></span></span>
         <button class="btn btn-ghost btn-sm" id="mod-reload">Reload</button>
@@ -202,7 +237,7 @@
       </div>
     </section>
 
-    <section class="panel span-6 anim-rise" style="--d:.05s" aria-label="Contact inbox">
+    <section data-sec="inbox" class="panel span-6 anim-rise" style="--d:.05s" aria-label="Contact inbox">
       <div class="row-head" style="justify-content:space-between">
         <span class="kicker" style="margin:0"> Contact inbox <span id="inbox-count" class="muted"></span></span>
         <button class="btn btn-ghost btn-sm" id="inbox-reload">Reload</button>
@@ -210,7 +245,7 @@
       <div id="inbox-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem"></div>
     </section>
 
-    <section class="panel span-6 anim-rise" style="--d:.05s" aria-label="Lecture feedback">
+    <section data-sec="inbox" class="panel span-6 anim-rise" style="--d:.05s" aria-label="Lecture feedback">
       <div class="row-head" style="justify-content:space-between">
         <span class="kicker" style="margin:0">Feedback <span id="fb-count" class="muted"></span></span>
         <button class="btn btn-ghost btn-sm" id="fb-reload">Reload</button>
@@ -218,7 +253,7 @@
       <div id="fb-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem;max-height:22rem;overflow-y:auto"></div>
     </section>
 
-    <section class="panel span-6 anim-rise" aria-label="App versions">
+    <section data-sec="content" class="panel span-6 anim-rise" aria-label="App versions">
       <span class="kicker">App versions</span>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem">
         <input class="input" id="v-name" placeholder="Name (StudiKitEZ)" style="font-size:.82rem" />
@@ -232,13 +267,54 @@
       <div id="v-list" style="margin-top:.9rem;display:flex;flex-direction:column;gap:.4rem"></div>
     </section>
 
-    <section class="panel span-6 anim-rise" style="--d:.05s" aria-label="Pending referrals">
+    <section data-sec="community" class="panel span-6 anim-rise" style="--d:.05s" aria-label="Pending referrals">
       <div class="row-head" style="justify-content:space-between">
         <span class="kicker" style="margin:0">Pending referrals <span id="ref-count" class="muted"></span></span>
         <button class="btn btn-ghost btn-sm" id="ref-reload">Reload</button>
       </div>
       <div id="ref-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem"></div>
     </section>
+
+    <section data-sec="api" class="panel span-6 anim-rise" aria-label="API clients">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">API clients <span id="api-count" class="muted"></span></span>
+        <button class="btn btn-ghost btn-sm" id="api-refresh">Reload</button>
+      </div>
+      <p class="sub" style="margin-top:.45rem">Each client is a partner website. Only the domains you enter can use its key; localhost is always allowed for testing. No public signup exists.</p>
+      <div style="display:grid;gap:.5rem;margin-top:.7rem">
+        <input class="input" id="api-name" maxlength="80" placeholder="Client name — e.g. Physics Hub" style="font-size:.85rem" />
+        <input class="input" id="api-hosts" placeholder="Domains, comma separated — example.com, www.example.com" style="font-size:.85rem" />
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem">
+          <input class="input" id="api-quota" type="number" min="100" max="1000000" value="20000" placeholder="Daily quota" style="font-size:.85rem" />
+          <input class="input" id="api-allow" placeholder="Batch ids (blank = whole catalog)" style="font-size:.85rem" />
+        </div>
+        <button class="btn btn-primary btn-sm" id="api-create">Create client key</button>
+      </div>
+      <div id="api-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.9rem">
+        <span class="muted" style="font-size:.78rem">Loading…</span>
+      </div>
+    </section>
+
+    <section data-sec="api" class="panel span-6 anim-rise" aria-label="Client detail" style="--d:.05s">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">Client detail <span id="api-detail-name" class="muted"></span></span>
+        <button class="btn btn-ghost btn-sm" id="api-detail-close" style="display:none">Close</button>
+      </div>
+      <p class="sub" style="margin-top:.45rem">Select a client above. Tenant admins are read-only: they see their own users, messages and usage, nothing else.</p>
+      <div id="api-detail" class="muted" style="font-size:.8rem;margin-top:.6rem">No client selected.</div>
+      <div id="api-admin-box" style="display:none;margin-top:.9rem;border-top:1px solid var(--line);padding-top:.7rem">
+        <span class="kicker">Tenant admin</span>
+        <p class="sub" style="margin:.25rem 0 .5rem">Paste the user id of the person who should spectate this client. They cannot ban, delete or post as admin.</p>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+          <input class="input" id="api-admin-uid" list="api-user-list" placeholder="User id or search a user" style="font-size:.82rem;flex:1;min-width:12rem" />
+          <datalist id="api-user-list"></datalist>
+          <button class="btn btn-secondary btn-sm" id="api-admin-assign">Assign</button>
+          <button class="btn btn-ghost btn-sm" id="api-admin-clear">Clear</button>
+        </div>
+      </div>
+    </section>
+  </div>
+    </div>
   </div>
 </div></main>
 
@@ -262,7 +338,9 @@
     me = r.user;
     var raw = fb.raw(); F = raw.S._fs; db = raw.S.sDb;
     ui.nav(); ui.authArea();
-    loadUsers(); loadAnns(); loadNotices(); loadPresence(); loadAppUsers(); loadMod(); loadInbox(); loadRefs(); loadVersions(); loadFeedback(); loadForceList(); loadCustom();
+    loadUsers(); loadAnns(); loadNotices(); loadPresence(); loadAppUsers(); loadMod(); loadInbox(); loadRefs(); loadVersions(); loadFeedback(); loadForceList(); loadCustom(); loadProfileEffects();
+    // Re-run section routing after auth so ?/#api loads with an admin token.
+    showSection(String(location.hash || "#overview").slice(1));
     if (typeof fb.watchForceList === "function") {
       forceUnsubscribe = fb.watchForceList(function (rows) {
         if (!rows) {
@@ -787,22 +865,28 @@
         el.className = "row-card";
         el.style.padding = ".55rem .75rem";
         var isFolder = c.kind === "folder";
+        var isPdf = c.contentType === "pdf" || Number(c.fileType) === 1;
         el.innerHTML = '<div style="font-weight:700;font-size:.85rem"></div><div class="mono muted" style="font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>' +
           '<div class="act-bar"><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener">Preview</a><button class="btn btn-ghost btn-sm" data-a="del">Delete</button></div>';
         el.querySelector("div").textContent = c.title || "(no title)";
         var isLive = c.isLive === true || (c.isLive === undefined && c.kind === "live");
-        el.querySelectorAll("div")[1].textContent = (isFolder ? "FOLDER" : (isLive ? "LIVE NOW" : "VIDEO")) +
+        var contentUrl = c.contentUrl || c.videoUrl || c.pdfUrl || "";
+        var isPdf = c.contentType === "pdf" || c.kind === "pdf" || c.sourceType === "pdf" ||
+          Number(c.fileType) === 1 || /\.pdf(?:$|[?#])/i.test(contentUrl);
+        el.querySelectorAll("div")[1].textContent = (isFolder ? "FOLDER" : (isPdf ? "PDF NOTES" : (isLive ? "LIVE NOW" : "VIDEO"))) +
           " · batch " + (c.courseId || "—") + (c.parentId ? " · nested" : "") +
-          (isFolder ? "" : " · " + (c.sourceType || "legacy") + " · " + (c.videoUrl || ""));
+          (isFolder ? "" : " · " + (isPdf ? "PDF" : (c.sourceType || "legacy")) + " · " + contentUrl);
         var preview = el.querySelector("a");
         if (isFolder) {
           preview.textContent = "Folder";
           preview.removeAttribute("href");
           preview.removeAttribute("target");
+        } else if (isPdf) {
+          preview.href = "pdf.html?custom=" + encodeURIComponent(c.id);
         } else {
           preview.href = "watch.html?id=" + encodeURIComponent(c.id);
         }
-        if (!isFolder) {
+        if (!isFolder && !isPdf) {
           var liveButton = document.createElement("button");
           liveButton.className = "btn btn-ghost btn-sm";
           liveButton.textContent = isLive ? "Mark ended" : "Mark live";
@@ -830,6 +914,11 @@
     }
   }
   document.getElementById("cc-course").addEventListener("change", loadCustom);
+  document.getElementById("cc-type").addEventListener("change", function () {
+    var isPdf = this.value === "pdf";
+    document.getElementById("cc-video-options").style.display = isPdf ? "none" : "";
+    document.getElementById("cc-url").placeholder = isPdf ? "HTTPS PDF URL" : "HTTPS video URL";
+  });
   document.getElementById("cc-folder").addEventListener("click", async function () {
     var courseId = document.getElementById("cc-course").value.trim();
     var title = document.getElementById("cc-title").value.trim();
@@ -855,17 +944,81 @@
   if (ccAdd) ccAdd.addEventListener("click", async function () {
     var courseId = document.getElementById("cc-course").value.trim();
     var title = document.getElementById("cc-title").value.trim();
-    var videoUrl = document.getElementById("cc-url").value.trim();
+    var contentUrl = document.getElementById("cc-url").value.trim();
+    var contentType = document.getElementById("cc-type").value;
     var fallbackUrl = document.getElementById("cc-fallback").value.trim();
     var sourceType = document.getElementById("cc-source").value;
-    var isLive = document.getElementById("cc-live").checked;
-    if (!courseId || !title || !videoUrl) return ui.toast("Missing fields", "Batch, title and URL are required");
+    var isLive = contentType === "video" && document.getElementById("cc-live").checked;
+    if (!courseId || !title || !contentUrl) return ui.toast("Missing fields", "Batch, title and URL are required");
     try {
-      await api.customAdmin({ action: "create", courseId: courseId, title: title, videoUrl: videoUrl, fallbackUrl: fallbackUrl, sourceType: sourceType, isLive: isLive, parentId: document.getElementById("cc-parent").value });
-      ui.toast("Published", "Lesson is live in the course");
+      await api.customAdmin({
+        action: "create",
+        courseId: courseId,
+        title: title,
+        contentType: contentType,
+        contentUrl: contentUrl,
+        fallbackUrl: contentType === "video" ? fallbackUrl : "",
+        sourceType: contentType === "video" ? sourceType : "pdf",
+        isLive: isLive,
+        parentId: document.getElementById("cc-parent").value
+      });
+      ui.toast("Published", contentType === "pdf" ? "PDF notes are available in the course" : "Lesson is live in the course");
       document.getElementById("cc-title").value = ""; document.getElementById("cc-url").value = ""; document.getElementById("cc-fallback").value = ""; document.getElementById("cc-live").checked = false;
       loadCustom();
     } catch (e) { ui.toast("Failed", e.message || "Write denied"); }
+  });
+
+  async function loadProfileEffects() {
+    var host = document.getElementById("effect-list");
+    if (!host) return;
+    host.innerHTML = '<div class="muted" style="font-size:.75rem">Loading…</div>';
+    try {
+      var effects = await api.profileEffects(true, true);
+      host.innerHTML = effects.length ? "" : '<div class="muted" style="font-size:.75rem">No custom effects yet.</div>';
+      effects.forEach(function (effect) {
+        var row = document.createElement("div");
+        row.className = "row-card";
+        row.style.padding = ".55rem .75rem";
+        var colors = [effect.startColor, effect.highlightColor, effect.endColor]
+          .filter(function (color) { return /^#[0-9a-f]{6}$/i.test(color || ""); })
+          .join(" · ");
+        row.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem"><b></b><button class="btn btn-ghost btn-sm"></button></div><div class="mono muted" style="font-size:.65rem"></div>';
+        row.querySelector("b").textContent = effect.name || "Untitled effect";
+        row.querySelector("button").textContent = effect.active === false ? "Enable" : "Disable";
+        row.querySelectorAll("div")[1].textContent = colors + " · " + (effect.animation || "shimmer");
+        row.querySelector("button").addEventListener("click", async function () {
+          try {
+            await api.manageProfileEffect({ action: "set-active", id: effect.id, active: effect.active === false });
+            ui.toast("Updated", (effect.name || "Effect") + (effect.active === false ? " enabled" : " disabled"));
+            loadProfileEffects();
+          } catch (error) {
+            ui.toast("Failed", error.message || "Could not update effect");
+          }
+        });
+        host.appendChild(row);
+      });
+    } catch (error) {
+      host.innerHTML = '<div class="muted" style="font-size:.75rem">Could not load effects: ' + ui.esc(error.message || "request failed") + '</div>';
+    }
+  }
+  document.getElementById("effect-create").addEventListener("click", async function () {
+    var name = document.getElementById("effect-name").value.trim();
+    if (name.length < 2) return ui.toast("Name required", "Enter an effect name");
+    try {
+      await api.manageProfileEffect({
+        action: "create",
+        name: name,
+        startColor: document.getElementById("effect-start").value,
+        highlightColor: document.getElementById("effect-highlight").value,
+        endColor: document.getElementById("effect-end").value,
+        animation: document.getElementById("effect-animation").value
+      });
+      document.getElementById("effect-name").value = "";
+      ui.toast("Effect created", "Premium members can select it on their profile");
+      loadProfileEffects();
+    } catch (error) {
+      ui.toast("Failed", error.message || "Could not create effect");
+    }
   });
 
   /* ---------- team notices ---------- */
@@ -1156,6 +1309,213 @@
     }).catch(function () {});
   }
   document.getElementById("ref-reload").addEventListener("click", loadRefs);
+
+  /* ---------- admin section navigation ---------- */
+  var SEC_META = {
+    overview: ["Overview", "Live signals at a glance."],
+    users: ["Users", "Accounts, activity and moderation."],
+    content: ["Content", "Courses, lessons, effects and app releases."],
+    comms: ["Comms", "Announcements, notices and direct messages."],
+    inbox: ["Inbox", "Contact messages and lesson feedback."],
+    community: ["Community", "Referrals and community health."],
+    api: ["API clients", "Partner websites, domains, quotas and tenant admins."]
+  };
+  function showSection(name) {
+    if (!SEC_META[name]) name = "overview";
+    var panels = document.querySelectorAll("[data-sec]");
+    for (var i = 0; i < panels.length; i++) panels[i].hidden = panels[i].getAttribute("data-sec") !== name;
+    var links = document.querySelectorAll("[data-sec-link]");
+    for (var j = 0; j < links.length; j++) links[j].classList.toggle("active", links[j].getAttribute("data-sec-link") === name);
+    var head = document.getElementById("admin-sec-head");
+    if (head) {
+      head.querySelector("h2").textContent = SEC_META[name][0];
+      head.querySelector("p").textContent = SEC_META[name][1];
+    }
+    if (name === "api" && !apiLoaded) loadApiClients();
+  }
+  document.querySelectorAll("[data-sec-link]").forEach(function (a) {
+    a.addEventListener("click", function () { setTimeout(function () { showSection(a.getAttribute("data-sec-link")); }, 0); });
+  });
+  window.addEventListener("hashchange", function () { showSection(String(location.hash || "#overview").slice(1)); });
+
+  /* ---------- API clients (partner keys) ---------- */
+  var apiLoaded = false, apiClients = [], apiCurrent = "";
+
+  async function adminHeaders() {
+    try { return await fb.authHeaders(); } catch (e) { return {}; }
+  }
+
+  function renderApiClients() {
+    var list = document.getElementById("api-list");
+    if (!list) return;
+    document.getElementById("api-count").textContent = "(" + apiClients.length + ")";
+    if (!apiClients.length) {
+      list.innerHTML = '<div class="muted" style="font-size:.78rem">No client keys yet. Create one above — nothing is public until you do.</div>';
+      return;
+    }
+    list.innerHTML = "";
+    apiClients.forEach(function (c) {
+      var el = document.createElement("div");
+      el.className = "api-row" + (c.clientId === apiCurrent ? " is-active" : "");
+      var status = c.status === "active" ? '<span class="chip on">active</span>' : '<span class="chip">' + ui.esc(c.status || "paused") + "</span>";
+      el.innerHTML =
+        '<div class="row-head" style="justify-content:space-between;gap:.5rem">' +
+          '<div style="min-width:0;flex:1"><div class="api-name" style="font-weight:700;font-size:.85rem"></div>' +
+          '<div class="api-key muted"></div></div>' + status + "</div>" +
+        '<div class="mono muted" style="font-size:.64rem;margin-top:.35rem"></div>' +
+        '<div class="api-actions">' +
+          '<button class="btn btn-ghost btn-sm" data-a="select">Details</button>' +
+          '<button class="btn btn-ghost btn-sm" data-a="toggle">' + (c.status === "active" ? "Pause" : "Activate") + "</button>" +
+          '<button class="btn btn-ghost btn-sm" data-a="rotate">Rotate</button>' +
+          '<button class="btn btn-danger btn-sm" data-a="revoke">Revoke</button>' +
+        "</div>";
+      el.querySelector(".api-name").textContent = c.name || "(unnamed)";
+      el.querySelector(".api-key").textContent = c.clientId + " · " + (c.prefix || "");
+      el.querySelector(".mono.muted").textContent = "hosts: " + ((c.hosts || []).join(", ") || "none") +
+        " · used " + (c.usedToday || 0) + "/" + c.quota + " today" +
+        (c.tenantAdminUid ? " · tenant admin set" : "");
+      el.querySelector("[data-a='select']").addEventListener("click", function () { loadApiDetail(c.clientId); });
+      el.querySelector("[data-a='toggle']").addEventListener("click", function () {
+        apiPost({ action: "update", clientId: c.clientId, status: c.status === "active" ? "paused" : "active" });
+      });
+      el.querySelector("[data-a='rotate']").addEventListener("click", function () {
+        if (!confirm("Rotate " + (c.name || "this client") + "? Every signed-in user is logged out of the partner site.")) return;
+        apiPost({ action: "rotate", clientId: c.clientId });
+      });
+      el.querySelector("[data-a='revoke']").addEventListener("click", function () {
+        if (!confirm("Revoke " + (c.name || "this client") + "? The client stops working immediately.")) return;
+        apiPost({ action: "revoke", clientId: c.clientId });
+      });
+      list.appendChild(el);
+    });
+  }
+
+  async function loadApiClients() {
+    apiLoaded = true;
+    var list = document.getElementById("api-list");
+    if (list && !apiClients.length) list.innerHTML = '<span class="muted" style="font-size:.78rem">Loading…</span>';
+    try {
+      var r = await api.request("GET", "/api/partner/admin/clients", { headers: await adminHeaders(), timeout: 15000 });
+      apiClients = (r && r.clients) || [];
+      renderApiClients();
+    } catch (e) {
+      apiLoaded = false;
+      if (list) list.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn’t load clients: ' + ui.esc(e.message || "request failed") + "</div>";
+    }
+  }
+
+  async function apiPost(body) {
+    try {
+      await api.request("POST", "/api/partner/admin/clients", { headers: await adminHeaders(), body: body, timeout: 15000 });
+      ui.toast("Saved", "Client updated");
+      await loadApiClients();
+      if (apiCurrent) loadApiDetail(apiCurrent);
+    } catch (e) {
+      ui.toast("Failed", e.message || "Request failed");
+    }
+  }
+
+  async function loadApiDetail(clientId) {
+    apiCurrent = clientId;
+    renderApiClients();
+    var box = document.getElementById("api-detail");
+    var adminBox = document.getElementById("api-admin-box");
+    document.getElementById("api-detail-name").textContent = "";
+    box.innerHTML = '<span class="muted">Loading…</span>';
+    try {
+      var r = await api.request("GET", "/api/partner/admin/overview", {
+        params: { clientId: clientId }, headers: await adminHeaders(), timeout: 15000
+      });
+      var c = r.client || {}, q = r.quota || {}, s = r.stats || {};
+      document.getElementById("api-detail-name").textContent = c.name ? "— " + c.name : "";
+      document.getElementById("api-detail-close").style.display = "";
+      var pct = q.limit ? Math.min(100, Math.round((q.used || 0) / q.limit * 100)) : 0;
+      box.innerHTML =
+        '<div style="display:grid;gap:.55rem">' +
+          '<div class="mono muted" style="font-size:.68rem">' + ui.esc(c.clientId || "") + " · " + ui.esc(c.prefix || "") + " · " + ui.esc(c.status || "") + "</div>" +
+          '<div><div class="row-head" style="justify-content:space-between"><span style="font-size:.8rem">Today’s requests</span><span class="mono" style="font-size:.72rem">' + (q.used || 0) + " / " + (q.limit || 0) + '</span></div><div style="height:7px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:.3rem"><div style="height:100%;width:' + pct + '%;background:var(--primary)"></div></div></div>' +
+          '<div class="mono muted" style="font-size:.66rem">members ' + (s.members || 0) + " · messages " + (s.messages || 0) + " · support " + (s.support || 0) + "</div>" +
+        "</div>";
+      var adminBoxEl = document.getElementById("api-admin-box");
+      adminBoxEl.style.display = "";
+      document.getElementById("api-admin-uid").value = c.tenantAdminUid || "";
+      var dl = document.getElementById("api-user-list");
+      if (dl) {
+        dl.innerHTML = (users || []).slice(0, 300).map(function (u) {
+          var label = [u.displayName || u.email || u.id, u.id].filter(Boolean).join(" · ");
+          return '<option value="' + ui.esc(u.id) + '">' + ui.esc(label) + "</option>";
+        }).join("");
+      }
+
+      var extra = "";
+      if (Array.isArray(r.members) && r.members.length) {
+        extra += '<div style="margin-top:.8rem"><span class="kicker">Users</span><div style="display:flex;flex-direction:column;gap:.3rem;margin-top:.35rem">' +
+          r.members.slice(0, 12).map(function (m) {
+            return '<div class="row-head" style="justify-content:space-between;font-size:.76rem"><span>' + ui.esc(m.name || "Learner") + '</span><span class="mono muted" style="font-size:.62rem">' + ui.esc(m.shortId || "") + " · " + timeAgo(m.lastSeen) + "</span></div>";
+          }).join("") + "</div></div>";
+      }
+      if (Array.isArray(r.messages) && r.messages.length) {
+        extra += '<div style="margin-top:.8rem"><span class="kicker">Lobby</span><div style="display:flex;flex-direction:column;gap:.3rem;margin-top:.35rem;max-height:14rem;overflow:auto">' +
+          r.messages.slice(-8).map(function (m) {
+            return '<div style="font-size:.75rem"><b>' + ui.esc(m.name || "Learner") + "</b>" + (m.kind === "support" ? ' <span class="chip warm">support</span>' : "") + '<div class="muted" style="white-space:pre-wrap">' + ui.esc(m.text || "") + "</div></div>";
+          }).join("") + "</div></div>";
+      }
+      if (Array.isArray(r.audit) && r.audit.length) {
+        extra += '<div style="margin-top:.8rem"><span class="kicker">Audit</span><div style="display:flex;flex-direction:column;gap:.2rem;margin-top:.35rem;max-height:12rem;overflow:auto">' +
+          r.audit.slice(0, 10).map(function (a) {
+            return '<div class="mono muted" style="font-size:.62rem">' + timeAgo(a.at) + " · " + ui.esc(a.event || "") + (a.host ? " · " + ui.esc(a.host) : "") + (a.detail ? " · " + ui.esc(a.detail) : "") + "</div>";
+          }).join("") + "</div></div>";
+      }
+      box.insertAdjacentHTML("beforeend", extra);
+    } catch (e) {
+      box.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn’t load: ' + ui.esc(e.message || "request failed") + "</div>";
+    }
+  }
+
+  document.getElementById("api-refresh").addEventListener("click", function () { apiLoaded = false; loadApiClients(); });
+  document.getElementById("api-detail-close").addEventListener("click", function () {
+    apiCurrent = "";
+    document.getElementById("api-detail").innerHTML = '<span class="muted">No client selected.</span>';
+    document.getElementById("api-detail-name").textContent = "";
+    document.getElementById("api-admin-box").style.display = "none";
+    document.getElementById("api-detail-close").style.display = "none";
+    renderApiClients();
+  });
+  document.getElementById("api-admin-assign").addEventListener("click", function () {
+    var uid = document.getElementById("api-admin-uid").value.trim();
+    if (!apiCurrent) return ui.toast("Select a client", "");
+    if (!uid) return ui.toast("Missing", "Enter a user id");
+    apiPost({ action: "assign", clientId: apiCurrent, uid: uid });
+  });
+  document.getElementById("api-admin-clear").addEventListener("click", function () {
+    if (!apiCurrent) return ui.toast("Select a client", "");
+    apiPost({ action: "assign", clientId: apiCurrent, uid: "" });
+  });
+  document.getElementById("api-create").addEventListener("click", async function () {
+    var btn = this;
+    var name = document.getElementById("api-name").value.trim();
+    var hosts = document.getElementById("api-hosts").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+    var quota = Number(document.getElementById("api-quota").value) || 20000;
+    var allow = document.getElementById("api-allow").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!name) return ui.toast("Missing", "Client name is required");
+    if (!hosts.length) return ui.toast("Missing", "Add at least one domain");
+    btn.disabled = true;
+    try {
+      var r = await api.request("POST", "/api/partner/admin/clients", {
+        headers: await adminHeaders(), timeout: 15000,
+        body: { action: "create", name: name, hosts: hosts, quota: quota, contentAllowlist: allow }
+      });
+      ui.toast("Created", "Client key " + ((r && r.client && r.client.clientId) || ""));
+      ["api-name", "api-hosts", "api-allow"].forEach(function (id) { document.getElementById(id).value = ""; });
+      await loadApiClients();
+    } catch (e) {
+      ui.toast("Failed", e.message || "Could not create client");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  showSection(String(location.hash || "#overview").slice(1));
 })();
 </script>
 </body>

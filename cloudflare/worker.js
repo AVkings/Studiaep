@@ -24,6 +24,7 @@ import appLeaderboard from '../api/auth/app-leaderboard.js';
 import session from '../api/auth/session.js';
 import trial from '../api/auth/trial.js';
 import customize from '../api/auth/customize.js';
+import profileEffects from '../api/auth/profile-effects.js';
 import subscriptionAdmin from '../api/auth/subscription-admin.js';
 import feedback from '../api/auth/feedback.js';
 import like from '../api/auth/like.js';
@@ -43,6 +44,17 @@ import aiChat from '../api/ai/chat.js';
 import qr from '../api/qr.js';
 import cronMaintenance from '../api/cron/maintenance.js';
 
+import partnerTicket from '../api/partner/ticket.js';
+import partnerRedeem from '../api/partner/redeem.js';
+import partnerMe from '../api/partner/me.js';
+import partnerContent from '../api/partner/content.js';
+import partnerLessons from '../api/partner/lessons.js';
+import partnerMessages from '../api/partner/messages.js';
+import partnerEmbedTicket from '../api/partner/embed/ticket.js';
+import partnerMyQuota from '../api/partner/my-quota.js';
+import partnerAdminClients from '../api/partner/admin/clients.js';
+import partnerAdminOverview from '../api/partner/admin/overview.js';
+
 import siteGateModule from '../lib/site-gate.js';
 const siteGate = (siteGateModule && (siteGateModule.default || siteGateModule)) || {};
 
@@ -57,6 +69,7 @@ const routes = new Map([
   ['/api/auth/session', session],
   ['/api/auth/trial', trial],
   ['/api/auth/customize', customize],
+  ['/api/auth/profile-effects', profileEffects],
   ['/api/auth/subscription-admin', subscriptionAdmin],
   ['/api/auth/feedback', feedback],
   ['/api/auth/like', like],
@@ -67,6 +80,17 @@ const routes = new Map([
   ['/api/media/live', mediaLive], ['/api/media/play', mediaPlay], ['/api/ai/chat', aiChat],
   ['/api/qr', qr],
   ['/api/cron/maintenance', cronMaintenance],
+  // Partner (third-party site) API. Handled before the first-party gate.
+  ['/api/partner/ticket', partnerTicket],
+  ['/api/partner/redeem', partnerRedeem],
+  ['/api/partner/me', partnerMe],
+  ['/api/partner/content', partnerContent],
+  ['/api/partner/lessons', partnerLessons],
+  ['/api/partner/messages', partnerMessages],
+  ['/api/partner/embed/ticket', partnerEmbedTicket],
+  ['/api/partner/my-quota', partnerMyQuota],
+  ['/api/partner/admin/clients', partnerAdminClients],
+  ['/api/partner/admin/overview', partnerAdminOverview],
 ]);
 
 const CORS_ALLOW_HEADERS = 'Content-Type, Accept, Authorization, x-sk-session, x-sk-site, x-sk-sitekey, x-requested-with, x-sk-bot-secret, x-telegram-bot-api-secret-token';
@@ -104,14 +128,14 @@ class WorkerRes {
   json(o) { this.setHeader('content-type', 'application/json; charset=utf-8'); return this.end(JSON.stringify(o)); }
 }
 
-async function runHandler(handler, request, url) {
+async function runHandler(handler, request, url, ctx) {
   let body; const method = request.method || 'GET';
   if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
     const text = await request.text().catch(() => '');
     if (text) { try { body = JSON.parse(text); } catch { body = text; } }
   }
   const query = {}; for (const [k, v] of url.searchParams.entries()) query[k] = v;
-  const req = { method, url: request.url, headers: headersToObject(request.headers), query, body, readableEnded: true, complete: true, on() {}, once() {}, removeListener() {}, destroy() {}, pipe() {} };
+  const req = { method, url: request.url, headers: headersToObject(request.headers), query, body, ctx, readableEnded: true, complete: true, on() {}, once() {}, removeListener() {}, destroy() {}, pipe() {} };
   const res = new WorkerRes();
   await handler(req, res);
   if (!res._ended) res.end('');
@@ -135,29 +159,44 @@ export default {
 
     if (!pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
 
+    const isPartner = pathname.startsWith('/api/partner/');
+
     // OPTIONS preflight: only answer known first-party origins.
     if (request.method === 'OPTIONS') {
+      if (isPartner) {
+        // Partner endpoints answer their own preflight; the actual call is
+        // authorised by client + registered host + user token.
+        const h = { 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Accept, Authorization, x-sk-session, x-sk-partner, x-sk-site, x-requested-with', 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Max-Age': '600', 'Vary': 'Origin' };
+        if (origin && /^https?:\/\//i.test(origin)) h['Access-Control-Allow-Origin'] = origin;
+        return new Response(null, { status: 204, headers: h });
+      }
       if (origin && !siteGate.isAllowedOrigin(origin)) return new Response(null, { status: 403 });
       return new Response(null, { status: 204, headers: corsHeadersFor(origin) });
     }
 
     // ---- STRICT GATE: unknown origin / unknown machine rejected immediately ----
+    // Partner routes carry their own cryptographic proof (client + host + user
+    // token) and are intentionally exempt from the first-party gate.
     const headersObj = headersToObject(request.headers);
     const query = {}; for (const [k, v] of url.searchParams.entries()) query[k] = v;
-    const verdict = siteGate.evaluateRequest({ method: request.method, headers: headersObj, query }, pathname);
-    if (!verdict.ok) {
-      return jsonResponse(verdict.status || 403, { success: false, error: verdict.error || 'Rejected' }, corsHeadersFor(origin));
+    if (!isPartner) {
+      const verdict = siteGate.evaluateRequest({ method: request.method, headers: headersObj, query }, pathname);
+      if (!verdict.ok) {
+        return jsonResponse(verdict.status || 403, { success: false, error: verdict.error || 'Rejected' }, corsHeadersFor(origin));
+      }
     }
 
     const handler = pickHandler(routes.get(pathname));
     if (!handler) {
       return jsonResponse(404, { success: false, error: 'Not found' }, corsHeadersFor(origin));
     }
-    const response = await runHandler(handler, request, url);
+    const response = await runHandler(handler, request, url, ctx);
     // Merge CORS onto handler output (handlers already set some; re-assert).
     const out = new Headers(response.headers);
-    const cors = corsHeadersFor(origin);
-    for (const [k, v] of Object.entries(cors)) if (!out.has(k)) out.set(k, v);
+    if (!isPartner) {
+      const cors = corsHeadersFor(origin);
+      for (const [k, v] of Object.entries(cors)) if (!out.has(k)) out.set(k, v);
+    }
     return new Response(response.body, { status: response.status, headers: out });
   },
   async scheduled(event, env, ctx) {

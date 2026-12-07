@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#090909" />
+<title>Tenant console — StudiKitEZ</title>
+<meta name="robots" content="noindex, nofollow" />
+<link rel="stylesheet" href="assets/css/main.css" />
+<script src="assets/js/theme.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="nav-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">S</span><span>StudiKitEZ</span></a>
+    <nav class="nav-links" aria-label="Primary"><a href="dashboard.html">Dashboard</a><a href="index.html?browse=1">Catalog</a></nav>
+    <span id="auth-area" style="display:flex;gap:.5rem"></span>
+  </div>
+</header>
+
+<main class="page" id="main"><div class="wrap wide">
+  <div class="page-head">
+    <span class="kicker" id="t-role">Partner console</span>
+    <h1 id="t-name">Tenant overview</h1>
+    <p id="t-copy">Read-only view of the users and messages on your site.</p>
+  </div>
+
+  <div id="t-state" class="panel" style="margin-bottom:1rem"><span class="muted">Loading…</span></div>
+
+  <div id="t-body" hidden>
+    <div class="bento">
+      <section class="panel span-3"><span class="kicker">Members</span><div class="stat-num" id="t-members">0</div></section>
+      <section class="panel span-3"><span class="kicker">Messages</span><div class="stat-num" id="t-messages">0</div></section>
+      <section class="panel span-3"><span class="kicker">Support</span><div class="stat-num" id="t-support">0</div></section>
+      <section class="panel span-3"><span class="kicker">Requests today</span><div class="stat-num" id="t-used">0</div></section>
+
+      <section class="panel span-6" aria-label="Quota">
+        <span class="kicker">Daily quota</span>
+        <div style="height:9px;border-radius:99px;background:var(--line);overflow:hidden;margin:.7rem 0 .4rem"><div id="t-bar" style="height:100%;width:0%;background:var(--primary)"></div></div>
+        <div class="row-head" style="justify-content:space-between"><span class="mono muted" style="font-size:.66rem" id="t-quota-used">—</span><span class="mono muted" style="font-size:.66rem" id="t-quota-left">—</span></div>
+      </section>
+
+      <section class="panel span-6" aria-label="Site">
+        <span class="kicker">Your site</span>
+        <div style="display:grid;gap:.4rem;margin-top:.6rem;font-size:.82rem">
+          <div class="row-head" style="justify-content:space-between"><span class="muted">Client key</span><span class="mono" id="t-client" style="font-size:.7rem;word-break:break-all"></span></div>
+          <div class="row-head" style="justify-content:space-between"><span class="muted">Watermark prefix</span><span class="mono" id="t-prefix" style="font-size:.7rem"></span></div>
+          <div class="row-head" style="justify-content:space-between"><span class="muted">Status</span><span class="chip" id="t-status">—</span></div>
+          <div class="row-head" style="justify-content:space-between"><span class="muted">Catalogue</span><span id="t-catalog" style="font-size:.78rem">—</span></div>
+        </div>
+      </section>
+
+      <section class="panel span-6" aria-label="Users">
+        <div class="row-head" style="justify-content:space-between"><span class="kicker" style="margin:0">Users</span><span class="chip" id="t-user-count">0</span></div>
+        <p class="sub" style="margin-top:.4rem">Read-only. No profile details, phones or emails are shown.</p>
+        <div id="t-user-list" style="display:flex;flex-direction:column;gap:.35rem;margin-top:.6rem;max-height:22rem;overflow:auto"></div>
+      </section>
+
+      <section class="panel span-6" aria-label="Messages">
+        <div class="row-head" style="justify-content:space-between"><span class="kicker" style="margin:0">Lobby</span><span class="chip" id="t-msg-count">0</span></div>
+        <p class="sub" style="margin-top:.4rem">Read-only. Messages stay inside your tenant.</p>
+        <div id="t-msg-list" style="display:flex;flex-direction:column;gap:.45rem;margin-top:.6rem;max-height:22rem;overflow:auto"></div>
+      </section>
+    </div>
+  </div>
+</div></main>
+
+<footer class="site-footer"><div class="wrap"><span class="muted" style="font-size:.85rem">© 2026 StudiKitEZ · Tenant console</span></div></footer>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/firebase.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>
+(function () {
+  var ui = SK.ui, api = SK.api;
+
+  function esc(v) { return ui.esc ? ui.esc(v) : String(v == null ? "" : v).replace(/[<>&"]/g, function (c) { return ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]; }); }
+  function timeAgo(ms) {
+    if (!ms) return "—";
+    var s = Math.floor((Date.now() - ms) / 1000);
+    if (s < 60) return s + "s ago";
+    if (s < 3600) return Math.floor(s / 60) + "m ago";
+    if (s < 86400) return Math.floor(s / 3600) + "h ago";
+    return Math.floor(s / 86400) + "d ago";
+  }
+
+  ui.boot({ login: true, onboarding: true, status: "Opening your console…" }).then(load).catch(function () {});
+  ui.nav(); ui.authArea();
+
+  async function load() {
+    var state = document.getElementById("t-state");
+    try {
+      var headers = {};
+      try { headers = await SK.fb.authHeaders(); } catch (e) {}
+      var r = await api.request("GET", "/api/partner/admin/overview", { headers: headers || {}, timeout: 15000 });
+      if (!r || !r.client) throw new Error("No tenant assigned");
+      state.hidden = true;
+      document.getElementById("t-body").hidden = false;
+
+      var c = r.client, q = r.quota || {}, s = r.stats || {};
+      document.getElementById("t-name").textContent = c.name || "Tenant overview";
+      document.getElementById("t-copy").textContent = r.role === "admin"
+        ? "Super admin view. Read-only outside the main admin console."
+        : "Read-only view of the users and messages on your site.";
+
+      document.getElementById("t-members").textContent = s.members || 0;
+      document.getElementById("t-messages").textContent = s.messages || 0;
+      document.getElementById("t-support").textContent = s.support || 0;
+      document.getElementById("t-used").textContent = q.used || 0;
+
+      var pct = q.limit ? Math.min(100, Math.round((q.used || 0) / q.limit * 100)) : 0;
+      document.getElementById("t-bar").style.width = pct + "%";
+      document.getElementById("t-quota-used").textContent = (q.used || 0).toLocaleString() + " / " + (q.limit || 0).toLocaleString();
+      document.getElementById("t-quota-left").textContent = (q.remaining || 0).toLocaleString() + " left today";
+
+      document.getElementById("t-client").textContent = c.clientId || "";
+      document.getElementById("t-prefix").textContent = c.prefix || "";
+      var st = document.getElementById("t-status");
+      st.textContent = c.status || "active";
+      st.className = "chip" + (c.status === "active" ? " on" : "");
+      document.getElementById("t-catalog").textContent = c.restricted ? "Restricted batches" : "Whole catalogue";
+
+      var users = Array.isArray(r.members) ? r.members : [];
+      document.getElementById("t-user-count").textContent = users.length;
+      document.getElementById("t-user-list").innerHTML = users.length
+        ? users.map(function (m) {
+            return '<div class="row-head" style="justify-content:space-between;font-size:.78rem"><span>' + esc(m.name || "Learner") +
+              '</span><span class="mono muted" style="font-size:.62rem">' + esc(m.shortId || "") + " · " + timeAgo(m.lastSeen) + "</span></div>";
+          }).join("")
+        : '<span class="muted" style="font-size:.78rem">No users yet.</span>';
+
+      var msgs = Array.isArray(r.messages) ? r.messages : [];
+      document.getElementById("t-msg-count").textContent = msgs.length;
+      document.getElementById("t-msg-list").innerHTML = msgs.length
+        ? msgs.slice(-40).map(function (m) {
+            return '<div style="font-size:.78rem"><b>' + esc(m.name || "Learner") + "</b>" +
+              (m.kind === "support" ? ' <span class="chip warm">support</span>' : "") +
+              '<div class="muted" style="white-space:pre-wrap">' + esc(m.text || "") + "</div>" +
+              '<div class="mono muted" style="font-size:.6rem">' + timeAgo(m.at) + "</div></div>";
+          }).join("")
+        : '<span class="muted" style="font-size:.78rem">No messages yet.</span>';
+    } catch (e) {
+      state.innerHTML = '<b style="font-size:.9rem">No tenant assigned</b><p class="muted" style="font-size:.82rem;margin:.4rem 0 0">' +
+        esc(e.message || "Your account is not set as a tenant admin yet.") +
+        '</p><p class="muted" style="font-size:.75rem;margin:.5rem 0 0">Ask the StudiKitEZ team to assign your account.</p>';
+    }
+  }
+})();
+</script>
+</body>
+</html>

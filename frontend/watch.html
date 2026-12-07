@@ -90,6 +90,12 @@
   function fail(msg) {
     stage.innerHTML = '<div style="padding:2rem;text-align:center"><h2 style="margin:.2rem 0">Lesson unavailable</h2><p class="muted" style="margin:0">' + ui.esc(msg) + '</p></div>';
   }
+  function isPdfLesson(lesson) {
+    if (!lesson) return false;
+    if (lesson.contentType === "pdf" || lesson.kind === "pdf" || lesson.sourceType === "pdf" || Number(lesson.fileType) === 1) return true;
+    var url = lesson.contentUrl || lesson.pdfUrl || lesson.videoUrl || "";
+    try { return new URL(url, location.href).pathname.toLowerCase().endsWith(".pdf"); } catch (e) { return false; }
+  }
 
   function loadYoutubeApi() {
     if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
@@ -113,6 +119,10 @@
     var result = await SK.api.customLesson(id);
     if (!result || !result.lesson) { fail("This lesson could not be found."); return; }
     var c = result.lesson;
+    if (isPdfLesson(c)) {
+      location.replace("pdf.html?custom=" + encodeURIComponent(c.id || id));
+      return;
+    }
     var title = c.title || "Lesson";
     document.getElementById("doc-title").textContent = title;
     document.title = title + " — StudiKitEZ";
@@ -198,9 +208,10 @@
         video.src = parsed.href;
       }
     }
-    if (!c.videoUrl) { fail("This lesson has no video link."); return; }
+    var videoUrl = c.contentUrl || c.videoUrl || "";
+    if (!videoUrl) { fail("This lesson has no video link."); return; }
     if (SK.contentFeedback) SK.contentFeedback.start({ courseId: c.courseId, contentId: c.id || id, title: title });
-    renderSource(c.videoUrl, isLive);
+    renderSource(videoUrl, isLive);
     if (typeof fb.presenceBeat === "function") fb.presenceBeat(undefined, "watching · " + title);
   }).catch(function (error) {
     console.error("Could not load custom lesson", error);

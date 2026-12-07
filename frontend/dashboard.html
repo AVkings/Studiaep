@@ -83,6 +83,21 @@
     </div>
   </section>
 
+  <section class="dash-section anim-rise" id="partner-quota" hidden aria-labelledby="pq-title" style="margin-top:1rem">
+    <div class="sec-head">
+      <div><span class="section-kicker">Partner access</span><h2 id="pq-title">Site quota</h2></div>
+      <span class="chip" id="pq-chip">—</span>
+    </div>
+    <p class="muted" style="font-size:.8rem;margin:0 0 .55rem">You signed in through <b id="pq-name">a partner site</b>. Requests on this site share a daily limit.</p>
+    <div style="height:8px;border-radius:99px;background:var(--line);overflow:hidden" role="progressbar" aria-labelledby="pq-title">
+      <div id="pq-bar" style="height:100%;width:0%;background:var(--primary);transition:width .4s"></div>
+    </div>
+    <div class="row-head" style="justify-content:space-between;margin-top:.3rem">
+      <span class="mono muted" style="font-size:.64rem" id="pq-used">—</span>
+      <span class="mono muted" style="font-size:.64rem" id="pq-left">—</span>
+    </div>
+  </section>
+
   <div class="dash-shell" style="margin-top:1rem">
     <div>
       <section class="dash-section anim-rise" aria-labelledby="cont-title">
@@ -196,8 +211,32 @@
       document.getElementById("greet").textContent = "Welcome, " + first;
     });
     load();
+    loadPartnerQuota();
   }).catch(function () {});
   ui.nav();
+
+  async function loadPartnerQuota() {
+    try {
+      var authHeaders = {};
+      try { authHeaders = await fb.authHeaders(); } catch (e) {}
+      var tenantId = "";
+      try { tenantId = localStorage.getItem("sk_tenant_client") || ""; } catch (e) {}
+      var r = await api.request("GET", "/api/partner/my-quota", { headers: authHeaders || {}, params: tenantId ? { client: tenantId } : {}, timeout: 10000 });
+      if (!r || !r.tenant || !r.quota) return;
+      var panel = document.getElementById("partner-quota");
+      var q = r.quota, limit = Number(q.limit) || 0, used = Number(q.used) || 0;
+      var pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+      document.getElementById("pq-name").textContent = r.tenant.name || "a partner site";
+      document.getElementById("pq-bar").style.width = pct + "%";
+      document.getElementById("pq-used").textContent = used.toLocaleString() + " / " + limit.toLocaleString() + " used today";
+      document.getElementById("pq-left").textContent = Math.max(0, limit - used).toLocaleString() + " left";
+      var chip = document.getElementById("pq-chip");
+      if (used >= limit) { chip.textContent = "Limit reached"; chip.className = "chip warm"; }
+      else if (pct >= 80) { chip.textContent = pct + "% used"; chip.className = "chip warm"; }
+      else { chip.textContent = pct + "% used"; chip.className = "chip"; }
+      panel.hidden = false;
+    } catch (e) { /* no partner context */ }
+  }
 
   async function showMembership(profile) {
     try {

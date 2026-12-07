@@ -106,6 +106,15 @@
     var premiumLabel = d.role === "admin" ? "Admin access" : "Premium member";
     var premiumPlan = sub && sub.plan ? String(sub.plan) : "";
     var expiryLabel = expiry ? new Date(expiry).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
+    var effectOptions = [];
+    if (isMe && premium) {
+      try { effectOptions = await api.profileEffects(); }
+      catch (error) { console.error("Could not load custom premium name effects", error); }
+    }
+    var customEffectOptions = effectOptions.map(function (effect) {
+      return '<option value="' + ui.esc(effect.id) + '"' + (profileEffect === effect.id ? " selected" : "") + '>' +
+        ui.esc(effect.name || "Custom effect") + '</option>';
+    }).join("");
     var allBatches = [];
     try { allBatches = await api.allBatches(); } catch (e) { console.error("Could not resolve profile batches", e); }
     var batches = (d.onboarding && d.onboarding.batches) || [];
@@ -175,6 +184,7 @@
             '<option value="gold"' + (profileEffect === "gold" ? " selected" : "") + '>Gold shimmer</option>' +
             '<option value="ice"' + (profileEffect === "ice" ? " selected" : "") + '>Ice glow</option>' +
             '<option value="rose"' + (profileEffect === "rose" ? " selected" : "") + '>Rose shimmer</option>' +
+            customEffectOptions +
           '</select>'
         ) : (
           '<div class="premium-locked" style="margin-top:.8rem"><b style="font-size:.9rem">Premium styles</b><p class="muted" style="font-size:.8rem;margin:.2rem 0 .6rem">Choose a font, colour, or animated name effect. Start a 7-day free trial from your dashboard.</p><a class="btn btn-primary btn-sm" href="dashboard.html">Open dashboard →</a></div>'

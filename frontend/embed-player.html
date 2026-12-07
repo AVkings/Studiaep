@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#000000" />
+<title>StudiKitEZ · Player</title>
+<meta name="robots" content="noindex, nofollow" />
+<style>
+  :root { color-scheme: dark; --sk-brand: #4f7cff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #stage { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  #media { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; background: #000; }
+  canvas { max-width: 100%; max-height: 100%; display: block; }
+  video { position: absolute; width: 2px; height: 2px; opacity: .01; pointer-events: none; left: 0; top: 0; }
+  #msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 1.2rem; font-size: .9rem; color: #cfd6e4; z-index: 5; }
+  #msg b { color: #fff; }
+  .bar { display: flex; align-items: center; gap: .6rem; padding: .55rem .8rem; background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.92)); }
+  #controls { position: absolute; left: 0; right: 0; bottom: 46px; z-index: 6; opacity: 0; transition: opacity .2s; }
+  #stage:hover #controls, #controls.show { opacity: 1; }
+  #controls .bar { background: rgba(8,10,16,.78); }
+  .btn2 { appearance: none; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #fff; border-radius: 8px; padding: .3rem .55rem; font-size: .78rem; cursor: pointer; }
+  .btn2:hover { background: rgba(255,255,255,.18); }
+  input[type="range"] { flex: 1; accent-color: var(--sk-brand); min-width: 3rem; }
+  .mono { font-variant-numeric: tabular-nums; font-size: .7rem; color: #cfd6e4; }
+  #brand {
+    position: relative; z-index: 7; display: flex; align-items: center; justify-content: space-between; gap: .6rem;
+    padding: .5rem .9rem; background: #05060a; border-top: 1px solid rgba(255,255,255,.08);
+    min-height: 46px;
+  }
+  .wordmark { display: flex; align-items: center; gap: .5rem; font-weight: 900; letter-spacing: -.02em; font-size: 1.05rem; }
+  .wordmark i { width: 1.6rem; height: 1.6rem; border-radius: 7px; background: linear-gradient(135deg,#274bdb,#7257e8); display: grid; place-items: center; font-style: normal; font-size: .9rem; }
+  #brand .tag { font-size: .62rem; color: #8e98ad; letter-spacing: .12em; text-transform: uppercase; }
+  #brand .lock { font-size: .62rem; color: #8e98ad; white-space: nowrap; }
+  #brand .lock b { color: #9fb4ff; font-weight: 700; }
+  .wm-move {
+    position: absolute; z-index: 4; pointer-events: none; font-size: clamp(11px, 2.2vw, 20px); font-weight: 800;
+    color: rgba(255,255,255,.30); text-shadow: 0 1px 2px rgba(0,0,0,.55); letter-spacing: .04em; white-space: nowrap;
+    animation: skwm 16s linear infinite;
+  }
+  @keyframes skwm {
+    0%   { transform: translate(-20%, 10%) rotate(-18deg); opacity: .15; }
+    25%  { transform: translate(40%, 55%) rotate(-18deg); opacity: .34; }
+    50%  { transform: translate(90%, 20%) rotate(-18deg); opacity: .22; }
+    75%  { transform: translate(30%, 80%) rotate(-18deg); opacity: .36; }
+    100% { transform: translate(-20%, 10%) rotate(-18deg); opacity: .15; }
+  }
+  #pdfbar { position: absolute; top: 0; left: 0; right: 0; z-index: 6; display: flex; align-items: center; gap: .5rem; padding: .45rem .7rem; background: rgba(8,10,16,.8); }
+  #pdfwrap { width: 100%; height: 100%; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: .6rem; padding: .6rem; }
+  #pdfwrap canvas { box-shadow: 0 8px 30px rgba(0,0,0,.5); background: #fff; }
+  @media (max-width: 520px) { .wordmark { font-size: .95rem; } #brand { padding: .45rem .6rem; } #brand .tag { display: none; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="media">
+    <div id="msg"><div><b>Opening lesson…</b><div style="margin-top:.35rem;font-size:.78rem;color:#8e98ad">Verified StudiKitEZ player</div></div></div>
+    <video id="video" playsinline></video>
+    <div id="pdfwrap" hidden></div>
+    <div class="wm-move" id="wmMove" aria-hidden="true"></div>
+  </div>
+
+  <div id="controls">
+    <div class="bar">
+      <button class="btn2" id="pp" type="button" aria-label="Play or pause">Play</button>
+      <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek" />
+      <span class="mono" id="time">0:00</span>
+      <button class="btn2" id="mute" type="button" aria-label="Mute">Mute</button>
+      <button class="btn2" id="full" type="button" aria-label="Fullscreen">⛶</button>
+    </div>
+  </div>
+
+  <div id="pdfbar" hidden>
+    <button class="btn2" id="prev" type="button">←</button>
+    <span class="mono" id="pageinfo">1 / 1</span>
+    <button class="btn2" id="next" type="button">→</button>
+    <span class="mono" id="zoom" style="margin-left:auto">Watermarked · view only</span>
+  </div>
+
+  <div id="brand">
+    <div class="wordmark"><i>S</i> StudiKitEZ</div>
+    <div class="tag">Official player</div>
+    <div class="lock">Locked to <b id="brandKey">—</b></div>
+  </div>
+</div>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/firebase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var hash = new URLSearchParams(String(location.hash || "").replace(/^#/, ""));
+  var token = String(hash.get("t") || params.get("t") || "");
+  var course = String(params.get("course") || "").replace(/\D/g, "").slice(0, 12);
+  var content = String(params.get("content") || "").replace(/\D/g, "").slice(0, 12);
+
+  var el = {
+    msg: document.getElementById("msg"),
+    video: document.getElementById("video"),
+    pdfwrap: document.getElementById("pdfwrap"),
+    pdfbar: document.getElementById("pdfbar"),
+    controls: document.getElementById("controls"),
+    wmMove: document.getElementById("wmMove"),
+    brandKey: document.getElementById("brandKey"),
+    pp: document.getElementById("pp"),
+    seek: document.getElementById("seek"),
+    time: document.getElementById("time"),
+    mute: document.getElementById("mute"),
+    full: document.getElementById("full"),
+    pageinfo: document.getElementById("pageinfo"),
+    prev: document.getElementById("prev"),
+    next: document.getElementById("next")
+  };
+
+  var watermark = "STUDIKITEZ";
+  var hls = null, raf = 0, pdfDoc = null, pdfPage = 1, pdfRendering = false;
+
+  function showMsg(html, bad) {
+    el.msg.hidden = false;
+    el.msg.style.color = bad ? "#ffb4b4" : "#cfd6e4";
+    el.msg.innerHTML = html;
+  }
+  function hideMsg() { el.msg.hidden = true; }
+
+  function fmt(t) {
+    t = Math.max(0, Number(t) || 0);
+    var m = Math.floor(t / 60), s = Math.floor(t % 60);
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  function drawStamp(ctx, w, h) {
+    var text = watermark + " · " + new Date().toLocaleTimeString();
+    var size = Math.max(11, Math.round(w * 0.017));
+    ctx.save();
+    ctx.globalAlpha = 0.34;
+    ctx.font = "800 " + size + "px ui-sans-serif, system-ui, sans-serif";
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowColor = "rgba(0,0,0,.55)";
+    ctx.shadowBlur = 4;
+    var x = ((Date.now() / 32) % (w + 360)) - 180;
+    var y = h * 0.32 + Math.sin(Date.now() / 1700) * h * 0.16;
+    ctx.translate(x, y);
+    ctx.rotate(-Math.PI / 9);
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  }
+
+  function loop() {
+    var v = el.video;
+    if (v.readyState >= 2 && v.videoWidth) {
+      var cv = document.getElementById("skvideo");
+      if (!cv) {
+        cv = document.createElement("canvas");
+        cv.id = "skvideo";
+        el.msg.parentNode.insertBefore(cv, el.msg);
+      }
+      var maxW = el.msg.parentNode.clientWidth, maxH = el.msg.parentNode.clientHeight;
+      var scale = Math.min(maxW / v.videoWidth, maxH / v.videoHeight);
+      var w = Math.max(1, Math.round(v.videoWidth * scale));
+      var h = Math.max(1, Math.round(v.videoHeight * scale));
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+      var ctx = cv.getContext("2d");
+      try {
+        ctx.drawImage(v, 0, 0, w, h);
+        drawStamp(ctx, w, h);
+      } catch (e) { /* tainted canvas still renders */ }
+      el.msg.hidden = true;
+    }
+    raf = requestAnimationFrame(loop);
+  }
+
+  function wireVideoControls() {
+    var v = el.video;
+    el.pp.addEventListener("click", function () { if (v.paused) v.play().catch(function () {}); else v.pause(); });
+    v.addEventListener("play", function () { el.pp.textContent = "Pause"; });
+    v.addEventListener("pause", function () { el.pp.textContent = "Play"; });
+    v.addEventListener("timeupdate", function () {
+      if (!v.duration) return;
+      el.seek.value = String(Math.round((v.currentTime / v.duration) * 1000));
+      el.time.textContent = fmt(v.currentTime) + " / " + fmt(v.duration);
+    });
+    v.addEventListener("loadedmetadata", function () { el.time.textContent = "0:00 / " + fmt(v.duration); });
+    el.seek.addEventListener("input", function () {
+      if (!v.duration) return;
+      v.currentTime = (Number(el.seek.value) / 1000) * v.duration;
+    });
+    el.mute.addEventListener("click", function () {
+      v.muted = !v.muted;
+      el.mute.textContent = v.muted ? "Unmute" : "Mute";
+    });
+    el.full.addEventListener("click", function () {
+      var root = document.getElementById("stage");
+      if (!document.fullscreenElement) (root.requestFullscreen || function () {}).call(root);
+      else document.exitFullscreen().catch(function () {});
+    });
+    document.getElementById("stage").addEventListener("click", function (e) {
+      if (e.target.closest("#controls") || e.target.closest("#brand") || e.target.closest("#pdfbar")) return;
+      if (v.paused) v.play().catch(function () {}); else v.pause();
+    });
+  }
+
+  async function startVideo(url) {
+    var v = el.video;
+    el.controls.style.display = "";
+    el.pdfbar.hidden = true;
+    wireVideoControls();
+    showMsg('<div><b>Loading video…</b></div>');
+
+    if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+    if (/\.m3u8(\?|#|$)/i.test(url) && window.Hls && Hls.isSupported()) {
+      hls = new Hls({ maxBufferLength: 24 });
+      hls.loadSource(url);
+      hls.attachMedia(v);
+      hls.on(Hls.Events.MANIFEST_PARSED, function () { v.play().catch(function () {}); });
+      hls.on(Hls.Events.ERROR, function (_e, data) {
+        if (data && data.fatal) showMsg('<div><b>Video could not be loaded.</b><div style="font-size:.78rem;margin-top:.3rem">Please retry in a moment.</div></div>', true);
+      });
+    } else {
+      v.src = url;
+      v.play().catch(function () {});
+    }
+    v.addEventListener("error", function () {
+      showMsg('<div><b>Video could not be loaded.</b><div style="font-size:.78rem;margin-top:.3rem">Please retry in a moment.</div></div>', true);
+    }, { once: true });
+    cancelAnimationFrame(raf);
+    loop();
+  }
+
+  function stampPdfPage(canvas) {
+    var ctx = canvas.getContext("2d");
+    var w = canvas.width, h = canvas.height;
+    ctx.save();
+    ctx.globalAlpha = 0.13;
+    ctx.fillStyle = "#111";
+    ctx.font = "700 " + Math.max(12, Math.round(w * 0.022)) + "px ui-sans-serif, system-ui, sans-serif";
+    var text = watermark;
+    for (var y = 40; y < h; y += 90) {
+      for (var x = -40; x < w; x += 260) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(-Math.PI / 7);
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = "#fff";
+    ctx.shadowColor = "rgba(0,0,0,.4)";
+    ctx.shadowBlur = 3;
+    ctx.font = "800 " + Math.max(10, Math.round(w * 0.014)) + "px ui-sans-serif, system-ui, sans-serif";
+    ctx.fillText(watermark + " · " + new Date().toLocaleString(), 12, h - 12);
+    ctx.restore();
+  }
+
+  async function renderPdfPage() {
+    if (!pdfDoc || pdfRendering) return;
+    pdfRendering = true;
+    try {
+      var page = await pdfDoc.getPage(pdfPage);
+      var maxW = Math.min(el.pdfwrap.clientWidth - 24, 900);
+      var base = page.getViewport({ scale: 1 });
+      var scale = Math.max(0.4, maxW / base.width);
+      var viewport = page.getViewport({ scale: scale * (window.devicePixelRatio || 1) });
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      canvas.style.width = Math.floor(viewport.width / (window.devicePixelRatio || 1)) + "px";
+      var ctx = canvas.getContext("2d");
+      await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+      stampPdfPage(canvas);
+      el.pdfwrap.innerHTML = "";
+      el.pdfwrap.appendChild(canvas);
+      el.pageinfo.textContent = pdfPage + " / " + pdfDoc.numPages;
+    } catch (e) {
+      showMsg('<div><b>Could not render this page.</b></div>', true);
+    } finally {
+      pdfRendering = false;
+    }
+  }
+
+  async function startPdf(url) {
+    el.controls.style.display = "none";
+    el.pdfbar.hidden = false;
+    el.pdfwrap.hidden = false;
+    showMsg('<div><b>Loading document…</b></div>');
+    try {
+      if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      pdfDoc = await pdfjsLib.getDocument({ url: url, cMapUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/", cMapPacked: true }).promise;
+      pdfPage = 1;
+      hideMsg();
+      el.pageinfo.textContent = "1 / " + pdfDoc.numPages;
+      renderPdfPage();
+    } catch (e) {
+      showMsg('<div><b>Document could not be opened.</b><div style="font-size:.78rem;margin-top:.3rem">Try again from the partner site.</div></div>', true);
+    }
+    document.getElementById("prev").addEventListener("click", function () {
+      if (pdfPage > 1) { pdfPage--; renderPdfPage(); }
+    });
+    document.getElementById("next").addEventListener("click", function () {
+      if (pdfDoc && pdfPage < pdfDoc.numPages) { pdfPage++; renderPdfPage(); }
+    });
+  }
+
+  async function boot() {
+    if (!token) return showMsg('<div><b>Sign in on the partner site first.</b></div>', true);
+    if (!course || !content) return showMsg('<div><b>Missing lesson.</b></div>', true);
+    try {
+      var t = await SK.api.request("POST", "/api/partner/embed/ticket", {
+        headers: { Authorization: "Bearer " + token },
+        body: { courseId: course, contentId: content },
+        timeout: 15000
+      });
+      watermark = String((t && t.watermark) || "STUDIKITEZ");
+      el.wmMove.textContent = watermark;
+      el.brandKey.textContent = watermark.split("·")[0].trim();
+
+      var mk = await SK.fb.mintKey();
+      var data = await SK.api.request("GET", "/api/media/play", {
+        params: {
+          course_id: course, content_id: content,
+          key: mk.key, device_id: mk.deviceId,
+          pt: t.pt, title: "", _t: String(Date.now())
+        },
+        timeout: 20000
+      });
+      var fileUrl = data && data.file_url;
+      var type = Number(data && data.file_type);
+      if (!fileUrl) throw new Error("No media link returned");
+      if (type === 1 || /\.pdf(\?|#|$)/i.test(fileUrl)) startPdf(fileUrl);
+      else startVideo(fileUrl);
+    } catch (e) {
+      var msg = String((e && e.message) || "Could not open this lesson");
+      if (e && e.status === 429) msg = "Daily limit reached for this site. Try again tomorrow.";
+      showMsg('<div><b>' + msg.replace(/[<>&]/g, "") + '</b></div>', true);
+    }
+  }
+
+  /* View-only hardening */
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && ["s", "p", "u"].indexOf(String(e.key).toLowerCase()) >= 0) e.preventDefault();
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>

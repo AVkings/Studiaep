@@ -63,15 +63,17 @@ async function deleteTree(id, courseId, seen, allDocuments) {
   return deleted + 1;
 }
 
-function storedFields(courseId, title, sourceType, isLive, fallbackUrl, parentId) {
+function storedFields(courseId, title, contentType, sourceType, isLive, fallbackUrl, parentId) {
   return {
     courseId: { stringValue: courseId },
     title: { stringValue: title },
+    contentType: { stringValue: contentType },
+    fileType: { integerValue: contentType === 'pdf' ? '1' : '2' },
     sourceType: { stringValue: sourceType },
     isLive: { booleanValue: isLive },
     fallbackUrl: { stringValue: fallbackUrl },
     parentId: { stringValue: parentId },
-    kind: { stringValue: isLive ? 'live' : 'video' },
+    kind: { stringValue: isLive ? 'live' : contentType },
     liveState: { stringValue: isLive ? 'live' : 'none' },
     active: { booleanValue: true },
     createdAt: { integerValue: String(Date.now()) },
@@ -163,6 +165,9 @@ module.exports = async function handler(req, res) {
       if (!doc) return sendJson(req, res, 404, { success: false, error: 'Custom lesson not found' });
       const previous = decodeFields(doc.fields || {});
       if (previous.kind === 'folder') return sendJson(req, res, 400, { success: false, error: 'Folders cannot be marked live' });
+      if (previous.contentType === 'pdf' || Number(previous.fileType) === 1) {
+        return sendJson(req, res, 400, { success: false, error: 'PDF notes cannot be marked live' });
+      }
       const kind = body.isLive ? 'live' : 'video';
       const wasLive = previous.isLive === true || previous.kind === 'live';
       const liveState = body.isLive ? 'live' : (wasLive ? 'completed' : (previous.liveState || 'none'));
@@ -177,22 +182,23 @@ module.exports = async function handler(req, res) {
     if (action === 'create') {
       const courseId = String(body.courseId || '').trim().slice(0, 80);
       const title = String(body.title || '').trim().slice(0, 160);
-      const videoUrl = String(body.videoUrl || '').trim().slice(0, 600);
+      const contentType = body.contentType === 'pdf' ? 'pdf' : 'video';
+      const contentUrl = String(body.contentUrl || body.videoUrl || body.pdfUrl || '').trim().slice(0, 600);
       const fallbackUrl = String(body.fallbackUrl || '').trim().slice(0, 600);
       const parentId = String(body.parentId || '').trim().slice(0, 80);
-      const isLive = body.isLive === true;
-      const sourceType = body.sourceType === 'youtube' || body.sourceType === 'other'
+      const isLive = contentType === 'video' && body.isLive === true;
+      const sourceType = contentType === 'pdf' ? 'pdf' : (body.sourceType === 'youtube' || body.sourceType === 'other'
         ? body.sourceType
-        : (isYoutubeUrl(videoUrl) ? 'youtube' : 'other');
+        : (isYoutubeUrl(contentUrl) ? 'youtube' : 'other'));
       if (!courseId) return sendJson(req, res, 400, { success: false, error: 'Batch / course ID is required' });
-      if (!title) return sendJson(req, res, 400, { success: false, error: 'Lesson title is required' });
-      if (!videoUrl) return sendJson(req, res, 400, { success: false, error: 'Video URL is required' });
-      if (!isHttpsUrl(videoUrl)) return sendJson(req, res, 400, { success: false, error: 'Use a valid HTTPS video URL' });
-      if (fallbackUrl && !isHttpsUrl(fallbackUrl)) return sendJson(req, res, 400, { success: false, error: 'Fallback URL must use HTTPS' });
-      if (sourceType === 'youtube' && !isYoutubeUrl(videoUrl)) {
+      if (!title) return sendJson(req, res, 400, { success: false, error: contentType === 'pdf' ? 'PDF title is required' : 'Lesson title is required' });
+      if (!contentUrl) return sendJson(req, res, 400, { success: false, error: contentType === 'pdf' ? 'PDF URL is required' : 'Video URL is required' });
+      if (!isHttpsUrl(contentUrl)) return sendJson(req, res, 400, { success: false, error: 'Use a valid HTTPS URL' });
+      if (contentType === 'video' && fallbackUrl && !isHttpsUrl(fallbackUrl)) return sendJson(req, res, 400, { success: false, error: 'Fallback URL must use HTTPS' });
+      if (contentType === 'video' && sourceType === 'youtube' && !isYoutubeUrl(contentUrl)) {
         return sendJson(req, res, 400, { success: false, error: 'Select Other source for non-YouTube links' });
       }
-      if (sourceType === 'other' && isYoutubeUrl(videoUrl)) {
+      if (contentType === 'video' && sourceType === 'other' && isYoutubeUrl(contentUrl)) {
         return sendJson(req, res, 400, { success: false, error: 'Select YouTube for YouTube links' });
       }
       if (parentId) {
@@ -204,8 +210,11 @@ module.exports = async function handler(req, res) {
       }
       const id = crypto.randomUUID();
       await firestore.createDocument('custom_content', id, {
-        videoUrl: { stringValue: videoUrl },
-        ...storedFields(courseId, title, sourceType, isLive, fallbackUrl, parentId),
+        contentUrl: { stringValue: contentUrl },
+        ...(contentType === 'pdf'
+          ? { pdfUrl: { stringValue: contentUrl } }
+          : { videoUrl: { stringValue: contentUrl } }),
+        ...storedFields(courseId, title, contentType, sourceType, isLive, contentType === 'pdf' ? '' : fallbackUrl, parentId),
       });
       return sendJson(req, res, 200, { success: true, id });
     }
