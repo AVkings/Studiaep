@@ -51,6 +51,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.InkBlack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -186,7 +188,7 @@ fun HomeScreen(
               Text(
                 text = (profile.premiumPlan.ifBlank { "Premium member" }) + expiryLabel,
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = Color(0xFFC5A24A),
+                color = PureWhite,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )

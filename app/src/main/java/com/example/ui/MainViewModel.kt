@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
@@ -147,6 +148,11 @@ data class AppUiState(
   val latestEnrolledUpload: LatestBatchUpload? = null,
   val confettiTick: Int = 0,
   val blooperIndex: Int = 0,
+  val brandLogo: String = "",
+  val brandLogoName: String = "StudiKitEZ",
+  val activeScreenCode: String = "",
+  val openScreenRequest: Int = 0,
+  val downloadProgress: Map<String, Float> = emptyMap(),
   val boopCount: Int = 0,
   val toastMessage: String? = null,
   val openMsgsRequest: Int = 0,
@@ -208,6 +214,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   val appIcon: StateFlow<String> = repo.appIconFlow
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+  val brandLogo: StateFlow<String> = repo.brandLogoFlow
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+  val brandLogoName: StateFlow<String> = repo.brandLogoNameFlow
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "StudiKitEZ")
 
   private val _downloads = MutableStateFlow<List<DownloadedMedia>>(emptyList())
   val downloads: StateFlow<List<DownloadedMedia>> = _downloads.asStateFlow()

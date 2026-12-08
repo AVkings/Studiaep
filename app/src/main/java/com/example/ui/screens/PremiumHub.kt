@@ -189,7 +189,7 @@ fun PremiumHubDialog(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text(style.emoji, style = MaterialTheme.typography.titleMedium)
+              Text(style.glyph, style = MaterialTheme.typography.titleMedium)
               Spacer(modifier = Modifier.width(10.dp))
               Column(modifier = Modifier.weight(1f)) {
                 Text(

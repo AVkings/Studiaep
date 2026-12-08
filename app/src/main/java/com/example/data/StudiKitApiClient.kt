@@ -109,8 +109,9 @@ class StudiKitApiClient {
   }
 
   /** Remote "free screens" feed — content-only features that ship without an APK update. */
-  suspend fun getFreeScreens(): List<FreeScreenItem> {
-    val json = requestJson("GET", "$WORKER_BASE/api/app/screens")
+  suspend fun getFreeScreens(code: String = ""): List<FreeScreenItem> {
+    val qs = if (code.isBlank()) "" else "?code=${java.net.URLEncoder.encode(code, "UTF-8")}"
+    val json = requestJson("GET", "$WORKER_BASE/api/app/screens$qs")
     val arr = json.optJSONArray("screens") ?: return emptyList()
     val out = mutableListOf<FreeScreenItem>()
     for (i in 0 until arr.length()) {
@@ -140,6 +141,29 @@ class StudiKitApiClient {
           ctaUrl = obj.optString("ctaUrl").trim(),
           emoji = obj.optString("emoji").trim(),
           premium = obj.optBoolean("premium", false),
+        )
+      )
+    }
+    return out
+  }
+
+  /** Admin-managed logo options for the in-app brand mark and launcher tiles. */
+  suspend fun getBrandLogos(): List<BrandLogoOption> {
+    val json = runCatching { requestJson("GET", "$WORKER_BASE/api/app/branding") }.getOrNull()
+      ?: return emptyList()
+    val arr = json.optJSONArray("logos") ?: return emptyList()
+    val out = mutableListOf<BrandLogoOption>()
+    for (i in 0 until arr.length()) {
+      val obj = arr.optJSONObject(i) ?: continue
+      val id = obj.optString("id").trim()
+      if (id.isBlank()) continue
+      out.add(
+        BrandLogoOption(
+          id = id,
+          name = obj.optString("name").trim().ifBlank { id },
+          url = obj.optString("url").trim(),
+          premium = obj.optBoolean("premium", false),
+          launcher = obj.optString("launcher").trim(),
         )
       )
     }

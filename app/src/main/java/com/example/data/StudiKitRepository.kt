@@ -31,6 +31,8 @@ class StudiKitRepository(
   val themeStyleFlow: Flow<String> = store.themeStyleFlow
   val themeAccentFlow: Flow<String> = store.themeAccentFlow
   val appIconFlow: Flow<String> = store.appIconFlow
+  val brandLogoFlow: Flow<String> = store.brandLogoFlow
+  val brandLogoNameFlow: Flow<String> = store.brandLogoNameFlow
 
   suspend fun setDarkMode(enabled: Boolean) = store.setDarkMode(enabled)
   suspend fun setThemeStyle(id: String) = store.setThemeStyle(id)

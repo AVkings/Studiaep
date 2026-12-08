@@ -322,6 +322,7 @@ data class LatestBatchUpload(
 @Immutable
 data class FreeScreenItem(
   val id: String,
+  val code: String = "",
   val title: String,
   val subtitle: String = "",
   val body: String = "",
@@ -331,4 +332,14 @@ data class FreeScreenItem(
   val ctaUrl: String = "",
   val emoji: String = "",
   val premium: Boolean = false,
+)
+
+/** Admin-managed logo options for the in-app brand mark and launcher tiles. */
+@Immutable
+data class BrandLogoOption(
+  val id: String,
+  val name: String,
+  val url: String = "",
+  val premium: Boolean = false,
+  val launcher: String = "", // "none" | "gold" | "ice" | "rose"
 )

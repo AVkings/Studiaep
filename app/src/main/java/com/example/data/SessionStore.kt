@@ -47,6 +47,8 @@ class SessionStore(private val context: Context) {
     val THEME_STYLE = stringPreferencesKey("theme_style")
     val THEME_ACCENT = stringPreferencesKey("theme_accent")
     val APP_ICON = stringPreferencesKey("app_icon")
+    val BRAND_LOGO = stringPreferencesKey("brand_logo_url")
+    val BRAND_LOGO_NAME = stringPreferencesKey("brand_logo_name")
   }
 
   val sessionFlow: Flow<UserSession> = context.skDataStore.data.map { prefs ->
@@ -70,6 +72,10 @@ class SessionStore(private val context: Context) {
   val themeAccentFlow: Flow<String> = context.skDataStore.data.map { it[Keys.THEME_ACCENT].orEmpty() }
 
   val appIconFlow: Flow<String> = context.skDataStore.data.map { it[Keys.APP_ICON].orEmpty() }
+
+  val brandLogoFlow: Flow<String> = context.skDataStore.data.map { it[Keys.BRAND_LOGO].orEmpty() }
+
+  val brandLogoNameFlow: Flow<String> = context.skDataStore.data.map { it[Keys.BRAND_LOGO_NAME].orEmpty() }
 
   val mainBatchFlow: Flow<String> = context.skDataStore.data.map { it[Keys.MAIN_BATCH].orEmpty() }
 
@@ -264,6 +270,13 @@ class SessionStore(private val context: Context) {
 
   suspend fun setAppIcon(id: String) {
     context.skDataStore.edit { it[Keys.APP_ICON] = id }
+  }
+
+  suspend fun setBrandLogo(url: String, name: String) {
+    context.skDataStore.edit {
+      it[Keys.BRAND_LOGO] = url
+      it[Keys.BRAND_LOGO_NAME] = name
+    }
   }
 
   suspend fun getTelegramDismissedAt(): Long {
