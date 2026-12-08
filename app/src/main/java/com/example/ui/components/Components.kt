@@ -58,14 +58,15 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.Charcoal
 import com.example.ui.theme.InkBlack
+import com.example.ui.theme.LocalAppThemeSpec
 import com.example.ui.theme.PureWhite
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -87,7 +88,8 @@ fun TactileButton(
 ) {
   val interactionSource = remember { MutableInteractionSource() }
   val pressed by interactionSource.collectIsPressedAsState()
-  val lipDepth = 4.dp
+  val spec = LocalAppThemeSpec.current
+  val lipDepth = spec.style.lip
   val pressOffset by animateDpAsState(
     targetValue = if (pressed && enabled) lipDepth else 0.dp,
     animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 700f),
@@ -113,11 +115,11 @@ fun TactileButton(
   val borderColor = if (enabled) scheme.outlineVariant else scheme.outline
   val lipColor = when {
     !enabled -> scheme.outline
-    primary -> if (scheme.primary == InkBlack) Charcoal else Color(0xFFD4D4D4)
-    else -> scheme.outlineVariant
+    primary -> lerp(faceBg, InkBlack, 0.28f)
+    else -> scheme.outline
   }
 
-  val shape = RoundedCornerShape(16.dp)
+  val shape = RoundedCornerShape(spec.style.corner)
 
   Box(
     modifier = modifier
@@ -146,7 +148,7 @@ fun TactileButton(
       shape = shape,
       color = faceBg,
       contentColor = faceFg,
-      border = BorderStroke(2.dp, borderColor),
+      border = BorderStroke(spec.style.border, borderColor),
     ) {
       Row(
         modifier = Modifier.padding(horizontal = 16.dp),
@@ -170,9 +172,11 @@ fun TactileCard(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
+  val spec = LocalAppThemeSpec.current
   val borderCol = if (selected) scheme.outlineVariant else scheme.outline
-  val borderWidth = if (selected) 2.dp else 1.5.dp
-  val shape = RoundedCornerShape(18.dp)
+  val borderWidth = if (selected) spec.style.border + 0.5.dp else spec.style.border
+  val shape = RoundedCornerShape(spec.style.corner)
+  val lipDepth = (spec.style.lip / 2).coerceAtLeast(2.dp)
   val interactionSource = remember { MutableInteractionSource() }
   val pressed by interactionSource.collectIsPressedAsState()
   val cardScale by animateFloatAsState(
@@ -185,13 +189,13 @@ fun TactileCard(
     Box(
       modifier = Modifier
         .matchParentSize()
-        .padding(top = 3.dp)
+        .padding(top = lipDepth)
         .background(if (selected) scheme.outlineVariant else scheme.outline, shape)
     )
     Surface(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(bottom = 3.dp)
+        .padding(bottom = lipDepth)
         .clip(shape)
         .then(
           if (onClick != null) {

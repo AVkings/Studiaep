@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,8 @@ import com.example.data.AppVersionInfo
 import com.example.ui.components.TactileButton
 import com.example.ui.components.TactileCard
 import com.example.util.TelegramLauncher
+import com.example.util.UpdateInstaller
+import kotlinx.coroutines.launch
 
 @Composable
 fun ReportIssueDialog(
@@ -130,6 +133,8 @@ fun AppUpdateDialog(
 ) {
   val scheme = MaterialTheme.colorScheme
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  var installing by remember { mutableStateOf(false) }
   val safeUrl = update.url.trim().takeIf {
     it.startsWith("https://") || it.startsWith("http://")
   } ?: "https://studikitesz.pages.dev"
@@ -164,17 +169,35 @@ fun AppUpdateDialog(
       Spacer(modifier = Modifier.height(16.dp))
       TactileButton(
         onClick = {
-          runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))) }
+          if (installing) return@TactileButton
+          installing = true
+          scope.launch {
+            UpdateInstaller.downloadAndInstall(context, safeUrl)
+              .onSuccess {
+                installing = false
+                Toast.makeText(context, "Opening installer — tap Update to keep your data.", Toast.LENGTH_LONG).show()
+              }
+              .onFailure { error ->
+                installing = false
+                Toast.makeText(
+                  context,
+                  error.message ?: "Update download failed. Opening the download page.",
+                  Toast.LENGTH_LONG,
+                ).show()
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))) }
+              }
+          }
         },
+        enabled = !installing,
         modifier = Modifier.fillMaxWidth().testTag("update_download_button"),
       ) {
         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(6.dp))
-        Text("Download Update", style = MaterialTheme.typography.labelLarge)
+        Text(if (installing) "Downloading update…" else "Download & Install", style = MaterialTheme.typography.labelLarge)
       }
       Spacer(modifier = Modifier.height(8.dp))
       Text(
-        "This update is required to continue using StudiKitEZ.",
+        "Updates install over the app — your streak, downloads and login stay intact. Never uninstall.",
         style = MaterialTheme.typography.bodySmall,
         color = scheme.onSurfaceVariant,
       )

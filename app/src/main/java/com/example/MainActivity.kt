@@ -13,6 +13,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,6 +78,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -104,12 +107,16 @@ import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BatchDetailScreen
 import com.example.ui.screens.BatchesScreen
 import com.example.ui.screens.CommunityScreen
+import com.example.ui.screens.DownloadsScreen
+import com.example.ui.screens.FreeScreensScreen
+import com.example.ui.screens.ForceAnnouncementDialog
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LeaderboardSettingsDialog
 import com.example.ui.screens.MsgsScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.PdfReaderScreen
 import com.example.ui.screens.PlayerScreen
+import com.example.ui.screens.PremiumWelcomeDialog
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ReportIssueDialog
 import com.example.ui.screens.TelegramPromptDialog
@@ -125,6 +132,8 @@ private object Routes {
   const val BATCH_DETAIL = "batch_detail"
   const val PLAYER = "player"
   const val PDF = "pdf"
+  const val DOWNLOADS = "downloads"
+  const val SCREENS = "screens"
 }
 
 private data class NavTab(
@@ -150,9 +159,24 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     handleAuthIntent(intent)
+    handleRouteIntent(intent)
     setContent {
       val darkMode by viewModel.darkMode.collectAsStateWithLifecycle()
-      StudiKitEZTheme(darkTheme = darkMode) {
+      val ui by viewModel.ui.collectAsStateWithLifecycle()
+      val styleId by viewModel.themeStyle.collectAsStateWithLifecycle()
+      val accentId by viewModel.themeAccent.collectAsStateWithLifecycle()
+      val premium = when (val gate = ui.gate) {
+        is AuthGate.Ready -> gate.profile.hasPremiumAccess()
+        is AuthGate.NeedsOnboarding -> gate.profile?.hasPremiumAccess() == true
+        else -> false
+      }
+      val requestedStyle = com.example.ui.theme.appThemeStyle(styleId)
+      val effectiveStyle = if (requestedStyle.premium && !premium) {
+        com.example.ui.theme.DEFAULT_STYLE_ID
+      } else {
+        requestedStyle.id
+      }
+      StudiKitEZTheme(darkTheme = darkMode, styleId = effectiveStyle, accentId = accentId) {
         StudiKitEZApp(viewModel = viewModel)
       }
     }
@@ -162,6 +186,19 @@ class MainActivity : ComponentActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     handleAuthIntent(intent)
+    handleRouteIntent(intent)
+  }
+
+  private fun handleRouteIntent(intent: Intent?) {
+    if (intent?.getBooleanExtra("open_msgs", false) == true) {
+      viewModel.requestOpenMessages()
+      intent.removeExtra("open_msgs")
+    }
+    val threadId = intent?.getStringExtra("open_thread").orEmpty()
+    if (threadId.isNotBlank()) {
+      viewModel.openThreadById(threadId)
+      intent?.removeExtra("open_thread")
+    }
   }
 
   private fun handleAuthIntent(intent: Intent?) {
@@ -181,6 +218,7 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
   val activityMap by viewModel.activityMap.collectAsStateWithLifecycle()
   val focusToday by viewModel.focusSessionsToday.collectAsStateWithLifecycle()
   val session by viewModel.sessionFlow.collectAsStateWithLifecycle()
+  val appIcon by viewModel.appIcon.collectAsStateWithLifecycle()
   val lifecycleOwner = LocalLifecycleOwner.current
   val latestUi = rememberUpdatedState(ui)
 
@@ -188,6 +226,20 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
   val scheme = MaterialTheme.colorScheme
   val context = LocalContext.current
   var askedNotifOnce by remember { mutableStateOf(false) }
+  var showPremiumWelcome by remember { mutableStateOf(false) }
+  val premiumUser = when (val gate = ui.gate) {
+    is AuthGate.Ready -> gate.profile.hasPremiumAccess()
+    is AuthGate.NeedsOnboarding -> gate.profile?.hasPremiumAccess() == true
+    else -> false
+  }
+
+  LaunchedEffect(premiumUser) {
+    if (!premiumUser) return@LaunchedEffect
+    val prefs = context.getSharedPreferences("sk_premium_welcome", 0)
+    if (!prefs.getBoolean("seen_${BuildConfig.VERSION_NAME}", false)) {
+      showPremiumWelcome = true
+    }
+  }
 
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
@@ -201,7 +253,7 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
             is AuthGate.NeedsOnboarding -> gate.profile
             else -> null
           }
-          LauncherIconController.apply(context, profile, currentUi.profileEffects)
+          LauncherIconController.apply(context, profile, currentUi.profileEffects, appIcon)
         }
       }
     }
@@ -240,6 +292,15 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
         notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
       }
     }
+  }
+
+  LaunchedEffect(appIcon, ui.gate) {
+    val profile = when (val gate = ui.gate) {
+      is AuthGate.Ready -> gate.profile
+      is AuthGate.NeedsOnboarding -> gate.profile
+      else -> null
+    }
+    LauncherIconController.apply(context, profile, ui.profileEffects, appIcon)
   }
 
   LaunchedEffect(ui.telegramUrlToOpen) {
@@ -396,41 +457,24 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
         )
       }
 
-      ui.forceMessage?.let { forceMessage ->
-        AlertDialog(
-          onDismissRequest = { },
-          title = { Text(forceMessage.title) },
-          text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-              Text(forceMessage.text)
-              forceMessage.poll?.let { poll ->
-                Text(poll.question.ifBlank { "Your answer" }, style = MaterialTheme.typography.titleSmall)
-                poll.options.forEach { option ->
-                  val votes = ui.forcePollResults.counts[option.id] ?: 0
-                  val percentage = if (ui.forcePollResults.total == 0) 0 else votes * 100 / ui.forcePollResults.total
-                  val expired = poll.endsAt > 0L && System.currentTimeMillis() > poll.endsAt
-                  val selected = ui.forcePollResults.mine == option.id
-                  TextButton(
-                    onClick = { viewModel.voteForcePoll(option.id) },
-                    enabled = !expired,
-                    modifier = Modifier.fillMaxWidth(),
-                  ) {
-                    Text(
-                      "${if (selected) "Selected · " else ""}${option.text} · $percentage% (${votes})",
-                      modifier = Modifier.fillMaxWidth(),
-                    )
-                  }
-                }
-                Text(
-                  "${ui.forcePollResults.total} responses" +
-                    if (poll.endsAt > 0L && System.currentTimeMillis() > poll.endsAt) " · Poll closed" else "",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-            }
+      if (showPremiumWelcome) {
+        PremiumWelcomeDialog(
+          onDismiss = {
+            context.getSharedPreferences("sk_premium_welcome", 0)
+              .edit()
+              .putBoolean("seen_${BuildConfig.VERSION_NAME}", true)
+              .apply()
+            showPremiumWelcome = false
           },
-          confirmButton = { TextButton(onClick = viewModel::dismissForceMessage) { Text("Check again") } },
+        )
+      }
+
+      ui.forceMessage?.let { forceMessage ->
+        ForceAnnouncementDialog(
+          message = forceMessage,
+          results = ui.forcePollResults,
+          onVote = viewModel::voteForcePoll,
+          onDismiss = viewModel::dismissForceMessage,
         )
       }
 
@@ -493,6 +537,21 @@ private fun MainAppNavigation(
   val currentRoute = backStackEntry?.destination?.route ?: Routes.HOME
   val showChrome = currentRoute in MAIN_TABS.map { it.route }
   val scheme = MaterialTheme.colorScheme
+  val themeStyle by viewModel.themeStyle.collectAsStateWithLifecycle()
+  val themeAccent by viewModel.themeAccent.collectAsStateWithLifecycle()
+  val appIcon by viewModel.appIcon.collectAsStateWithLifecycle()
+  val downloads by viewModel.downloads.collectAsStateWithLifecycle()
+  val context = LocalContext.current
+
+  LaunchedEffect(ui.openMsgsRequest) {
+    if (ui.openMsgsRequest > 0 && currentRoute != Routes.MSGS) {
+      navController.navigate(Routes.MSGS) {
+        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+      }
+    }
+  }
 
   BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val useRail = maxWidth >= 840.dp
@@ -634,6 +693,22 @@ private fun MainAppNavigation(
             onOpenLeaderboardSettings = viewModel::openLeaderboardDialog,
             onSaveDisplayName = viewModel::saveProfileName,
             onSaveProfileStyle = viewModel::saveProfileStyle,
+            themeStyle = themeStyle,
+            themeAccent = themeAccent,
+            appIcon = appIcon,
+            onSelectTheme = viewModel::setThemeStyle,
+            onSelectAccent = viewModel::setThemeAccent,
+            onSelectIcon = viewModel::setAppIcon,
+            onOpenDownloads = {
+              viewModel.refreshDownloads()
+              navController.navigate(Routes.DOWNLOADS)
+            },
+            onOpenSupportChat = viewModel::openSupportChat,
+            onOpenFreeScreens = {
+              viewModel.loadFreeScreens()
+              navController.navigate(Routes.SCREENS)
+            },
+            freeScreenCount = ui.freeScreens.size,
           )
         }
 
@@ -704,6 +779,7 @@ private fun MainAppNavigation(
               viewModel.markLessonCompleted(p.courseId, p.contentId, p.title, "video")
             },
             onAddNote = viewModel::addLectureNote,
+            onDownload = { url, title -> viewModel.downloadMedia(url, title, "video") },
           )
         }
 
@@ -714,6 +790,52 @@ private fun MainAppNavigation(
             onMarkCompleted = {
               val d = ui.pdf
               viewModel.markLessonCompleted(d.courseId, d.contentId, d.title, "pdf")
+            },
+            onDownload = {
+              val d = ui.pdf
+              viewModel.downloadMedia(d.pdfUrl, d.title, "pdf")
+            },
+          )
+        }
+
+        composable(Routes.DOWNLOADS) {
+          DownloadsScreen(
+            items = downloads,
+            onBack = { navController.popBackStack() },
+            onOpen = { item ->
+              viewModel.openDownloaded(item) { route ->
+                navController.navigate(if (route == "pdf") Routes.PDF else Routes.PLAYER)
+              }
+            },
+            onDelete = viewModel::deleteDownload,
+            onRefresh = viewModel::refreshDownloads,
+          )
+        }
+
+        composable(Routes.SCREENS) {
+          FreeScreensScreen(
+            screens = ui.freeScreens,
+            loading = ui.freeScreensLoading,
+            error = ui.freeScreensError,
+            onBack = { navController.popBackStack() },
+            onRefresh = viewModel::loadFreeScreens,
+            onCta = { screen ->
+              val url = screen.ctaUrl.trim()
+              when {
+                url.startsWith("studikitez://tab/") -> {
+                  val tab = url.removePrefix("studikitez://tab/")
+                  navController.navigate(tab) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                  }
+                }
+                url.startsWith("https://") || url.startsWith("http://") -> {
+                  runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    .onFailure { Toast.makeText(context, "Could not open link", Toast.LENGTH_SHORT).show() }
+                }
+                else -> Toast.makeText(context, screen.ctaLabel, Toast.LENGTH_SHORT).show()
+              }
             },
           )
         }
@@ -754,8 +876,10 @@ private fun MainAppNavigation(
                       }
                     }
                   ) {
-                    Icon(
-                      imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                    AnimatedNavTabIcon(
+                      selectedIcon = tab.selectedIcon,
+                      unselectedIcon = tab.unselectedIcon,
+                      selected = selected,
                       contentDescription = stringResource(tab.labelRes),
                     )
                   }
@@ -824,8 +948,10 @@ private fun MainAppNavigation(
                       }
                     }
                   ) {
-                    Icon(
-                      imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                    AnimatedNavTabIcon(
+                      selectedIcon = tab.selectedIcon,
+                      unselectedIcon = tab.unselectedIcon,
+                      selected = selected,
                       contentDescription = stringResource(tab.labelRes),
                     )
                   }
@@ -846,6 +972,25 @@ private fun MainAppNavigation(
       }
     }
   }
+}
+
+@Composable
+private fun AnimatedNavTabIcon(
+  selectedIcon: ImageVector,
+  unselectedIcon: ImageVector,
+  selected: Boolean,
+  contentDescription: String,
+) {
+  val navScale by animateFloatAsState(
+    targetValue = if (selected) 1.2f else 1f,
+    animationSpec = spring(dampingRatio = 0.42f, stiffness = 520f),
+    label = "navTabScale",
+  )
+  Icon(
+    imageVector = if (selected) selectedIcon else unselectedIcon,
+    contentDescription = contentDescription,
+    modifier = Modifier.scale(navScale),
+  )
 }
 
 private fun syncMotivationReminder(context: android.content.Context, gate: AuthGate) {

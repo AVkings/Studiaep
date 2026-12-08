@@ -7,6 +7,20 @@ import android.graphics.Color
 import com.example.data.ProfileEffectPreset
 import com.example.data.UserProfile
 
+data class LauncherIconOption(
+  val id: String,
+  val name: String,
+  val description: String,
+  val premium: Boolean,
+)
+
+val LAUNCHER_ICONS: List<LauncherIconOption> = listOf(
+  LauncherIconOption("none", "StudiKit", "Classic StudiKitEZ mark", premium = false),
+  LauncherIconOption("gold", "Gold Foil", "Warm premium gold tile", premium = true),
+  LauncherIconOption("ice", "Ice Blue", "Cool frosted blue tile", premium = true),
+  LauncherIconOption("rose", "Rose", "Deep rose premium tile", premium = true),
+)
+
 object LauncherIconController {
   private val aliases = mapOf(
     "none" to "MainActivityDefault",
@@ -16,21 +30,42 @@ object LauncherIconController {
   )
   private val aliasPackage = MainActivity::class.java.name.substringBeforeLast('.')
 
-  fun apply(context: Context, profile: UserProfile?, effects: List<ProfileEffectPreset>) {
-    val effectId = profile
-      ?.takeIf { it.hasPremiumAccess() }
-      ?.profileEffect
-      ?.takeIf { it != "none" }
-    val icon = when (effectId) {
-      "gold", "ice", "rose" -> effectId
-      null -> "none"
-      else -> effects.firstOrNull { it.id == effectId }?.let { nearestPalette(it.startColor) } ?: "none"
+  /**
+   * Applies the launcher icon. When [explicitIcon] is provided (and the user is entitled)
+   * it wins; otherwise we fall back to deriving the icon from the premium profile effect.
+   */
+  fun apply(
+    context: Context,
+    profile: UserProfile?,
+    effects: List<ProfileEffectPreset>,
+    explicitIcon: String? = null,
+  ) {
+    val premium = profile?.hasPremiumAccess() == true
+    val explicit = explicitIcon
+      ?.takeIf { aliases.containsKey(it) }
+      ?.takeIf { it == "none" || premium }
+
+    val icon = if (explicit != null) {
+      explicit
+    } else {
+      val effectId = profile
+        ?.takeIf { it.hasPremiumAccess() }
+        ?.profileEffect
+        ?.takeIf { it != "none" }
+      when (effectId) {
+        "gold", "ice", "rose" -> effectId
+        null -> "none"
+        else -> effects.firstOrNull { it.id == effectId }?.let { nearestPalette(it.startColor) } ?: "none"
+      }
     }
+    setIcon(context, icon)
+  }
+
+  fun setIcon(context: Context, iconId: String) {
+    val icon = iconId.takeIf { aliases.containsKey(it) } ?: "none"
     val manager = context.packageManager
     val selectedAlias = aliases.getValue(icon)
-    if (aliases.all { (key, alias) ->
-        isEnabled(context, manager, alias) == (key == icon)
-      }) {
+    if (aliases.all { (key, alias) -> isEnabled(context, manager, alias) == (key == icon) }) {
       return
     }
     val selected = ComponentName(context, "$aliasPackage.$selectedAlias")

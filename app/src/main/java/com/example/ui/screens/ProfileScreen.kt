@@ -27,14 +27,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Icon
@@ -95,9 +101,21 @@ fun ProfileScreen(
   onOpenLeaderboardSettings: () -> Unit,
   onSaveDisplayName: (String) -> Unit,
   onSaveProfileStyle: (String, String) -> Unit,
+  themeStyle: String = "",
+  themeAccent: String = "",
+  appIcon: String = "",
+  onSelectTheme: (String) -> Unit = {},
+  onSelectAccent: (String) -> Unit = {},
+  onSelectIcon: (String) -> Unit = {},
+  onOpenDownloads: () -> Unit = {},
+  onOpenSupportChat: () -> Unit = {},
+  onOpenFreeScreens: () -> Unit = {},
+  freeScreenCount: Int = 0,
 ) {
   val scheme = MaterialTheme.colorScheme
   val context = LocalContext.current
+  var showPremiumHub by remember { mutableStateOf(false) }
+  val premium = profile?.hasPremiumAccess() == true
 
   Column(
     modifier = Modifier
@@ -347,6 +365,104 @@ fun ProfileScreen(
             )
           }
         }
+      }
+    }
+
+    TactileCard(
+      onClick = { showPremiumHub = true },
+      selected = premium,
+      modifier = Modifier.testTag("profile_premium_studio_card"),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Default.Palette, contentDescription = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Premium Studio", style = MaterialTheme.typography.titleMedium)
+            if (!premium) {
+              Spacer(modifier = Modifier.width(6.dp))
+              Icon(Icons.Default.Lock, contentDescription = "Premium", modifier = Modifier.size(14.dp))
+            }
+          }
+          Text(
+            if (premium) "Themes, accent colours & app icons"
+            else "Unlock 3D, Manga & Anime themes + app icons",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+        Icon(Icons.Default.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp))
+      }
+    }
+
+    TactileCard(
+      onClick = onOpenDownloads,
+      modifier = Modifier.testTag("profile_downloads_card"),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Default.Download, contentDescription = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text("My Downloads", style = MaterialTheme.typography.titleMedium)
+          Text(
+            "Offline PDFs & lectures — private to StudiKitEZ",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+        Icon(Icons.Default.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp))
+      }
+    }
+
+    TactileCard(
+      onClick = onOpenSupportChat,
+      modifier = Modifier.testTag("profile_live_chat_card"),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Default.SupportAgent, contentDescription = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Live Chat & Feedback", style = MaterialTheme.typography.titleMedium)
+          Text(
+            "Chat with the team or send feedback instantly",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+        Icon(Icons.Default.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp))
+      }
+    }
+
+    TactileCard(
+      onClick = onOpenFreeScreens,
+      selected = freeScreenCount > 0,
+      modifier = Modifier.testTag("profile_free_screens_card"),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Default.AutoAwesome, contentDescription = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+          Text("Free Screens", style = MaterialTheme.typography.titleMedium)
+          Text(
+            if (freeScreenCount > 0) "$freeScreenCount live update${if (freeScreenCount == 1) "" else "s"} — no app update needed"
+            else "Guides & mini-features, always up to date",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+        Icon(Icons.Default.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp))
       }
     }
 
@@ -618,6 +734,29 @@ fun ProfileScreen(
         Spacer(modifier = Modifier.width(8.dp))
         Text("Sign Out", style = MaterialTheme.typography.labelLarge)
       }
+    }
+
+    if (showPremiumHub) {
+      PremiumHubDialog(
+        themeStyle = themeStyle,
+        themeAccent = themeAccent,
+        appIcon = appIcon,
+        premium = premium,
+        onSelectTheme = onSelectTheme,
+        onSelectAccent = onSelectAccent,
+        onSelectIcon = onSelectIcon,
+        onDismiss = { showPremiumHub = false },
+        onUpgrade = {
+          showPremiumHub = false
+          runCatching {
+            context.startActivity(
+              Intent(Intent.ACTION_VIEW, Uri.parse("${StudiKitApiClient.SITE_BASE}/premium"))
+            )
+          }.onFailure {
+            Toast.makeText(context, "Open studikitesz.pages.dev to upgrade", Toast.LENGTH_SHORT).show()
+          }
+        },
+      )
     }
   }
 }

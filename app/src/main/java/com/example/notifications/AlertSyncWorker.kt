@@ -62,9 +62,23 @@ class AlertSyncWorker(
       val notices = repo.getActiveNotices()
       val inbox = repo.getInbox()
       val forceMessage = repo.getForceMessage()
+      val threads = runCatching { repo.getMyThreads() }.getOrDefault(emptyList())
+      val recentThreads = threads.filter {
+        it.lastAt > 0L && System.currentTimeMillis() - it.lastAt < 48L * 60L * 60L * 1000L &&
+          it.lastText.isNotBlank()
+      }
+      val catalog = runCatching { repo.getBatches(false) }.getOrDefault(emptyList())
+      val enrolled = runCatching { store.getCachedOnboarding(session.uid)?.batches.orEmpty() }
+        .getOrDefault(emptyList())
+      val latest = if (enrolled.isEmpty()) null else runCatching {
+        repo.fetchLatestEnrolledUpload(enrolled, catalog)
+      }.getOrNull()
+
       val candidateIds = notices.map { "notice_${it.id}" } +
         inbox.filter { !it.read }.map { "inbox_${it.id}" } +
-        listOfNotNull(forceMessage?.let { "force_${it.id}_${it.text.hashCode()}" })
+        listOfNotNull(forceMessage?.let { "force_${it.id}_${it.text.hashCode()}" }) +
+        recentThreads.map { "thread_${it.id}_${it.lastAt}" } +
+        listOfNotNull(latest?.let { "drop_${it.batchId}_${it.entityId}_${it.itemTitle.hashCode()}" })
       val unnotified = repo.filterUnnotifiedIds(candidateIds).toSet()
       val shown = mutableListOf<String>()
 
@@ -88,6 +102,30 @@ class AlertSyncWorker(
       forceMessage?.let { force ->
         val key = "force_${force.id}_${force.text.hashCode()}"
         if (key in unnotified && NotificationHelper.showAdminNotice(applicationContext, key, force.title, force.text)) {
+          shown += key
+        }
+      }
+      recentThreads.forEach { thread ->
+        val key = "thread_${thread.id}_${thread.lastAt}"
+        if (key in unnotified && NotificationHelper.showMessageNotice(
+            applicationContext,
+            thread.id,
+            thread.title.ifBlank { "StudiKitEZ chat" },
+            thread.lastText,
+          )
+        ) {
+          shown += key
+        }
+      }
+      latest?.let { drop ->
+        val key = "drop_${drop.batchId}_${drop.entityId}_${drop.itemTitle.hashCode()}"
+        if (key in unnotified && NotificationHelper.showContentDropNotice(
+            applicationContext,
+            key,
+            "New ${if (drop.itemType == "pdf") "notes" else "lecture"} · ${drop.batchTitle}",
+            drop.itemTitle,
+          )
+        ) {
           shown += key
         }
       }

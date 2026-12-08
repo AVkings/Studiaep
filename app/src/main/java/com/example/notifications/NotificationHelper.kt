@@ -20,6 +20,8 @@ object NotificationHelper {
   const val CHANNEL_ADMIN = "studikitez_admin_notices"
   const val CHANNEL_UPDATES = "studikitez_app_updates"
   const val CHANNEL_MOTIVATION = "studikitez_motivation"
+  const val CHANNEL_MESSAGES = "studikitez_messages"
+  const val CHANNEL_CONTENT = "studikitez_course_drops"
 
   fun ensureChannels(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -45,9 +47,25 @@ object NotificationHelper {
     ).apply {
       description = "Periodic study reminders, based on your learning plan."
     }
+    val messagesChannel = NotificationChannel(
+      CHANNEL_MESSAGES,
+      "Chat Messages",
+      NotificationManager.IMPORTANCE_HIGH,
+    ).apply {
+      description = "New chat replies, doubts and live support messages."
+    }
+    val contentChannel = NotificationChannel(
+      CHANNEL_CONTENT,
+      "New Lectures & Notes",
+      NotificationManager.IMPORTANCE_DEFAULT,
+    ).apply {
+      description = "Alerts when a new lecture or PDF drops in your enrolled batches."
+    }
     manager.createNotificationChannel(adminChannel)
     manager.createNotificationChannel(updateChannel)
     manager.createNotificationChannel(motivationChannel)
+    manager.createNotificationChannel(messagesChannel)
+    manager.createNotificationChannel(contentChannel)
   }
 
   fun hasPermission(context: Context): Boolean {
@@ -141,6 +159,78 @@ object NotificationHelper {
       NotificationManagerCompat.from(context).notify(9002, notification)
     } catch (error: SecurityException) {
       Log.w("StudiKitEZ", "Notification permission was revoked before the reminder could be shown", error)
+    }
+  }
+
+  fun showMessageNotice(
+    context: Context,
+    threadId: String,
+    senderName: String,
+    text: String,
+  ): Boolean {
+    if (!hasPermission(context)) return false
+    ensureChannels(context)
+    val intent = Intent(context, MainActivity::class.java).apply {
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+      putExtra("open_msgs", true)
+      putExtra("open_thread", threadId)
+    }
+    val id = 10_000 + (threadId.hashCode() and 0x3FFFFFF)
+    val pending = PendingIntent.getActivity(
+      context,
+      id,
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val title = if (senderName.isBlank()) "New message" else "New message from $senderName"
+    val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+      .setSmallIcon(R.drawable.ic_stat_studikitez)
+      .setContentTitle(title)
+      .setContentText(text)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+      .setAutoCancel(true)
+      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setContentIntent(pending)
+      .build()
+    return try {
+      NotificationManagerCompat.from(context).notify(id, notification)
+      true
+    } catch (error: SecurityException) {
+      false
+    }
+  }
+
+  fun showContentDropNotice(
+    context: Context,
+    key: String,
+    title: String,
+    body: String,
+  ): Boolean {
+    if (!hasPermission(context)) return false
+    ensureChannels(context)
+    val intent = Intent(context, MainActivity::class.java).apply {
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    }
+    val id = 20_000 + (key.hashCode() and 0x3FFFFFF)
+    val pending = PendingIntent.getActivity(
+      context,
+      id,
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val notification = NotificationCompat.Builder(context, CHANNEL_CONTENT)
+      .setSmallIcon(R.drawable.ic_stat_studikitez)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+      .setAutoCancel(true)
+      .setContentIntent(pending)
+      .build()
+    return try {
+      NotificationManagerCompat.from(context).notify(id, notification)
+      true
+    } catch (error: SecurityException) {
+      false
     }
   }
 }

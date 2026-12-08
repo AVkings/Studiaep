@@ -125,6 +125,20 @@ class StreakWidgetProvider : AppWidgetProvider() {
       if (ids.isNotEmpty()) {
         renderFromPrefs(context, manager, ids)
       }
+      // Keep the larger dashboard widget in sync with the same cached numbers.
+      DashboardWidgetProvider.refreshAll(context)
+    }
+
+    /** Asks the system to run a full update (including a network refresh) for both widgets. */
+    fun requestSync(context: Context) {
+      val manager = AppWidgetManager.getInstance(context)
+      val ids = manager.getAppWidgetIds(ComponentName(context, StreakWidgetProvider::class.java))
+      if (ids.isEmpty()) return
+      val intent = Intent(context, StreakWidgetProvider::class.java).apply {
+        action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+        putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+      }
+      context.sendBroadcast(intent)
     }
 
     private fun renderFromPrefs(

@@ -28,8 +28,14 @@ class StudiKitRepository(
   val enrolledIdsFlow: Flow<List<String>> = store.enrolledIdsFlow
   val activityFlow: Flow<Map<String, Int>> = store.activityFlow
   val focusSessionsTodayFlow: Flow<Int> = store.focusSessionsTodayFlow
+  val themeStyleFlow: Flow<String> = store.themeStyleFlow
+  val themeAccentFlow: Flow<String> = store.themeAccentFlow
+  val appIconFlow: Flow<String> = store.appIconFlow
 
   suspend fun setDarkMode(enabled: Boolean) = store.setDarkMode(enabled)
+  suspend fun setThemeStyle(id: String) = store.setThemeStyle(id)
+  suspend fun setThemeAccent(id: String) = store.setThemeAccent(id)
+  suspend fun setAppIcon(id: String) = store.setAppIcon(id)
 
   suspend fun bootstrapGate(): AuthGate {
     val session = store.getSession()
@@ -589,6 +595,10 @@ class StudiKitRepository(
   }
 
   suspend fun downloadPdfBytes(url: String): ByteArray = api.downloadPdfBytes(url)
+
+  // ---- Free screens (remote content pages) ----
+
+  suspend fun getFreeScreens(): List<FreeScreenItem> = api.getFreeScreens()
 
   // ---- App Version Check ----
 

@@ -14,8 +14,11 @@ import com.example.data.ChatThreadSummary
 import com.example.data.CommunityPost
 import com.example.data.CourseContentItem
 import com.example.data.CourseProgress
+import com.example.data.DownloadStore
+import com.example.data.DownloadedMedia
 import com.example.data.ForceMessageItem
 import com.example.data.ForcePollResults
+import com.example.data.FreeScreenItem
 import com.example.data.GamificationState
 import com.example.data.InboxMessageItem
 import com.example.data.LatestBatchUpload
@@ -41,6 +44,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 data class FolderBreadcrumb(
   val id: String,
@@ -145,6 +149,11 @@ data class AppUiState(
   val blooperIndex: Int = 0,
   val boopCount: Int = 0,
   val toastMessage: String? = null,
+  val openMsgsRequest: Int = 0,
+  val downloadsBusy: Boolean = false,
+  val freeScreens: List<FreeScreenItem> = emptyList(),
+  val freeScreensLoading: Boolean = false,
+  val freeScreensError: String? = null,
 ) {
   val unreadAlertsCount: Int
     get() = adminNotices.size + inboxItems.count { !it.read }
@@ -191,6 +200,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   val sessionFlow: StateFlow<UserSession> = repo.sessionFlow
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserSession())
 
+  val themeStyle: StateFlow<String> = repo.themeStyleFlow
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+  val themeAccent: StateFlow<String> = repo.themeAccentFlow
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+  val appIcon: StateFlow<String> = repo.appIconFlow
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+  private val _downloads = MutableStateFlow<List<DownloadedMedia>>(emptyList())
+  val downloads: StateFlow<List<DownloadedMedia>> = _downloads.asStateFlow()
+
+  private var downloadJob: Job? = null
+
   private var focusJob: Job? = null
   private var chatPollJob: Job? = null
   private var appPresenceJob: Job? = null
@@ -200,6 +223,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   init {
     bootstrap()
+    refreshDownloads()
     viewModelScope.launch {
       repo.sessionFlow.collect { session ->
         if (!session.isSignedIn) {
@@ -225,6 +249,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .onFailure { Log.w("StudiKitEZ", "Could not load premium profile effects", it) }
       loadBatches(force = false)
       checkForAppUpdate()
+      loadFreeScreens()
       if (gate is AuthGate.Ready) {
         startAppPresenceHeartbeat(gate.session)
         onReadyStateSynced(gate.profile)
@@ -283,6 +308,139 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun setDarkMode(enabled: Boolean) {
     viewModelScope.launch { repo.setDarkMode(enabled) }
+  }
+
+  fun setThemeStyle(id: String) {
+    viewModelScope.launch { repo.setThemeStyle(id) }
+  }
+
+  fun setThemeAccent(id: String) {
+    viewModelScope.launch { repo.setThemeAccent(id) }
+  }
+
+  fun setAppIcon(id: String) {
+    viewModelScope.launch { repo.setAppIcon(id) }
+  }
+
+  fun requestOpenMessages() {
+    _ui.update { it.copy(openMsgsRequest = it.openMsgsRequest + 1) }
+  }
+
+  // ---- Free screens (remote content pages) ----
+
+  fun loadFreeScreens() {
+    if (_ui.value.freeScreensLoading) return
+    viewModelScope.launch {
+      _ui.update { it.copy(freeScreensLoading = true, freeScreensError = null) }
+      runCatching { repo.getFreeScreens() }
+        .onSuccess { screens ->
+          _ui.update { it.copy(freeScreens = screens, freeScreensLoading = false) }
+        }
+        .onFailure { error ->
+          _ui.update {
+            it.copy(
+              freeScreensLoading = false,
+              freeScreensError = error.message ?: "Could not load fresh screens",
+            )
+          }
+        }
+    }
+  }
+
+  // ---- In-app media downloads (vault stays inside the app sandbox) ----
+
+  fun refreshDownloads() {
+    _downloads.value = DownloadStore.list(getApplication())
+  }
+
+  fun downloadMedia(url: String, title: String, type: String) {
+    if (url.isBlank()) return
+    downloadJob?.cancel()
+    downloadJob = viewModelScope.launch {
+      _ui.update { it.copy(downloadsBusy = true, toastMessage = "Downloading “$title”…") }
+      runCatching { DownloadStore.save(getApplication(), url, title, type) }
+        .onSuccess { item ->
+          refreshDownloads()
+          _ui.update {
+            it.copy(
+              downloadsBusy = false,
+              toastMessage = "Saved to My Downloads · ${item.title}",
+            )
+          }
+        }
+        .onFailure { error ->
+          _ui.update { it.copy(downloadsBusy = false, toastMessage = error.message ?: "Download failed") }
+        }
+    }
+  }
+
+  fun deleteDownload(item: DownloadedMedia) {
+    DownloadStore.delete(getApplication(), item)
+    refreshDownloads()
+    _ui.update { it.copy(toastMessage = "Removed ${item.title}") }
+  }
+
+  /** Loads a downloaded file into the existing in-app viewers and reports the route to open. */
+  fun openDownloaded(item: DownloadedMedia, onRoute: (String) -> Unit) {
+    if (item.isPdf) {
+      val bytes = runCatching { DownloadStore.readBytes(item) }.getOrNull()
+      if (bytes == null || bytes.isEmpty()) {
+        _ui.update { it.copy(toastMessage = "This PDF is missing from storage") }
+        return
+      }
+      _ui.update {
+        it.copy(
+          pdf = PdfUiState(
+            loading = false,
+            title = item.title,
+            pdfUrl = item.path,
+            pdfBytes = bytes,
+            markedDone = true,
+          )
+        )
+      }
+      onRoute("pdf")
+    } else {
+      _ui.update {
+        it.copy(
+          player = PlayerUiState(
+            loading = false,
+            title = item.title,
+            media = PlayMediaResult(
+              fileUrl = Uri.fromFile(File(item.path)).toString(),
+              fileType = 2,
+              title = item.title,
+              downloadLinks = emptyList(),
+            ),
+            markedDone = true,
+          )
+        )
+      }
+      onRoute("player")
+    }
+  }
+
+  fun openSupportChat() {
+    viewModelScope.launch {
+      val threads = _ui.value.threads.ifEmpty {
+        runCatching { repo.getMyThreads() }.getOrDefault(emptyList())
+      }
+      if (_ui.value.threads.isEmpty() && threads.isNotEmpty()) {
+        _ui.update { it.copy(threads = threads) }
+      }
+      val support = threads.firstOrNull {
+        it.kind.equals("support", true) || it.kind.equals("community", true)
+      }
+      if (support != null) {
+        requestOpenMessages()
+        openThread(support)
+      } else {
+        requestOpenMessages()
+        _ui.update {
+          it.copy(toastMessage = "No live support thread yet — send us a report and we'll reply in Messages.")
+        }
+      }
+    }
   }
 
   fun enterGuestPreview() {
@@ -471,6 +629,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       val latest = repo.fetchLatestEnrolledUpload(enrolled, catalog) ?: return@launch
       _ui.update { it.copy(latestEnrolledUpload = latest) }
       StreakWidgetProvider.saveLatestUpload(getApplication(), latest)
+      val key = "drop_${latest.batchId}_${latest.entityId}_${latest.itemTitle.hashCode()}"
+      val fresh = repo.filterUnnotifiedIds(listOf(key))
+      if (fresh.isNotEmpty() && NotificationHelper.hasPermission(getApplication())) {
+        val shown = NotificationHelper.showContentDropNotice(
+          getApplication(),
+          key,
+          "New ${if (latest.itemType == "pdf") "notes" else "lecture"} · ${latest.batchTitle}",
+          latest.itemTitle,
+        )
+        if (shown) repo.markNotifiedIds(fresh)
+      }
     }
   }
 
@@ -1010,7 +1179,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       }
 
       val candidateIds = notices.map { "notice_${it.id}" } + inbox.filter { !it.read }.map { "inbox_${it.id}" }
-      val unnotified = repo.filterUnnotifiedIds(candidateIds)
+      val recentThreads = threads.filter {
+        it.lastAt > 0L && System.currentTimeMillis() - it.lastAt < 48L * 60L * 60L * 1000L &&
+          it.lastText.isNotBlank()
+      }
+      val threadCandidates = recentThreads.map { "thread_${it.id}_${it.lastAt}" }
+      val unnotified = repo.filterUnnotifiedIds(candidateIds + threadCandidates)
       if (unnotified.isNotEmpty() && NotificationHelper.hasPermission(getApplication())) {
         val shownIds = mutableListOf<String>()
         notices.filter { unnotified.contains("notice_${it.id}") }.forEach { notice ->
@@ -1026,6 +1200,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             message.text,
           )) {
             shownIds += "inbox_${message.id}"
+          }
+        }
+        recentThreads.filter { unnotified.contains("thread_${it.id}_${it.lastAt}") }.forEach { thread ->
+          if (NotificationHelper.showMessageNotice(
+            getApplication(),
+            thread.id,
+            thread.title.ifBlank { "StudiKitEZ chat" },
+            thread.lastText,
+          )) {
+            shownIds += "thread_${thread.id}_${thread.lastAt}"
           }
         }
         repo.markNotifiedIds(shownIds)
@@ -1159,6 +1343,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     chatPollJob = null
     _ui.update { it.copy(activeThread = null, threadMessages = emptyList(), messagesLoading = false, threadError = null) }
     refreshAlertsAndMessages()
+  }
+
+  /** Opens a chat from a notification (deep link) even if the thread list isn't loaded yet. */
+  fun openThreadById(threadId: String) {
+    if (threadId.isBlank()) return
+    requestOpenMessages()
+    val existing = _ui.value.threads.firstOrNull { it.id == threadId }
+    if (existing != null) {
+      openThread(existing)
+      return
+    }
+    viewModelScope.launch {
+      val threads = _ui.value.threads.ifEmpty {
+        runCatching { repo.getMyThreads() }.getOrDefault(emptyList())
+      }
+      if (_ui.value.threads.isEmpty() && threads.isNotEmpty()) {
+        _ui.update { it.copy(threads = threads) }
+      }
+      val match = threads.firstOrNull { it.id == threadId }
+      if (match != null) {
+        openThread(match)
+      } else {
+        _ui.update { it.copy(toastMessage = "That conversation is no longer available.") }
+      }
+    }
   }
 
   fun sendThreadMessage(text: String) {

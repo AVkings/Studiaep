@@ -313,3 +313,22 @@ data class LatestBatchUpload(
   val entityId: String = "",
   val isNew: Boolean = false,
 )
+
+/**
+ * A server-defined mini screen. New content-only features can be published as
+ * JSON on `/api/app/screens` and rendered by the installed app without shipping
+ * an APK update.
+ */
+@Immutable
+data class FreeScreenItem(
+  val id: String,
+  val title: String,
+  val subtitle: String = "",
+  val body: String = "",
+  val badges: List<String> = emptyList(),
+  val bullets: List<String> = emptyList(),
+  val ctaLabel: String = "",
+  val ctaUrl: String = "",
+  val emoji: String = "",
+  val premium: Boolean = false,
+)

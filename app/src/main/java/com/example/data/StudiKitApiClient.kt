@@ -108,6 +108,44 @@ class StudiKitApiClient {
     return cfg
   }
 
+  /** Remote "free screens" feed — content-only features that ship without an APK update. */
+  suspend fun getFreeScreens(): List<FreeScreenItem> {
+    val json = requestJson("GET", "$WORKER_BASE/api/app/screens")
+    val arr = json.optJSONArray("screens") ?: return emptyList()
+    val out = mutableListOf<FreeScreenItem>()
+    for (i in 0 until arr.length()) {
+      val obj = arr.optJSONObject(i) ?: continue
+      val id = obj.optString("id").trim()
+      val title = obj.optString("title").trim()
+      if (id.isBlank() || title.isBlank()) continue
+      fun stringList(key: String): List<String> {
+        val list = obj.optJSONArray(key) ?: return emptyList()
+        return buildList {
+          for (j in 0 until list.length()) {
+            val value = list.optString(j).trim()
+            if (value.isNotBlank()) add(value)
+          }
+        }
+      }
+      val badge = obj.optString("badge").trim()
+      out.add(
+        FreeScreenItem(
+          id = id,
+          title = title,
+          subtitle = obj.optString("subtitle").trim(),
+          body = obj.optString("body").trim(),
+          badges = (if (badge.isBlank()) emptyList() else listOf(badge)) + stringList("badges"),
+          bullets = stringList("bullets"),
+          ctaLabel = obj.optString("ctaLabel").trim(),
+          ctaUrl = obj.optString("ctaUrl").trim(),
+          emoji = obj.optString("emoji").trim(),
+          premium = obj.optBoolean("premium", false),
+        )
+      )
+    }
+    return out
+  }
+
   suspend fun getAllBatches(force: Boolean = false): List<BatchItem> {
     val json = try {
       val qs = if (force) "?refresh=1&_t=${System.currentTimeMillis()}" else ""

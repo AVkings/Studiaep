@@ -44,6 +44,9 @@ class SessionStore(private val context: Context) {
     val FOCUS_DAY = stringPreferencesKey("focus_day")
     val TG_DISMISSED_AT = longPreferencesKey("tg_dismissed_at")
     val NOTIFIED_IDS = stringPreferencesKey("notified_ids")
+    val THEME_STYLE = stringPreferencesKey("theme_style")
+    val THEME_ACCENT = stringPreferencesKey("theme_accent")
+    val APP_ICON = stringPreferencesKey("app_icon")
   }
 
   val sessionFlow: Flow<UserSession> = context.skDataStore.data.map { prefs ->
@@ -61,6 +64,12 @@ class SessionStore(private val context: Context) {
   }
 
   val darkModeFlow: Flow<Boolean> = context.skDataStore.data.map { it[Keys.DARK_MODE] ?: false }
+
+  val themeStyleFlow: Flow<String> = context.skDataStore.data.map { it[Keys.THEME_STYLE].orEmpty() }
+
+  val themeAccentFlow: Flow<String> = context.skDataStore.data.map { it[Keys.THEME_ACCENT].orEmpty() }
+
+  val appIconFlow: Flow<String> = context.skDataStore.data.map { it[Keys.APP_ICON].orEmpty() }
 
   val mainBatchFlow: Flow<String> = context.skDataStore.data.map { it[Keys.MAIN_BATCH].orEmpty() }
 
@@ -243,6 +252,18 @@ class SessionStore(private val context: Context) {
 
   suspend fun setDarkMode(enabled: Boolean) {
     context.skDataStore.edit { it[Keys.DARK_MODE] = enabled }
+  }
+
+  suspend fun setThemeStyle(id: String) {
+    context.skDataStore.edit { it[Keys.THEME_STYLE] = id }
+  }
+
+  suspend fun setThemeAccent(id: String) {
+    context.skDataStore.edit { it[Keys.THEME_ACCENT] = id }
+  }
+
+  suspend fun setAppIcon(id: String) {
+    context.skDataStore.edit { it[Keys.APP_ICON] = id }
   }
 
   suspend fun getTelegramDismissedAt(): Long {

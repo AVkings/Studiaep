@@ -141,6 +141,16 @@ fun MsgsScreen(
     } else {
       var selectedTab by remember { mutableIntStateOf(0) } // 0 = Chats, 1 = Alerts
       var showNewDmDialog by remember { mutableStateOf(false) }
+      var threadQuery by remember { mutableStateOf("") }
+      val visibleThreads = remember(threads, threadQuery) {
+        val q = threadQuery.trim()
+        if (q.isBlank()) threads
+        else threads.filter {
+          it.title.contains(q, ignoreCase = true) ||
+            it.subtitle.contains(q, ignoreCase = true) ||
+            it.lastText.contains(q, ignoreCase = true)
+        }
+      }
 
       Column(
         modifier = Modifier
@@ -294,9 +304,35 @@ fun MsgsScreen(
 
           Spacer(modifier = Modifier.height(10.dp))
 
+          OutlinedTextField(
+            value = threadQuery,
+            onValueChange = { threadQuery = it },
+            placeholder = { Text("Search chats, support, learners…") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("msgs_search_input"),
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = scheme.outlineVariant,
+              unfocusedBorderColor = scheme.outline,
+            ),
+          )
+
+          Spacer(modifier = Modifier.height(10.dp))
+
           if (threadsLoading && threads.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
               CircularProgressIndicator(color = scheme.primary)
+            }
+          } else if (visibleThreads.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+              TactileCard {
+                Text(
+                  if (threadQuery.isBlank()) "No conversations yet. Start a New DM or visit the Community Room."
+                  else "No chats match “$threadQuery”.",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = scheme.onSurfaceVariant,
+                )
+              }
             }
           } else {
             LazyColumn(
@@ -304,7 +340,7 @@ fun MsgsScreen(
               verticalArrangement = Arrangement.spacedBy(10.dp),
               contentPadding = PaddingValues(bottom = 16.dp),
             ) {
-              items(threads, key = { it.id }) { item ->
+              items(visibleThreads, key = { it.id }) { item ->
                 val icon = when (item.kind) {
                   "community" -> Icons.Default.Forum
                   "support" -> Icons.Default.SupportAgent
