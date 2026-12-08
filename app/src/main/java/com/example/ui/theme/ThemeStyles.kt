@@ -25,13 +25,18 @@ data class AppThemeStyle(
   val emoji: String,
 )
 
+/**
+ * Styles only change geometry + motion (corners, 3D lip, border weight). The palette
+ * itself always stays StudiKitEZ monochrome — ink black on paper white — so the brand
+ * identity never changes, no matter which style is selected.
+ */
 val APP_THEMES: List<AppThemeStyle> = listOf(
-  AppThemeStyle("classic", "Classic", "Bright Duolingo energy", premium = false, corner = 16.dp, lip = 4.dp, border = 1.5.dp, emoji = "🟢"),
-  AppThemeStyle("bubble", "Bubble", "Pillowy pastels & bounce", premium = false, corner = 27.dp, lip = 6.dp, border = 2.dp, emoji = "🫧"),
-  AppThemeStyle("neon3d", "3D Neon", "Chunky depth, arcade glow", premium = true, corner = 18.dp, lip = 9.dp, border = 2.dp, emoji = "🎮"),
-  AppThemeStyle("manga", "Manga", "Ink panels, bold red ink", premium = true, corner = 9.dp, lip = 5.dp, border = 3.dp, emoji = "📕"),
-  AppThemeStyle("anime", "Anime", "Sakura dusk, soft glow", premium = true, corner = 23.dp, lip = 5.dp, border = 2.dp, emoji = "🌸"),
-  AppThemeStyle("sunset", "Sunset", "Warm amber after-hours", premium = true, corner = 20.dp, lip = 7.dp, border = 2.dp, emoji = "🌅"),
+  AppThemeStyle("classic", "Classic", "The iconic ink-on-paper look", premium = false, corner = 16.dp, lip = 4.dp, border = 1.5.dp, emoji = "◼"),
+  AppThemeStyle("bubble", "Bubble", "Pillowy, springy press", premium = false, corner = 27.dp, lip = 6.dp, border = 2.dp, emoji = "◯"),
+  AppThemeStyle("neon3d", "3D Pop", "Chunky depth, arcade lift", premium = true, corner = 18.dp, lip = 9.dp, border = 2.dp, emoji = "▣"),
+  AppThemeStyle("manga", "Manga", "Hard ink panels, comic timing", premium = true, corner = 7.dp, lip = 3.dp, border = 3.dp, emoji = "✒"),
+  AppThemeStyle("anime", "Anime", "Fluid motion transitions", premium = true, corner = 23.dp, lip = 5.dp, border = 2.dp, emoji = "◈"),
+  AppThemeStyle("sunset", "Spotlight", "High-contrast focus mode", premium = true, corner = 20.dp, lip = 7.dp, border = 2.dp, emoji = "◉"),
 )
 
 const val DEFAULT_STYLE_ID = "classic"
@@ -49,14 +54,19 @@ data class AccentOption(
   val darkContainer: Color,
 )
 
+/**
+ * Accent = the shade of ink used for primary buttons and highlights. Everything stays
+ * inside the black-and-white brand system: white → black in light mode, black → white
+ * in dark mode. IDs are kept from the previous palette so saved selections still apply.
+ */
 val ACCENTS: List<AccentOption> = listOf(
-  AccentOption("green", "Sprout", Color(0xFF58CC02), Color(0xFFD9FFBC), Color(0xFF7BE45A), Color(0xFF22470F)),
-  AccentOption("sky", "Sky", Color(0xFF1CB0F6), Color(0xFFD3F0FF), Color(0xFF6FD3FF), Color(0xFF0F3546)),
-  AccentOption("violet", "Violet", Color(0xFF8B5CF6), Color(0xFFEADFFF), Color(0xFFC4A7FF), Color(0xFF2A1A4F)),
-  AccentOption("coral", "Coral", Color(0xFFFF5A5F), Color(0xFFFFDCDC), Color(0xFFFF9B9B), Color(0xFF4A1517)),
-  AccentOption("gold", "Gold", Color(0xFFE8A800), Color(0xFFFFF1C2), Color(0xFFFFCC4D), Color(0xFF493700)),
-  AccentOption("teal", "Teal", Color(0xFF0FA37F), Color(0xFFC6F5E7), Color(0xFF5FE3BF), Color(0xFF093B2E)),
-  AccentOption("pink", "Bubblegum", Color(0xFFFF4FA3), Color(0xFFFFD9EA), Color(0xFFFF8CC4), Color(0xFF4A112D)),
+  AccentOption("green", "Ink", Color(0xFF0A0A0A), Color(0xFFF0F0F0), Color(0xFFFFFFFF), Color(0xFF1C1C1C)),
+  AccentOption("sky", "Graphite", Color(0xFF262626), Color(0xFFF2F2F2), Color(0xFFEDEDED), Color(0xFF202020)),
+  AccentOption("violet", "Slate", Color(0xFF3D3D3D), Color(0xFFF3F3F3), Color(0xFFD8D8D8), Color(0xFF252525)),
+  AccentOption("coral", "Steel", Color(0xFF565656), Color(0xFFF4F4F4), Color(0xFFC2C2C2), Color(0xFF2A2A2A)),
+  AccentOption("gold", "Ash", Color(0xFF6E6E6E), Color(0xFFF5F5F5), Color(0xFFABABAB), Color(0xFF303030)),
+  AccentOption("teal", "Pearl", Color(0xFF777777), Color(0xFFF7F7F7), Color(0xFF949494), Color(0xFF353535)),
+  AccentOption("pink", "Carbon", Color(0xFF1A1A1A), Color(0xFFEDEDED), Color(0xFFF5F5F5), Color(0xFF181818)),
 )
 
 fun accentOption(id: String?): AccentOption =
@@ -82,106 +92,28 @@ private data class SurfacePalette(
   val onSurfaceVariant: Color,
 )
 
-private fun paletteFor(styleId: String, dark: Boolean): SurfacePalette = when (styleId) {
-  "bubble" -> if (dark) SurfacePalette(
-    background = Color(0xFF191017),
-    surface = Color(0xFF241820),
-    surfaceVariant = Color(0xFF34232F),
-    outline = Color(0xFF5C3B4E),
-    onSurface = Color(0xFFFFEAF4),
-    onSurfaceVariant = Color(0xFFCBA5BA),
-  ) else SurfacePalette(
-    background = Color(0xFFFFF7FB),
-    surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFFFEAF4),
-    outline = Color(0xFFFFC9E3),
-    onSurface = Color(0xFF3D2433),
-    onSurfaceVariant = Color(0xFF8A6478),
-  )
-
-  "neon3d" -> if (dark) SurfacePalette(
-    background = Color(0xFF07060E),
-    surface = Color(0xFF12101F),
-    surfaceVariant = Color(0xFF1E1932),
-    outline = Color(0xFF3B2F68),
-    onSurface = Color(0xFFEDE9FF),
-    onSurfaceVariant = Color(0xFFA79FD0),
-  ) else SurfacePalette(
-    background = Color(0xFFF2F1FF),
-    surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFE5E2FF),
-    outline = Color(0xFFB9B3FF),
-    onSurface = Color(0xFF171235),
-    onSurfaceVariant = Color(0xFF5B548C),
-  )
-
-  "manga" -> if (dark) SurfacePalette(
-    background = Color(0xFF0B0B0B),
-    surface = Color(0xFF171717),
-    surfaceVariant = Color(0xFF232323),
-    outline = Color(0xFFF5F5F5),
-    onSurface = Color(0xFFFFFFFF),
-    onSurfaceVariant = Color(0xFFB9B9B9),
-  ) else SurfacePalette(
-    background = Color(0xFFFFFDF5),
-    surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFF2EEE2),
-    outline = Color(0xFF111111),
-    onSurface = Color(0xFF111111),
-    onSurfaceVariant = Color(0xFF57534A),
-  )
-
-  "anime" -> if (dark) SurfacePalette(
-    background = Color(0xFF160A13),
-    surface = Color(0xFF221020),
-    surfaceVariant = Color(0xFF32182E),
-    outline = Color(0xFF6B3358),
-    onSurface = Color(0xFFFFE9F6),
-    onSurfaceVariant = Color(0xFFD6A6C3),
-  ) else SurfacePalette(
-    background = Color(0xFFFFF5FA),
-    surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFFFE7F3),
-    outline = Color(0xFFF4B8D8),
-    onSurface = Color(0xFF3B1630),
-    onSurfaceVariant = Color(0xFF8A5477),
-  )
-
-  "sunset" -> if (dark) SurfacePalette(
-    background = Color(0xFF140C06),
-    surface = Color(0xFF20140C),
-    surfaceVariant = Color(0xFF2E1D11),
-    outline = Color(0xFF6B4525),
-    onSurface = Color(0xFFFFEBD8),
-    onSurfaceVariant = Color(0xFFD0A985),
-  ) else SurfacePalette(
-    background = Color(0xFFFFF8F0),
-    surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFFFE9D2),
-    outline = Color(0xFFF3C79A),
-    onSurface = Color(0xFF3A2412),
-    onSurfaceVariant = Color(0xFF8A6A4E),
-  )
-
-  else -> if (dark) SurfacePalette(
-    background = DarkCanvas,
-    surface = DarkSurface,
-    surfaceVariant = DarkSurfaceElevated,
-    outline = DarkBorder,
-    onSurface = PureWhite,
-    onSurfaceVariant = DarkMuted,
-  ) else SurfacePalette(
-    background = PureWhite,
-    surface = PureWhite,
-    surfaceVariant = OffWhite,
-    outline = HairlineGray,
-    onSurface = InkBlack,
-    onSurfaceVariant = MutedGray,
-  )
-}
+/**
+ * One brand palette for every style. Styles differ only in shape/3D chrome, never in
+ * colour, so the app always reads as StudiKitEZ black & white.
+ */
+private fun paletteFor(dark: Boolean): SurfacePalette = if (dark) SurfacePalette(
+  background = DarkCanvas,
+  surface = DarkSurface,
+  surfaceVariant = DarkSurfaceElevated,
+  outline = DarkBorder,
+  onSurface = PureWhite,
+  onSurfaceVariant = DarkMuted,
+) else SurfacePalette(
+  background = PureWhite,
+  surface = PureWhite,
+  surfaceVariant = OffWhite,
+  outline = HairlineGray,
+  onSurface = InkBlack,
+  onSurfaceVariant = MutedGray,
+)
 
 fun buildAppColorScheme(styleId: String, accentId: String, dark: Boolean) = run {
-  val palette = paletteFor(styleId, dark)
+  val palette = paletteFor(dark)
   val accent = accentOption(accentId)
   val primary = if (dark) accent.dark else accent.light
   val container = if (dark) accent.darkContainer else accent.lightContainer

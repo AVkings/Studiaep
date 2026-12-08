@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.util.Log
 import com.example.data.ProfileEffectPreset
 import com.example.data.UserProfile
 
@@ -68,18 +69,26 @@ object LauncherIconController {
     if (aliases.all { (key, alias) -> isEnabled(context, manager, alias) == (key == icon) }) {
       return
     }
-    val selected = ComponentName(context, "$aliasPackage.$selectedAlias")
-    manager.setComponentEnabledSetting(
-      selected,
-      PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-      PackageManager.DONT_KILL_APP,
-    )
-    aliases.filterKeys { it != icon }.values.forEach { alias ->
+    // Enable the new alias first so there is never a moment without a launcher entry,
+    // then disable the rest. Every call is guarded: toggling components must never
+    // take the running app down.
+    runCatching {
+      val selected = ComponentName(context, "$aliasPackage.$selectedAlias")
       manager.setComponentEnabledSetting(
-        ComponentName(context, "$aliasPackage.$alias"),
-        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+        selected,
+        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
         PackageManager.DONT_KILL_APP,
       )
+    }.onFailure { Log.w("StudiKitEZ", "Could not enable launcher alias $selectedAlias", it) }
+
+    aliases.filterKeys { it != icon }.values.forEach { alias ->
+      runCatching {
+        manager.setComponentEnabledSetting(
+          ComponentName(context, "$aliasPackage.$alias"),
+          PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+          PackageManager.DONT_KILL_APP,
+        )
+      }.onFailure { Log.w("StudiKitEZ", "Could not disable launcher alias $alias", it) }
     }
   }
 

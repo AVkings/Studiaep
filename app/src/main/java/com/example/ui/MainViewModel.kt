@@ -320,6 +320,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun setAppIcon(id: String) {
     viewModelScope.launch { repo.setAppIcon(id) }
+    _ui.update { it.copy(toastMessage = "Launcher icon updates when you leave the app") }
   }
 
   fun requestOpenMessages() {

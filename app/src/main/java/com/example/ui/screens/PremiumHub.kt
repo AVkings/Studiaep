@@ -51,9 +51,9 @@ import com.example.ui.theme.APP_THEMES
 import com.example.ui.theme.appThemeStyle
 
 private val PREMIUM_PERKS = listOf(
-    "Unlock 3D Neon, Manga, Anime & Sunset themes",
+    "Unlock 3D Pop, Manga, Anime & Spotlight motion styles",
     "Pick a premium launcher icon for the app drawer",
-    "Animated name effects, gradients & colour tags",
+    "Animated name effects & profile tags",
     "Priority live chat with the StudiKitEZ team",
     "Early access to new widgets, viewers & features",
 )
@@ -209,7 +209,7 @@ fun PremiumHubDialog(
           }
 
           Spacer(modifier = Modifier.height(16.dp))
-          SectionHeader("ACCENT COLOUR", "Applies to buttons, progress bars and highlights.")
+          SectionHeader("INK SHADE", "Monochrome shades only — the brand stays black & white.")
           Spacer(modifier = Modifier.height(10.dp))
           Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -245,7 +245,7 @@ fun PremiumHubDialog(
           }
 
           Spacer(modifier = Modifier.height(16.dp))
-          SectionHeader("LAUNCHER ICON", "Changes the icon in your app drawer.")
+          SectionHeader("LAUNCHER ICON", "Changes the icon in your app drawer. It applies when you leave the app.")
           Spacer(modifier = Modifier.height(8.dp))
           LAUNCHER_ICONS.forEach { icon ->
             val locked = icon.premium && !premium

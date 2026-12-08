@@ -221,6 +221,7 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
   val appIcon by viewModel.appIcon.collectAsStateWithLifecycle()
   val lifecycleOwner = LocalLifecycleOwner.current
   val latestUi = rememberUpdatedState(ui)
+  val latestAppIcon = rememberUpdatedState(appIcon)
 
   val snackbarHostState = remember { SnackbarHostState() }
   val scheme = MaterialTheme.colorScheme
@@ -236,7 +237,11 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
   LaunchedEffect(premiumUser) {
     if (!premiumUser) return@LaunchedEffect
     val prefs = context.getSharedPreferences("sk_premium_welcome", 0)
-    if (!prefs.getBoolean("seen_${BuildConfig.VERSION_NAME}", false)) {
+    val key = "seen"
+    if (!prefs.getBoolean(key, false)) {
+      // Record it before showing so a crash or quick exit can never turn this into a
+      // pop-up-every-launch loop. Premium Studio stays available in Profile.
+      prefs.edit().putBoolean(key, true).apply()
       showPremiumWelcome = true
     }
   }
@@ -253,7 +258,10 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
             is AuthGate.NeedsOnboarding -> gate.profile
             else -> null
           }
-          LauncherIconController.apply(context, profile, currentUi.profileEffects, appIcon)
+          // Apply launcher-icon changes only once the app is in the background. Toggling
+          // the activity-alias that hosts the running task makes Android finish the task,
+          // which looked like the app "closing itself" right after login.
+          LauncherIconController.apply(context, profile, currentUi.profileEffects, latestAppIcon.value)
         }
       }
     }
@@ -283,24 +291,15 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
     }
   }
 
-  LaunchedEffect(ui.gate) {
+  LaunchedEffect(ui.gate, showPremiumWelcome) {
     syncMotivationReminder(context, ui.gate)
     syncBackgroundAlerts(context, ui.gate)
-    if (ui.gate is AuthGate.Ready && !askedNotifOnce) {
+    if (ui.gate is AuthGate.Ready && !askedNotifOnce && !showPremiumWelcome) {
       askedNotifOnce = true
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !NotificationHelper.hasPermission(context)) {
         notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
       }
     }
-  }
-
-  LaunchedEffect(appIcon, ui.gate) {
-    val profile = when (val gate = ui.gate) {
-      is AuthGate.Ready -> gate.profile
-      is AuthGate.NeedsOnboarding -> gate.profile
-      else -> null
-    }
-    LauncherIconController.apply(context, profile, ui.profileEffects, appIcon)
   }
 
   LaunchedEffect(ui.telegramUrlToOpen) {
@@ -462,7 +461,7 @@ private fun StudiKitEZApp(viewModel: MainViewModel) {
           onDismiss = {
             context.getSharedPreferences("sk_premium_welcome", 0)
               .edit()
-              .putBoolean("seen_${BuildConfig.VERSION_NAME}", true)
+              .putBoolean("seen", true)
               .apply()
             showPremiumWelcome = false
           },
