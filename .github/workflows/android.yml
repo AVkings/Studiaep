@@ -25,10 +25,16 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
-
-      - name: Point Gradle at the SDK
-        run: echo "sdk.dir=$ANDROID_SDK_ROOT" > android/native/local.properties
+      # The runner image ships an Android SDK; top up the pieces this build needs.
+      - name: Prepare the Android SDK
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "SDK=$SDK"
+          SDKMANAGER=$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          yes | "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" > /dev/null 2>&1 || true
+          echo "sdk.dir=$SDK" > android/native/local.properties
+          ls "$SDK/platforms" "$SDK/build-tools"
 
       - name: Build debug and release
         working-directory: android/native
@@ -40,7 +46,7 @@ jobs:
         working-directory: android/native
         run: |
           ls -la app/build/outputs/apk/debug app/build/outputs/apk/release
-          BUILD_TOOLS=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | tail -1)
+          BUILD_TOOLS=$(ls -d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"/build-tools/* | tail -1)
           "$BUILD_TOOLS/aapt2" dump badging app/build/outputs/apk/release/app-release.apk | head -5
 
       - uses: actions/upload-artifact@v4
