@@ -37,6 +37,10 @@ class MainActivity : ComponentActivity() {
     // strike policy stays server-authoritative.
     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     enableEdgeToEdge()
+    // Edge-to-edge: the window must NOT resize for the keyboard. Compose
+    // insets (imePadding / windowInsetsPadding) position content instead;
+    // letting the window resize as well double-lifted chat inputs.
+    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
     handleIntent(intent)
 
     setContent {

@@ -7,13 +7,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -59,36 +59,35 @@ fun StudiKitTheme(spec: ThemeSpec, content: @Composable () -> Unit) {
   MaterialTheme(colorScheme = spec.scheme(), typography = AppTypography, content = content)
 }
 
-@Composable
-fun effectBrush(effectId: String, design: DesignCatalog?, animate: Boolean = true): Brush? {
-  val effect = ThemeCatalog.effect(effectId, design)
-  val colors = effect.colors.map { Color(it) }
-  if (colors.size <= 1 || effect.id == "none") return null
-  if (!animate) return Brush.linearGradient(colors)
-  val transition = rememberInfiniteTransition(label = "name-$effectId")
-  val shift by transition.animateFloat(
-    initialValue = 0f, targetValue = 1f,
-    animationSpec = infiniteRepeatable(tween(if (effect.animation == "pulse") 1500 else 2600, easing = LinearEasing), RepeatMode.Restart),
-    label = "shift",
-  )
-  val x = shift * 1400f
-  return Brush.linearGradient(colors + colors.first(), start = Offset(x - 700f, 0f), end = Offset(x, 260f))
-}
-
+/** Flat name effects: one pure colour (the deepest stop, so it stays legible
+    on any theme) with a gentle alpha pulse for "live" effects. No gradients. */
 @Composable
 fun EffectText(
   text: String,
   effectId: String,
   design: DesignCatalog?,
   style: TextStyle,
-  modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+  modifier: Modifier = Modifier,
 ) {
   val effect = ThemeCatalog.effect(effectId, design)
-  val brush = effectBrush(effectId, design)
-  if (brush == null) {
-    val color = if (effect.colors.isNotEmpty()) Color(effect.colors.first()) else MaterialTheme.colorScheme.onBackground
-    androidx.compose.material3.Text(text, modifier = modifier, style = style, color = color)
+  if (effect.id == "none" || effect.colors.isEmpty()) {
+    Text(text, modifier = modifier, style = style, color = MaterialTheme.colorScheme.onSurface)
+    return
+  }
+  val solid = effect.colors.minByOrNull { raw ->
+    val c = Color(raw)
+    0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue
+  }?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
+
+  if (effect.animation == "pulse") {
+    val transition = rememberInfiniteTransition(label = "effect-$effectId")
+    val alpha by transition.animateFloat(
+      initialValue = 0.74f, targetValue = 1f,
+      animationSpec = infiniteRepeatable(tween(1050, easing = LinearEasing), RepeatMode.Reverse),
+      label = "alpha",
+    )
+    Text(text, modifier = modifier, style = style, color = solid.copy(alpha = alpha))
   } else {
-    androidx.compose.material3.Text(text, modifier = modifier, style = style.copy(brush = brush))
+    Text(text, modifier = modifier, style = style, color = solid)
   }
 }

@@ -1,5 +1,8 @@
 package com.studikitez.app.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,8 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -45,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.studikitez.app.data.UserProfile
 import com.studikitez.app.ui.MainViewModel
 import com.studikitez.app.ui.components.GlassCard
+import com.studikitez.app.ui.components.enterFade
 
 @Composable
 fun SuspendedScreen(vm: MainViewModel, profile: UserProfile?) {
@@ -83,6 +88,11 @@ private fun StatusScreen(
   val ui by vm.ui.collectAsStateWithLifecycle()
   var appeal by remember { mutableStateOf("") }
   val pending = profile?.appealStatus == "pending"
+  val iconEntrance = remember { Animatable(0.4f) }
+  LaunchedEffect(Unit) {
+    iconEntrance.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow))
+  }
+  val iconScale = iconEntrance.value
 
   Column(
     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
@@ -91,19 +101,23 @@ private fun StatusScreen(
   ) {
     Spacer(Modifier.height(38.dp))
     Box(
-      Modifier.size(96.dp).clip(CircleShape).background(
-        Brush.linearGradient(listOf(Color(0xFFFF5C6C), Color(0xFFFF9A3D)))
-      ),
+      Modifier.size(96.dp).clip(CircleShape)
+        .background(MaterialTheme.colorScheme.error)
+        .graphicsLayer { scaleX = iconScale; scaleY = iconScale },
       contentAlignment = Alignment.Center,
     ) {
       Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(46.dp))
     }
     Spacer(Modifier.height(22.dp))
-    Text(kicker, color = MaterialTheme.colorScheme.error, fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
-    Text(title, style = MaterialTheme.typography.displayLarge, fontSize = 34.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-    Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+    Text(kicker, modifier = Modifier.enterFade(80), color = MaterialTheme.colorScheme.error, fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
+    Text(
+      title,
+      modifier = Modifier.enterFade(140).padding(top = 6.dp),
+      style = MaterialTheme.typography.displayLarge, fontSize = 34.sp, textAlign = TextAlign.Center,
+    )
+    Text(body, modifier = Modifier.enterFade(200).padding(top = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     Spacer(Modifier.height(18.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.enterFade(260), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       Meta("${profile?.strikes ?: 0} / 3 strikes")
       Meta(if (permanent) "Permanent" else "Suspended")
       Meta("Appeal ${profile?.appealStatus?.ifBlank { "not sent" } ?: "not sent"}")
@@ -111,7 +125,7 @@ private fun StatusScreen(
     Spacer(Modifier.height(24.dp))
 
     if (pending) {
-      GlassCard(Modifier.fillMaxWidth()) {
+      GlassCard(Modifier.fillMaxWidth().enterFade(320)) {
         Text("Appeal received", style = MaterialTheme.typography.titleMedium)
         Text(
           "The team has your appeal. Replies appear in Messages and your account is restored automatically if it is accepted.",
@@ -119,7 +133,7 @@ private fun StatusScreen(
         )
       }
     } else {
-      GlassCard(Modifier.fillMaxWidth()) {
+      GlassCard(Modifier.fillMaxWidth().enterFade(320)) {
         Text("Appeal this decision", style = MaterialTheme.typography.titleMedium)
         Text(
           "Explain what happened. A human reviews every appeal. Keep it short and honest.",
@@ -170,7 +184,16 @@ private fun Meta(text: String) {
 fun LockedScreen(vm: MainViewModel, profile: UserProfile?) {
   Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
     Column(Modifier.padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-      Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(50.dp), tint = MaterialTheme.colorScheme.primary)
+      val lockEntrance = remember { Animatable(0.5f) }
+      LaunchedEffect(Unit) {
+        lockEntrance.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow))
+      }
+      val iconScale = lockEntrance.value
+      Icon(
+        Icons.Rounded.Lock, contentDescription = null,
+        modifier = Modifier.size(52.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+        tint = MaterialTheme.colorScheme.primary,
+      )
       Spacer(Modifier.height(16.dp))
       Text("App locked by the studio", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
       Text(
@@ -187,18 +210,16 @@ fun LockedScreen(vm: MainViewModel, profile: UserProfile?) {
 @Composable
 fun AnnouncementScreen(title: String, body: String, emoji: String = "📣", onClose: () -> Unit) {
   Box(
-    Modifier.fillMaxSize().background(
-      Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surfaceVariant))
-    ).padding(28.dp),
+    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(28.dp),
     contentAlignment = Alignment.Center,
   ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      Text(emoji, fontSize = 54.sp)
+      Text(emoji, modifier = Modifier.enterFade(0), fontSize = 54.sp)
       Spacer(Modifier.height(14.dp))
-      Text(title, style = MaterialTheme.typography.displayLarge, fontSize = 34.sp, textAlign = TextAlign.Center)
-      Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+      Text(title, modifier = Modifier.enterFade(90), style = MaterialTheme.typography.displayLarge, fontSize = 34.sp, textAlign = TextAlign.Center)
+      Text(body, modifier = Modifier.enterFade(160).padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
       Spacer(Modifier.height(26.dp))
-      Button(onClick = onClose, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp)) {
+      Button(onClick = onClose, modifier = Modifier.enterFade(240).fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp)) {
         Text("Got it", fontWeight = FontWeight.Bold)
       }
     }

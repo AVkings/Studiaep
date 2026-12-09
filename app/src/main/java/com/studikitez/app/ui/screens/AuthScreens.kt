@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -67,9 +68,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.auth.api.phone.SmsRetriever
-import com.google.android.gms.common.api.Status
 import com.google.android.gms.common.api.CommonStatusCodes
+import com.google.android.gms.common.api.Status
 import com.studikitez.app.ui.MainViewModel
+import com.studikitez.app.ui.components.enterFade
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -90,31 +92,33 @@ fun LoginScreen(vm: MainViewModel, onGoogle: () -> Unit) {
       Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 26.dp, vertical = 34.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Spacer(Modifier.height(28.dp))
-      LiquidS(size = 128.dp, fill = 1f)
-      Spacer(Modifier.height(12.dp))
-      Text("STUDIKITEZ", color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp, letterSpacing = 6.sp, fontWeight = FontWeight.Bold)
-      Spacer(Modifier.height(34.dp))
+      Spacer(Modifier.height(20.dp))
+      Box(Modifier.enterFade(0)) { LiquidS(size = 132.dp) }
+      Spacer(Modifier.height(18.dp))
+      Text(
+        "STUDIKITEZ",
+        modifier = Modifier.enterFade(90),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 12.sp, letterSpacing = 7.sp, fontWeight = FontWeight.Bold,
+      )
+      Spacer(Modifier.height(30.dp))
       Text(
         "Your next lesson,\nwithout the noise.",
+        modifier = Modifier.enterFade(160),
         style = MaterialTheme.typography.displayLarge,
-        color = MaterialTheme.colorScheme.onBackground,
-        textAlign = TextAlign.Center,
-        lineHeight = 48.sp,
+        fontSize = 40.sp, lineHeight = 44.sp, textAlign = TextAlign.Center,
       )
-      Spacer(Modifier.height(10.dp))
       Text(
         "Batches, notes, live classes and your people — one calm place.",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyLarge,
-        textAlign = TextAlign.Center,
+        modifier = Modifier.enterFade(230).padding(top = 12.dp, start = 10.dp, end = 10.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.5.sp, textAlign = TextAlign.Center,
       )
-      Spacer(Modifier.height(34.dp))
+      Spacer(Modifier.height(38.dp))
 
       Button(
         onClick = onGoogle,
         enabled = !ui.busy,
-        modifier = Modifier.fillMaxWidth().height(56.dp),
+        modifier = Modifier.enterFade(300).fillMaxWidth().height(56.dp),
         shape = RoundedCornerShape(18.dp),
         colors = ButtonDefaults.buttonColors(
           containerColor = if (MaterialTheme.colorScheme.background.luminanceSafe() > 0.5f) Color(0xFF111114) else Color.White,
@@ -129,7 +133,7 @@ fun LoginScreen(vm: MainViewModel, onGoogle: () -> Unit) {
       OutlinedButton(
         onClick = { step = 2 },
         enabled = !ui.busy,
-        modifier = Modifier.fillMaxWidth().height(56.dp),
+        modifier = Modifier.enterFade(360).fillMaxWidth().height(56.dp),
         shape = RoundedCornerShape(18.dp),
       ) {
         Icon(Icons.Rounded.Phone, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -137,7 +141,10 @@ fun LoginScreen(vm: MainViewModel, onGoogle: () -> Unit) {
         Text("Use my mobile number", fontWeight = FontWeight.Bold, fontSize = 15.sp)
       }
 
-      AnimatedVisibility(visible = step == 2) {
+      AnimatedVisibility(
+        visible = step == 2,
+        enter = fadeIn() + slideInVertically { it / 3 },
+      ) {
         Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
           OutlinedTextField(
             value = mobile,
@@ -168,8 +175,11 @@ fun LoginScreen(vm: MainViewModel, onGoogle: () -> Unit) {
         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
       }
 
-      Spacer(Modifier.height(26.dp))
-      Row(verticalAlignment = Alignment.CenterVertically) {
+      Spacer(Modifier.height(28.dp))
+      Row(
+        Modifier.enterFade(420),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(8.dp))
         Text(
@@ -177,7 +187,7 @@ fun LoginScreen(vm: MainViewModel, onGoogle: () -> Unit) {
           color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.5.sp,
         )
       }
-      Spacer(Modifier.height(18.dp))
+      Spacer(Modifier.height(14.dp))
       Text(
         "By continuing you agree to the community guidelines and the anti-screenshot security policy.",
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
@@ -241,17 +251,21 @@ fun OtpScreen(vm: MainViewModel, mobile: String, onBack: () -> Unit) {
   }
 
   AuroraBackground {
-    Column(Modifier.fillMaxSize().padding(26.dp), verticalArrangement = Arrangement.Center) {
-      IconButton(onClick = onBack, modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(26.dp)) {
+      IconButton(onClick = onBack, modifier = Modifier.enterFade(0)) {
         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
       }
       Spacer(Modifier.height(26.dp))
-      Text("Check your messages", style = MaterialTheme.typography.displayLarge, fontSize = 38.sp)
+      Text(
+        "Check your messages",
+        modifier = Modifier.enterFade(80),
+        style = MaterialTheme.typography.displayLarge, fontSize = 38.sp, lineHeight = 42.sp,
+      )
       Text(
         "We sent a one-time code to +91 $mobile. Tap the suggestion to fill it in automatically.",
+        modifier = Modifier.enterFade(150).padding(top = 8.dp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodyLarge,
-        modifier = Modifier.padding(top = 8.dp),
       )
       Spacer(Modifier.height(28.dp))
       OutlinedTextField(
@@ -262,7 +276,7 @@ fun OtpScreen(vm: MainViewModel, mobile: String, onBack: () -> Unit) {
         },
         label = { Text("One-time code") },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        modifier = Modifier.enterFade(220).fillMaxWidth().focusRequester(focus),
         shape = RoundedCornerShape(18.dp),
         textStyle = MaterialTheme.typography.headlineMedium.copy(letterSpacing = 8.sp),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
@@ -272,7 +286,7 @@ fun OtpScreen(vm: MainViewModel, mobile: String, onBack: () -> Unit) {
       Button(
         onClick = { vm.verifyOtp(mobile, otp) },
         enabled = !ui.busy && otp.length >= 4,
-        modifier = Modifier.fillMaxWidth().height(54.dp),
+        modifier = Modifier.enterFade(290).fillMaxWidth().height(54.dp),
         shape = RoundedCornerShape(18.dp),
       ) {
         if (ui.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)

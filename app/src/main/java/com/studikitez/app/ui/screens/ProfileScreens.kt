@@ -2,7 +2,14 @@ package com.studikitez.app.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,10 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,7 +51,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -56,7 +59,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.studikitez.app.data.IconPack
 import com.studikitez.app.data.NameEffect
 import com.studikitez.app.data.ThemeSpec
 import com.studikitez.app.ui.MainViewModel
@@ -65,6 +67,8 @@ import com.studikitez.app.ui.components.EmptyState
 import com.studikitez.app.ui.components.GlassCard
 import com.studikitez.app.ui.components.Pill
 import com.studikitez.app.ui.components.SectionTitle
+import com.studikitez.app.ui.components.enterFade
+import com.studikitez.app.ui.components.relativeTime
 import com.studikitez.app.ui.theme.EffectText
 import com.studikitez.app.ui.theme.ThemeCatalog
 
@@ -86,7 +90,7 @@ fun ProfileScreen(
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       item {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.enterFade(0), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Text("You", style = MaterialTheme.typography.displayLarge, fontSize = 38.sp)
             Text("Your identity across app and website.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp)
@@ -104,7 +108,7 @@ fun ProfileScreen(
       }
 
       item {
-        GlassCard(Modifier.fillMaxWidth()) {
+        GlassCard(Modifier.fillMaxWidth().enterFade(50)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(
               name = profile?.displayName ?: ui.session.name,
@@ -144,7 +148,7 @@ fun ProfileScreen(
       }
 
       item {
-        GlassCard(Modifier.fillMaxWidth(), onClick = onAppearance) {
+        GlassCard(Modifier.fillMaxWidth().enterFade(100), onClick = onAppearance) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(12.dp))
@@ -164,7 +168,7 @@ fun ProfileScreen(
       }
 
       item {
-        GlassCard(Modifier.fillMaxWidth(), onClick = onPremium) {
+        GlassCard(Modifier.fillMaxWidth().enterFade(150), onClick = onPremium) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(12.dp))
@@ -183,7 +187,7 @@ fun ProfileScreen(
 
       item {
         GlassCard(
-          Modifier.fillMaxWidth(), padding = 14.dp,
+          Modifier.fillMaxWidth().enterFade(200), padding = 14.dp,
           onClick = { vm.toast("Open the Messages tab to reach the studio team") },
         ) {
           Row(verticalAlignment = Alignment.CenterVertically) {
@@ -195,7 +199,7 @@ fun ProfileScreen(
       }
 
       item {
-        GlassCard(Modifier.fillMaxWidth(), padding = 14.dp, onClick = {
+        GlassCard(Modifier.fillMaxWidth().enterFade(250), padding = 14.dp, onClick = {
           runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/studikitesz")))
           }
@@ -221,7 +225,7 @@ fun ProfileScreen(
 
       item {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-          Text("StudiKitEZ Â· v${com.studikitez.app.data.ApiClient.VERSION}", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), fontSize = 10.sp)
+          Text("StudiKitEZ · v${com.studikitez.app.data.ApiClient.VERSION}", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), fontSize = 10.sp)
           Text(
             "One account, synced with the website.",
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), fontSize = 9.5.sp,
@@ -236,7 +240,7 @@ fun ProfileScreen(
 @Composable
 private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
   Box(
-    modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+    modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
       .padding(vertical = 10.dp, horizontal = 8.dp),
     contentAlignment = Alignment.Center,
   ) {
@@ -252,11 +256,11 @@ fun ThemeSwatch(theme: ThemeSpec, selected: Boolean, onClick: () -> Unit) {
   Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
     Box(
       Modifier.size(42.dp).clip(CircleShape)
-        .background(Brush.linearGradient(listOf(Color(theme.bg), Color(theme.accent), Color(theme.accent2))))
-        .then(if (selected) Modifier.clip(CircleShape) else Modifier),
+        .background(Color(theme.bg))
+        .border(2.dp, Color(theme.accent), CircleShape),
       contentAlignment = Alignment.Center,
     ) {
-      if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+      if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color(theme.accent), modifier = Modifier.size(17.dp))
     }
     Text(theme.name, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp), maxLines = 1)
   }
@@ -290,7 +294,7 @@ fun ThemeStudioScreen(vm: MainViewModel, onBack: () -> Unit, onPremium: () -> Un
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
       Spacer(Modifier.height(8.dp))
-      GlassCard(Modifier.fillMaxWidth()) {
+      GlassCard(Modifier.fillMaxWidth().enterFade(0)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Avatar(name = profile?.displayName ?: ui.session.name, photo = profile?.photo ?: ui.session.photo, size = 46.dp)
           Spacer(Modifier.width(12.dp))
@@ -314,8 +318,8 @@ fun ThemeStudioScreen(vm: MainViewModel, onBack: () -> Unit, onPremium: () -> Un
       SectionTitle("Themes", "${themes.size} available", null)
       Spacer(Modifier.height(10.dp))
       val columns = 3
-      themes.chunked(columns).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      themes.chunked(columns).forEachIndexed { rowIndex, row ->
+        Row(Modifier.fillMaxWidth().enterFade(rowIndex * 50), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           row.forEach { theme ->
             val on = theme.id == ui.themeId
             GlassCard(
@@ -325,7 +329,8 @@ fun ThemeStudioScreen(vm: MainViewModel, onBack: () -> Unit, onPremium: () -> Un
             ) {
               Box(
                 Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
-                  .background(Brush.linearGradient(listOf(Color(theme.bg), Color(theme.surface), Color(theme.accent)))),
+                  .background(Color(theme.bg))
+                  .border(1.5.dp, Color(theme.accent), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.BottomStart,
               ) {
                 if (on) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color(theme.accent), modifier = Modifier.padding(6.dp).size(16.dp))
@@ -341,8 +346,8 @@ fun ThemeStudioScreen(vm: MainViewModel, onBack: () -> Unit, onPremium: () -> Un
       Spacer(Modifier.height(8.dp))
       SectionTitle("Name effects", if (premium) "Tap to preview" else "Premium", if (!premium) onPremium else null)
       Spacer(Modifier.height(10.dp))
-      effects.chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      effects.chunked(2).forEachIndexed { rowIndex, row ->
+        Row(Modifier.fillMaxWidth().enterFade(rowIndex * 50), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           row.forEach { effect ->
             EffectTile(
               effect = effect,
@@ -361,38 +366,36 @@ fun ThemeStudioScreen(vm: MainViewModel, onBack: () -> Unit, onPremium: () -> Un
       Spacer(Modifier.height(8.dp))
       SectionTitle("App icon", "Launcher", null)
       Spacer(Modifier.height(10.dp))
-      LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        modifier = Modifier.fillMaxWidth().height(180.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        userScrollEnabled = false,
-      ) {
-        gridItems(icons, key = { it.id }) { icon ->
-          GlassCard(
-            Modifier.fillMaxWidth(), padding = 12.dp,
-            onClick = { vm.changeIconPack(icon.id) },
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
-                  .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-              ) {
-                Text("S", fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
-              }
-              Spacer(Modifier.width(10.dp))
-              Column {
-                Text(icon.name, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text(icon.note, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, maxLines = 1)
+      icons.chunked(2).forEachIndexed { rowIndex, row ->
+        Row(Modifier.fillMaxWidth().enterFade(rowIndex * 50), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          row.forEach { icon ->
+            GlassCard(
+              Modifier.weight(1f), padding = 12.dp,
+              onClick = { vm.changeIconPack(icon.id) },
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                  Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text("S", fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                  Text(icon.name, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                  Text(icon.note, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, maxLines = 1)
+                }
               }
             }
           }
+          if (row.size == 1) Spacer(Modifier.weight(1f))
         }
+        Spacer(Modifier.height(10.dp))
       }
 
-      Spacer(Modifier.height(18.dp))
-      GlassCard(Modifier.fillMaxWidth()) {
+      Spacer(Modifier.height(8.dp))
+      GlassCard(Modifier.fillMaxWidth().enterFade(120)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Icon(Icons.Rounded.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
           Spacer(Modifier.width(10.dp))
@@ -434,7 +437,7 @@ private fun EffectTile(
     Text(
       when (effect.animation) {
         "pulse" -> "Glow pulse"
-        "shimmer" -> "Animated shimmer"
+        "shimmer" -> "Soft shine"
         else -> "Classic"
       },
       color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.5.sp, modifier = Modifier.padding(top = 3.dp),
@@ -448,23 +451,13 @@ fun PremiumScreen(vm: MainViewModel, onBack: () -> Unit) {
   val profile = ui.profile
   val context = LocalContext.current
   val perks = listOf(
-    Triple("âœ¨", "Animated name effects", "Shimmer, glow and gradient names everywhere."),
-    Triple("ðŸ–¼ï¸", "Frames and badges", "Stand out on the leaderboard and in community posts."),
-    Triple("ðŸŽ¨", "Icon packs", "Change the launcher icon to match your theme."),
-    Triple("ðŸ“£", "Priority support", "Your studio messages are answered first."),
+    Triple("✨", "Animated name effects", "Shine, glow and colour names everywhere."),
+    Triple("🖼️", "Frames and badges", "Stand out on the leaderboard and in community posts."),
+    Triple("🎨", "Icon packs", "Change the launcher icon to match your theme."),
+    Triple("📣", "Priority support", "Your studio messages are answered first."),
   )
 
-  Column(
-    Modifier.fillMaxSize().background(
-      Brush.verticalGradient(
-        listOf(
-          MaterialTheme.colorScheme.background,
-          MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-          MaterialTheme.colorScheme.background,
-        )
-      )
-    ),
-  ) {
+  Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
       Text("Premium", style = MaterialTheme.typography.titleLarge)
@@ -476,26 +469,28 @@ fun PremiumScreen(vm: MainViewModel, onBack: () -> Unit) {
       Spacer(Modifier.height(16.dp))
       Box(
         Modifier.size(88.dp).clip(CircleShape)
-          .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))),
+          .background(MaterialTheme.colorScheme.primary)
+          .enterFade(0),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(40.dp))
+        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(40.dp))
       }
       Spacer(Modifier.height(18.dp))
       Text(
         if (profile?.hasPremium == true) "You're Premium" else "Stand out, quietly",
+        modifier = Modifier.enterFade(70),
         style = MaterialTheme.typography.displayLarge, fontSize = 34.sp, textAlign = TextAlign.Center,
       )
       Text(
         if (profile?.hasPremium == true) "Everything below is already active on your account."
         else "Premium is included with studio memberships. Ask the team to activate it for your account.",
+        modifier = Modifier.enterFade(130).padding(top = 8.dp),
         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-        modifier = Modifier.padding(top = 8.dp),
       )
       Spacer(Modifier.height(24.dp))
 
-      perks.forEach { (emoji, title, body) ->
-        GlassCard(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+      perks.forEachIndexed { index, (emoji, title, body) ->
+        GlassCard(Modifier.fillMaxWidth().padding(bottom = 10.dp).enterFade(index * 60)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text(emoji, fontSize = 22.sp)
             Spacer(Modifier.width(12.dp))
@@ -512,7 +507,7 @@ fun PremiumScreen(vm: MainViewModel, onBack: () -> Unit) {
         onClick = {
           runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/studikitesz"))) }
         },
-        modifier = Modifier.fillMaxWidth().height(54.dp),
+        modifier = Modifier.enterFade(280).fillMaxWidth().height(54.dp),
         shape = RoundedCornerShape(18.dp),
       ) {
         Text(
@@ -550,34 +545,34 @@ fun NotificationsScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 
     if (ui.notifications.isEmpty()) {
-      EmptyState("ðŸ””", "Nothing yet", "New lessons, messages and studio announcements appear here even when the app is closed.")
+      EmptyState("🔔", "Nothing yet", "New lessons, messages and studio announcements appear here even when the app is closed.")
     } else {
       LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        items(ui.notifications, key = { it.id }) { item ->
+        itemsIndexed(ui.notifications) { index, item ->
           GlassCard(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().enterFade(index * 35),
             padding = 14.dp,
             onClick = { vm.markNotificationsRead(item.id) },
           ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Box(
-                Modifier.size(38.dp).clip(CircleShape).background(
+                Modifier.size(40.dp).clip(CircleShape).background(
                   if (item.superNotification) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                  else MaterialTheme.colorScheme.surface
+                  else MaterialTheme.colorScheme.surfaceVariant
                 ),
                 contentAlignment = Alignment.Center,
               ) {
                 Text(
                   when {
-                    item.kind.contains("live") -> "ðŸ”´"
-                    item.kind.contains("message") || item.kind.contains("dm") -> "ðŸ’¬"
-                    item.kind.contains("community") || item.kind.contains("post") -> "ðŸŒ±"
-                    item.superNotification -> "ðŸ“£"
-                    else -> "ðŸ””"
+                    item.kind.contains("live") -> "🔴"
+                    item.kind.contains("message") || item.kind.contains("dm") -> "💬"
+                    item.kind.contains("community") || item.kind.contains("post") -> "🌱"
+                    item.superNotification -> "📣"
+                    else -> "🔔"
                   },
                   fontSize = 17.sp,
                 )
@@ -591,8 +586,14 @@ fun NotificationsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false),
                   )
                   if (!item.read) {
+                    val t = rememberInfiniteTransition(label = "unread-${item.id}")
+                    val alpha by t.animateFloat(
+                      0.4f, 1f,
+                      infiniteRepeatable(tween(800, easing = LinearEasing), RepeatMode.Reverse),
+                      label = "dot",
+                    )
                     Spacer(Modifier.width(6.dp))
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = alpha)))
                   }
                 }
                 Text(
@@ -600,7 +601,7 @@ fun NotificationsScreen(vm: MainViewModel, onBack: () -> Unit) {
                   maxLines = 3, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                  com.studikitez.app.ui.components.relativeTime(item.at),
+                  relativeTime(item.at),
                   color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), fontSize = 9.5.sp,
                   modifier = Modifier.padding(top = 3.dp),
                 )

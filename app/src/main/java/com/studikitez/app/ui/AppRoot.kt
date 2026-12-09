@@ -5,7 +5,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -172,7 +178,7 @@ fun AppRoot(
       Box(Modifier.fillMaxSize()) {
         AnimatedContent(
           targetState = splash,
-          transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) },
+          transitionSpec = { fadeIn(tween(480)) togetherWith fadeOut(tween(300)) },
           label = "splash",
         ) { showingSplash ->
           if (showingSplash) {
@@ -299,8 +305,16 @@ private fun MainTabs(
               selected = tab == index,
               onClick = { onTab(index) },
               icon = {
+                val iconScale by animateFloatAsState(
+                  targetValue = if (tab == index) 1.22f else 1f,
+                  animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMedium),
+                  label = "tab-icon-$index",
+                )
                 Box {
-                  Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
+                  Icon(
+                    icon, contentDescription = label,
+                    modifier = Modifier.size(22.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                  )
                   if (index == 3 && ui.unread > 0) {
                     Box(
                       Modifier.size(7.dp).clip(CircleShape)
@@ -327,7 +341,11 @@ private fun MainTabs(
     Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
       AnimatedContent(
         targetState = tab,
-        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+        transitionSpec = {
+          val forward = targetState > initialState
+          (slideInHorizontally(tween(300)) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(220))) togetherWith
+            (slideOutHorizontally(tween(250)) { if (forward) -it / 3 else it / 3 } + fadeOut(tween(170)))
+        },
         label = "tab",
       ) { index ->
         when (index) {
@@ -370,7 +388,7 @@ private fun BootScreen() {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
       LiquidS(size = 120.dp, fill = 1f)
       Spacer(Modifier.height(20.dp))
-      CircularProgressIndicator(strokeWidth = 2.dp, color = Color(0xFF8B93FF), modifier = Modifier.size(22.dp))
+      CircularProgressIndicator(strokeWidth = 2.dp, color = MaterialThemeColor(), modifier = Modifier.size(22.dp))
       Spacer(Modifier.height(14.dp))
       Text("Getting your studio ready", color = Color(0xFF9AA0AE), fontSize = 12.sp)
     }

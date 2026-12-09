@@ -3,6 +3,18 @@
 package com.studikitez.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,15 +22,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,11 +47,11 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,7 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +94,7 @@ import com.studikitez.app.ui.components.Avatar
 import com.studikitez.app.ui.components.EmptyState
 import com.studikitez.app.ui.components.GlassCard
 import com.studikitez.app.ui.components.Pill
+import com.studikitez.app.ui.components.enterFade
 import com.studikitez.app.ui.components.relativeTime
 import com.studikitez.app.ui.theme.EffectText
 import kotlinx.coroutines.delay
@@ -112,7 +131,7 @@ fun MessagesScreen(
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       item {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.enterFade(0), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Text("Messages", style = MaterialTheme.typography.displayLarge, fontSize = 38.sp)
             Text(
@@ -141,7 +160,7 @@ fun MessagesScreen(
           value = query, onValueChange = { query = it.take(40) },
           placeholder = { Text("Search people and chats") },
           leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-          singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+          singleLine = true, modifier = Modifier.enterFade(60).fillMaxWidth(), shape = RoundedCornerShape(18.dp),
         )
       }
 
@@ -162,10 +181,10 @@ fun MessagesScreen(
 
       if (visible.isEmpty()) {
         item {
-          EmptyState("Ã°Å¸â€™Â¬", "No conversations yet", "Start a chat from here or tap a learner in Community.")
+          EmptyState("💬", "No conversations yet", "Start a chat from here or tap a learner in Community.")
         }
       } else {
-        items(visible, key = { it.id }) { thread ->
+        itemsIndexed(visible) { index, thread ->
           ThreadRow(
             title = thread.title,
             text = thread.lastText.ifBlank { if (thread.kind == "community") "Say hello to everyone" else "Start the conversation" },
@@ -177,6 +196,7 @@ fun MessagesScreen(
             },
             onClick = { onOpenChat(thread) },
             icon = if (thread.kind == "community") Icons.Rounded.Forum else null,
+            modifier = Modifier.animateItem().enterFade(index * 35),
           )
         }
       }
@@ -230,7 +250,7 @@ fun MessagesScreen(
             val id = runCatching {
               Graph.repo.createCall(me.uid, name, video, people.map { it.uid to it.name })
             }.getOrElse {
-              vm.toast(it.message ?: "Could not start the call")
+              vm.toast("Could not start the call. Check your connection and try again")
               return@launch
             }
             groupCall = false
@@ -255,12 +275,13 @@ private fun ThreadRow(
   badge: String,
   onClick: () -> Unit,
   icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+  modifier: Modifier = Modifier,
 ) {
-  GlassCard(Modifier.fillMaxWidth(), padding = 12.dp, onClick = onClick) {
+  GlassCard(modifier.fillMaxWidth(), padding = 12.dp, onClick = onClick) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       if (icon != null) {
         Box(
-          Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+          Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
           contentAlignment = Alignment.Center,
         ) {
           Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -310,7 +331,7 @@ private fun PeoplePicker(
     loading = false
   }
 
-  Column(Modifier.padding(horizontal = 20.dp).imePadding()) {
+  Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding()) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Text(title, style = MaterialTheme.typography.headlineMedium)
@@ -329,13 +350,13 @@ private fun PeoplePicker(
     if (loading) {
       Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
     } else if (people.isEmpty()) {
-      EmptyState("Ã°Å¸â„¢Ë†", "No learners found", "Try a different name.")
+      EmptyState("🙂", "No learners found", "Try a different name.")
     } else {
       LazyColumn(Modifier.fillMaxWidth().height(300.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(people, key = { it.uid }) { person ->
+        itemsIndexed(people) { index, person ->
           val on = selected.any { it.uid == person.uid }
           GlassCard(
-            Modifier.fillMaxWidth(), padding = 12.dp,
+            Modifier.fillMaxWidth().enterFade(index * 30), padding = 12.dp,
             onClick = {
               if (on) selected.removeAll { it.uid == person.uid }
               else if (selected.size < max) selected.add(person)
@@ -350,10 +371,15 @@ private fun PeoplePicker(
                   Text(person.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.5.sp, maxLines = 1)
                 }
               }
+              val checkScale by animateFloatAsState(
+                if (on) 1f else 0.5f,
+                spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium),
+                label = "pick-check",
+              )
               Box(
-                Modifier.size(22.dp).clip(CircleShape).background(
+                Modifier.size(24.dp).clip(CircleShape).background(
                   if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-                ),
+                ).graphicsLayer { scaleX = checkScale; scaleY = checkScale },
                 contentAlignment = Alignment.Center,
               ) {
                 if (on) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
@@ -446,14 +472,17 @@ fun ChatScreen(
       val id = runCatching { Graph.repo.createCall(uid, name, video, listOf(otherUid to title)) }.getOrNull()
       startingCall = false
       if (id == null) {
-        vm.toast("Could not start the call")
+        vm.toast("Could not start the call. Check your connection and try again")
       } else {
         onStartCall(CallInvite(id, uid, name, video, false, listOf(uid, otherUid)))
       }
     }
   }
 
-  Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
+  // NOTE: no imePadding on the root — the window does not resize (edge-to-edge),
+  // and only the input bar insets itself above keyboard/nav bar. Padding the
+  // whole screen double-lifted the composer far above the keyboard.
+  Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     Row(
       Modifier.fillMaxWidth().padding(start = 6.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -465,7 +494,7 @@ fun ChatScreen(
         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
           when {
-            typing.isNotBlank() -> "$typing is typingÃ¢â‚¬Â¦"
+            typing.isNotBlank() -> "$typing is typing…"
             kind == "community" -> "Everyone can see this"
             kind == "support" -> "The studio team replies here"
             else -> "Direct message"
@@ -490,9 +519,9 @@ fun ChatScreen(
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       if (messages.isEmpty()) {
-        item { EmptyState("Ã°Å¸â€˜â€¹", "Say hello", "This is the start of your conversation.") }
+        item { EmptyState("👋", "Say hello", "This is the start of your conversation.") }
       }
-      items(messages, key = { it.id }) { message ->
+      itemsIndexed(messages) { index, message ->
         MessageBubble(
           message = message,
           mine = message.from == uid,
@@ -508,12 +537,24 @@ fun ChatScreen(
               }
             }
           },
+          modifier = Modifier.animateItem().enterFade(minOf(index, 6) * 35),
         )
       }
     }
 
+    AnimatedVisibility(visible = typing.isNotBlank(), enter = fadeIn()) {
+      TypingDots(name = typing)
+    }
+
+    val sendScale by animateFloatAsState(
+      if (draft.trim().isNotBlank()) 1f else 0.85f,
+      spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+      label = "send-scale",
+    )
     Row(
-      Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 6.dp, bottom = 12.dp),
+      Modifier.fillMaxWidth()
+        .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+        .padding(start = 12.dp, end = 10.dp, top = 6.dp, bottom = 12.dp),
       verticalAlignment = Alignment.Bottom,
     ) {
       OutlinedTextField(
@@ -530,7 +571,8 @@ fun ChatScreen(
         onClick = { send() },
         enabled = draft.trim().isNotBlank(),
         modifier = Modifier.size(48.dp).clip(CircleShape)
-          .background(if (draft.trim().isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant),
+          .background(if (draft.trim().isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+          .graphicsLayer { scaleX = sendScale; scaleY = sendScale },
       ) {
         Icon(
           Icons.AutoMirrored.Rounded.Send, contentDescription = "Send",
@@ -538,6 +580,31 @@ fun ChatScreen(
         )
       }
     }
+  }
+}
+
+@Composable
+private fun TypingDots(name: String) {
+  val t = rememberInfiniteTransition(label = "typing")
+  Row(
+    Modifier.padding(start = 16.dp, bottom = 2.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    repeat(3) { i ->
+      val phase by t.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(900, easing = LinearEasing, delayMillis = i * 160)),
+        label = "dot-$i",
+      )
+      Box(
+        Modifier.size(7.dp).clip(CircleShape)
+          .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f + phase * 0.6f))
+          .graphicsLayer { translationY = -phase * 5f }
+      )
+    }
+    Spacer(Modifier.width(4.dp))
+    Text("$name is typing", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.5.sp)
   }
 }
 
@@ -550,9 +617,10 @@ private fun MessageBubble(
   reacting: Boolean,
   onLongPress: () -> Unit,
   onReact: (String) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   Column(
-    Modifier.fillMaxWidth(),
+    modifier.fillMaxWidth(),
     horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
   ) {
     if (showName) {
@@ -603,13 +671,17 @@ private fun MessageBubble(
         }
       }
     }
-    AnimatedVisibility(visible = reacting) {
+    AnimatedVisibility(
+      visible = reacting,
+      enter = fadeIn() + scaleIn(spring(dampingRatio = 0.5f)),
+      exit = scaleOut(),
+    ) {
       Row(
         Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50))
           .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        listOf("Ã¢ÂÂ¤Ã¯Â¸Â", "Ã°Å¸â€Â¥", "Ã°Å¸Ëœâ€š", "Ã°Å¸â€˜Â", "Ã°Å¸ËœÂ®", "Ã°Å¸â„¢Â").forEach { emoji ->
+        listOf("❤️", "🔥", "👏", "👍", "😮", "🙏").forEach { emoji ->
           Text(
             emoji, fontSize = 17.sp, modifier = Modifier.clip(CircleShape)
               .combinedClickable(onClick = { onReact(emoji) }).padding(horizontal = 6.dp, vertical = 3.dp),

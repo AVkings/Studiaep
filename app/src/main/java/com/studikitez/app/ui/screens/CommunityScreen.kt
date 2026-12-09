@@ -3,6 +3,12 @@
 package com.studikitez.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +65,7 @@ import com.studikitez.app.ui.components.Avatar
 import com.studikitez.app.ui.components.EmptyState
 import com.studikitez.app.ui.components.GlassCard
 import com.studikitez.app.ui.components.Pill
+import com.studikitez.app.ui.components.enterFade
 import com.studikitez.app.ui.components.relativeTime
 import com.studikitez.app.ui.theme.EffectText
 import kotlinx.coroutines.launch
@@ -85,7 +93,7 @@ fun CommunityScreen(vm: MainViewModel, onOpenChat: (ThreadSummary) -> Unit) {
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       item {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.enterFade(0), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Text("Community", style = MaterialTheme.typography.displayLarge, fontSize = 38.sp)
             Text(
@@ -105,7 +113,7 @@ fun CommunityScreen(vm: MainViewModel, onOpenChat: (ThreadSummary) -> Unit) {
 
       item {
         GlassCard(
-          Modifier.fillMaxWidth(),
+          Modifier.fillMaxWidth().enterFade(60),
           padding = 14.dp,
           onClick = {
             val lounge = ThreadSummary("community", "Community lounge", "Join the conversation", System.currentTimeMillis(), "community")
@@ -115,7 +123,7 @@ fun CommunityScreen(vm: MainViewModel, onOpenChat: (ThreadSummary) -> Unit) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
               Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
               contentAlignment = Alignment.Center,
             ) {
               Icon(Icons.Rounded.Forum, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -132,13 +140,14 @@ fun CommunityScreen(vm: MainViewModel, onOpenChat: (ThreadSummary) -> Unit) {
 
       if (posts.isEmpty()) {
         item {
-          EmptyState("Ã°Å¸Å’Â±", "Be the first to post", "Share a win, ask a doubt or drop your notes. Kindness is a rule.")
+          EmptyState("🌱", "Be the first to post", "Share a win, ask a doubt or drop your notes. Kindness is a rule.")
         }
       } else {
-        items(posts, key = { it.id }) { post ->
+        itemsIndexed(posts) { index, post ->
           PostCard(
             post = post,
             design = ui.design,
+            modifier = Modifier.enterFade(index * 40),
             onOpenAuthor = {
               if (post.uid.isNotBlank() && post.uid != uid) {
                 val id = Graph.repo.dmId(uid, post.uid)
@@ -223,9 +232,20 @@ fun CommunityScreen(vm: MainViewModel, onOpenChat: (ThreadSummary) -> Unit) {
 }
 
 @Composable
-private fun PostCard(post: CommunityPost, design: com.studikitez.app.data.DesignCatalog?, onOpenAuthor: () -> Unit, onReact: () -> Unit) {
+private fun PostCard(
+  post: CommunityPost,
+  design: com.studikitez.app.data.DesignCatalog?,
+  modifier: Modifier = Modifier,
+  onOpenAuthor: () -> Unit,
+  onReact: () -> Unit,
+) {
   var showReact by remember { mutableStateOf(false) }
-  GlassCard(Modifier.fillMaxWidth()) {
+  val heartScale by animateFloatAsState(
+    targetValue = if (post.mine) 1.25f else 1f,
+    animationSpec = spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium),
+    label = "heart-${post.id}",
+  )
+  GlassCard(modifier.fillMaxWidth()) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.combinedClickable(onClick = onOpenAuthor)) {
         Avatar(name = post.authorName, size = 40.dp)
@@ -251,7 +271,7 @@ private fun PostCard(post: CommunityPost, design: com.studikitez.app.data.Design
       }
       if (post.body.isNotBlank()) {
         Box(
-          Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
+          Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
             .combinedClickable(onClick = onReact, onLongClick = { showReact = true }),
           contentAlignment = Alignment.Center,
         ) {
@@ -259,7 +279,7 @@ private fun PostCard(post: CommunityPost, design: com.studikitez.app.data.Design
             if (post.mine) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
             contentDescription = "React",
             tint = if (post.mine) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(19.dp).graphicsLayer { scaleX = heartScale; scaleY = heartScale },
           )
         }
       }
@@ -283,9 +303,13 @@ private fun PostCard(post: CommunityPost, design: com.studikitez.app.data.Design
       Spacer(Modifier.width(5.dp))
       Text("Reply in Messages", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
     }
-    AnimatedVisibility(visible = showReact) {
+    AnimatedVisibility(
+      visible = showReact,
+      enter = fadeIn() + scaleIn(spring(dampingRatio = 0.5f)),
+      exit = scaleOut(),
+    ) {
       Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Ã¢ÂÂ¤Ã¯Â¸Â", "Ã°Å¸â€Â¥", "Ã°Å¸Ëœâ€š", "Ã°Å¸â„¢Å’").forEach { emoji ->
+        listOf("❤️", "🔥", "👏", "🙏").forEach { emoji ->
           Box(
             Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surface)
               .combinedClickable(onClick = { showReact = false; onReact() })

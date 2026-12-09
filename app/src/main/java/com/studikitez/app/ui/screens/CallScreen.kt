@@ -46,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -333,9 +332,7 @@ private fun CallButton(
 @Composable
 private fun IncomingCard(name: String, video: Boolean, onAccept: () -> Unit, onDecline: () -> Unit) {
   Box(
-    Modifier.fillMaxSize().background(
-      Brush.verticalGradient(listOf(Color(0xFF0B0B14), Color(0xFF15142A), Color(0xFF0B0B10)))
-    )
+    Modifier.fillMaxSize().background(Color(0xFF0B0B14))
   ) {
     Column(
       Modifier.fillMaxSize().padding(30.dp),

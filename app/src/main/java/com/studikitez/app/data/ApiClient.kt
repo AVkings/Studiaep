@@ -109,25 +109,31 @@ class ApiClient {
   }
 
   suspend fun content(courseId: String, folderId: String = "0"): List<ContentItem> {
-    val root = request("GET", "/api/courses/content?content=${enc(courseId)}&folder=${enc(folderId)}&_t=${System.currentTimeMillis()}")
+    // The upstream content endpoint only understands numeric folder ids; for
+    // custom folders (uuid ids) it would fall back to the root listing, so
+    // only query it for numeric folders and merge custom content otherwise.
+    val numericFolder = folderId.isNotEmpty() && folderId.all { it.isDigit() }
     val items = mutableListOf<ContentItem>()
-    val arr = root.optJSONArray("data") ?: JSONArray()
-    for (i in 0 until arr.length()) {
-      val o = arr.optJSONObject(i) ?: continue
-      val data = o.optJSONObject("data") ?: JSONObject()
-      items.add(
-        ContentItem(
-          type = o.optString("type", "file"),
-          courseId = o.opt("course_id")?.toString() ?: courseId,
-          parentId = o.opt("parent_id")?.toString() ?: folderId,
-          entityId = o.opt("entity_id")?.toString().orEmpty(),
-          title = o.optString("title", "Untitled").trim(),
-          fileType = data.optInt("file_type", 0),
-          vdcId = data.opt("vdc_id")?.takeIf { it != JSONObject.NULL }?.toString().orEmpty(),
-          thumbnail = data.optString("thumbnail").takeIf { it.startsWith("http") }.orEmpty(),
-          durationSeconds = data.opt("duration")?.toString()?.toDoubleOrNull()?.toInt() ?: 0,
+    if (numericFolder) {
+      val root = request("GET", "/api/courses/content?content=${enc(courseId)}&folder=${enc(folderId)}&_t=${System.currentTimeMillis()}")
+      val arr = root.optJSONArray("data") ?: JSONArray()
+      for (i in 0 until arr.length()) {
+        val o = arr.optJSONObject(i) ?: continue
+        val data = o.optJSONObject("data") ?: JSONObject()
+        items.add(
+          ContentItem(
+            type = o.optString("type", "file"),
+            courseId = o.opt("course_id")?.toString() ?: courseId,
+            parentId = o.opt("parent_id")?.toString() ?: folderId,
+            entityId = o.opt("entity_id")?.toString().orEmpty(),
+            title = o.optString("title", "Untitled").trim(),
+            fileType = data.optInt("file_type", 0),
+            vdcId = data.opt("vdc_id")?.takeIf { it != JSONObject.NULL }?.toString().orEmpty(),
+            thumbnail = data.optString("thumbnail").takeIf { it.startsWith("http") }.orEmpty(),
+            durationSeconds = data.opt("duration")?.toString()?.toDoubleOrNull()?.toInt() ?: 0,
+          )
         )
-      )
+      }
     }
     val custom = runCatching { customContent(courseId, folderId) }.getOrDefault(emptyList())
     return (items + custom).distinctBy { it.entityId }.filter { it.entityId.isNotBlank() }

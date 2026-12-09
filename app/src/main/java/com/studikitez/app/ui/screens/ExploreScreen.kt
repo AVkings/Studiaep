@@ -1,5 +1,11 @@
 package com.studikitez.app.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,17 +21,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -56,6 +63,8 @@ import com.studikitez.app.ui.components.GlassCard
 import com.studikitez.app.ui.components.Pill
 import com.studikitez.app.ui.components.RingLoader
 import com.studikitez.app.ui.components.SectionTitle
+import com.studikitez.app.ui.components.enterFade
+import com.studikitez.app.ui.components.formatDuration
 
 @Composable
 fun ExploreScreen(vm: MainViewModel, onOpenBatch: (Batch) -> Unit, onOpenPlayer: (ContentItem) -> Unit) {
@@ -75,7 +84,7 @@ fun ExploreScreen(vm: MainViewModel, onOpenBatch: (Batch) -> Unit, onOpenPlayer:
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       item {
-        Column {
+        Column(Modifier.enterFade(0)) {
           Text("Explore", style = MaterialTheme.typography.displayLarge, fontSize = 38.sp)
           Text(
             "Every batch, note and live class in one place.",
@@ -90,7 +99,7 @@ fun ExploreScreen(vm: MainViewModel, onOpenBatch: (Batch) -> Unit, onOpenPlayer:
           placeholder = { Text("Search batches") },
           leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.enterFade(70).fillMaxWidth(),
           shape = RoundedCornerShape(18.dp),
         )
       }
@@ -101,20 +110,22 @@ fun ExploreScreen(vm: MainViewModel, onOpenBatch: (Batch) -> Unit, onOpenPlayer:
       } else if (results.isEmpty()) {
         item {
           EmptyState(
-            "ðŸ”Ž", "Nothing matched",
+            "🔍", "Nothing matched",
             if (ui.batches.isEmpty()) "Batches will appear once published." else "Try a different batch name.",
           )
         }
       } else {
         item { SectionTitle("${results.size} batches", if (query.isBlank()) "Newest first" else "Results") }
-        items(results) { batch -> ExploreBatchCard(batch) { onOpenBatch(batch) } }
+        itemsIndexed(results) { index, batch ->
+          ExploreBatchCard(batch, Modifier.enterFade(index * 45)) { onOpenBatch(batch) }
+        }
       }
       if (ui.screens.isNotEmpty()) {
         item { SectionTitle("From the studio") }
         items(ui.screens) { screen ->
           GlassCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-              Text(screen.emoji.ifBlank { "ðŸ“£" }, fontSize = 22.sp)
+              Text(screen.emoji.ifBlank { "📣" }, fontSize = 22.sp)
               Spacer(Modifier.width(12.dp))
               Column(Modifier.weight(1f)) {
                 Text(screen.title, style = MaterialTheme.typography.titleMedium)
@@ -133,43 +144,42 @@ fun ExploreScreen(vm: MainViewModel, onOpenBatch: (Batch) -> Unit, onOpenPlayer:
 }
 
 @Composable
-private fun ExploreBatchCard(batch: Batch, onClick: () -> Unit) {
-  GlassCard(Modifier.fillMaxWidth(), padding = 0.dp, onClick = onClick) {
-    Box(Modifier.fillMaxWidth().height(140.dp)) {
-      if (batch.thumbnail.startsWith("http")) {
-        AsyncImage(
-          model = batch.thumbnail, contentDescription = batch.title,
-          modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-        )
-      } else {
-        Box(
-          Modifier.fillMaxSize().background(
-            androidx.compose.ui.graphics.Brush.linearGradient(
-              listOf(
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f),
-                MaterialTheme.colorScheme.surfaceVariant,
-              )
-            )
-          )
+private fun ExploreBatchCard(batch: Batch, modifier: Modifier = Modifier, onClick: () -> Unit) {
+  var box = modifier
+    .fillMaxWidth()
+    .clip(RoundedCornerShape(24.dp))
+    .clickable(onClick = onClick)
+  Box(box.height(138.dp)) {
+    if (batch.thumbnail.startsWith("http")) {
+      AsyncImage(
+        model = batch.thumbnail, contentDescription = batch.title,
+        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+      )
+    } else {
+      Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          batch.title.trim().take(2).uppercase(),
+          color = MaterialTheme.colorScheme.primary, fontSize = 34.sp, fontWeight = FontWeight.Black,
         )
       }
-      Box(
-        Modifier.fillMaxSize().background(
-          androidx.compose.ui.graphics.Brush.verticalGradient(
-            listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
-          )
-        )
-      )
-      Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-        Text(batch.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text("Open batch", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+    }
+    Box(
+      Modifier.align(Alignment.BottomStart).fillMaxWidth()
+        .background(Color.Black.copy(alpha = 0.52f))
+        .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+      Column {
+        Text(batch.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Open batch", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
       }
     }
   }
 }
 
-private data class FolderCrumb(val id: String, val title: String)
+private data class FolderCrumb(val folderId: String, val title: String)
 
 @Composable
 fun BatchScreen(
@@ -180,17 +190,19 @@ fun BatchScreen(
   onOpen: (ContentItem) -> Unit,
 ) {
   val ui by vm.ui.collectAsStateWithLifecycle()
-  var trail by remember { mutableStateOf(listOf(FolderCrumb(batchId, title))) }
+  // The batch (course) id never changes while drilling into folders; only the
+  // folder id moves. The backend expects content=<batchId>&folder=<folderId>.
+  var trail by remember { mutableStateOf(listOf(FolderCrumb("0", title))) }
   var items by remember { mutableStateOf<List<ContentItem>>(emptyList()) }
   var loading by remember { mutableStateOf(true) }
   var error by remember { mutableStateOf<String?>(null) }
   var query by rememberSaveable { mutableStateOf("") }
   val current = trail.last()
 
-  LaunchedEffect(current.id) {
+  LaunchedEffect(current.folderId) {
     loading = true
     error = null
-    val result = runCatching { Graph.api.content(current.id) }
+    val result = runCatching { Graph.api.content(batchId, current.folderId) }
     result.onSuccess { items = it }.onFailure { error = it.message ?: "Could not load this batch" }
     loading = false
   }
@@ -202,8 +214,8 @@ fun BatchScreen(
 
   Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-      IconButton(onClick = { if (trail.size > 1) trail = trail.dropLast(1) else onBack() }) {
-        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+      IconButtonBack {
+        if (trail.size > 1) trail = trail.dropLast(1) else onBack()
       }
       Column(Modifier.weight(1f)) {
         Text(current.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -225,15 +237,15 @@ fun BatchScreen(
 
     when {
       loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { RingLoader() }
-      error != null -> EmptyState("âš ï¸", "Couldn't load this batch", error ?: "")
-      visible.isEmpty() -> EmptyState("ðŸ—‚ï¸", "Nothing here yet", "New lessons will show up automatically.")
+      error != null -> EmptyState("⚠️", "Couldn't load this batch", error ?: "")
+      visible.isEmpty() -> EmptyState("🗂️", "Nothing here yet", "New lessons will show up automatically.")
       else -> LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        items(visible, key = { it.entityId + it.type }) { item ->
-          ContentRow(item) {
+        itemsIndexed(visible) { index, item ->
+          ContentRow(item, Modifier.enterFade(index * 40)) {
             if (item.isFolder) trail = trail + FolderCrumb(item.entityId, item.title)
             else onOpen(item)
           }
@@ -244,12 +256,23 @@ fun BatchScreen(
 }
 
 @Composable
-private fun ContentRow(item: ContentItem, onClick: () -> Unit) {
-  GlassCard(Modifier.fillMaxWidth(), padding = 12.dp, onClick = onClick) {
+private fun IconButtonBack(onClick: () -> Unit) {
+  Box(
+    Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+      .clickable(onClick = onClick),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(20.dp))
+  }
+}
+
+@Composable
+private fun ContentRow(item: ContentItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
+  GlassCard(modifier.fillMaxWidth(), padding = 12.dp, onClick = onClick) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(
-        Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
-          .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+        Modifier.size(44.dp).clip(RoundedCornerShape(13.dp))
+          .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center,
       ) {
         val icon = when {
@@ -258,7 +281,7 @@ private fun ContentRow(item: ContentItem, onClick: () -> Unit) {
           item.isPdf -> Icons.Rounded.Description
           else -> Icons.Rounded.PlayCircle
         }
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
       }
       Spacer(Modifier.width(12.dp))
       Column(Modifier.weight(1f)) {
@@ -275,14 +298,22 @@ private fun ContentRow(item: ContentItem, onClick: () -> Unit) {
           )
           if (item.durationSeconds > 0) {
             Text(
-              "  Â·  " + com.studikitez.app.ui.components.formatDuration(item.durationSeconds.toLong()),
+              "  ·  " + formatDuration(item.durationSeconds.toLong()),
               color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.5.sp,
             )
           }
         }
       }
       if (item.isLive) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error))
+        val t = rememberInfiniteTransition(label = "live-dot")
+        val alpha by t.animateFloat(
+          0.35f, 1f,
+          infiniteRepeatable(tween(750, easing = LinearEasing), RepeatMode.Reverse),
+          label = "live-alpha",
+        )
+        Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error.copy(alpha = alpha)))
+      } else if (item.isFolder) {
+        Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
   }
