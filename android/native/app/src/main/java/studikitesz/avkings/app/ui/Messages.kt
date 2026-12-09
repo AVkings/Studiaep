@@ -74,6 +74,7 @@ fun MessagesScreen(user: User?) {
     var loading by remember { mutableStateOf(true) }
     var open by remember { mutableStateOf<ThreadRow?>(null) }
     var showGroup by remember { mutableStateOf(false) }
+    var showChat by remember { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(0) }
 
     LaunchedEffect(uid, refresh) {
@@ -180,6 +181,8 @@ fun MessagesScreen(user: User?) {
                     color = colors.muted,
                 )
             }
+            Pill(text = "+ Chat", onClick = { showChat = true })
+            Spacer(Modifier.width(Spacing.x2))
             Pill(text = "+ Group", onClick = { showGroup = true })
         }
         Spacer(Modifier.height(Spacing.x3))
@@ -276,6 +279,121 @@ fun MessagesScreen(user: User?) {
             },
         )
     }
+
+    if (showChat) {
+        NewChatDialog(
+            user = user,
+            onDismiss = { showChat = false },
+            onCreated = { created ->
+                showChat = false
+                if (rows.none { it.id == created.id }) rows = listOf(created) + rows
+                open = created
+            },
+        )
+    }
+}
+
+/** Pick any learner (Google or phone sign-in) and start/open a 1:1 chat. */
+@Composable
+private fun NewChatDialog(
+    user: User?,
+    onDismiss: () -> Unit,
+    onCreated: (ThreadRow) -> Unit,
+) {
+    val context = LocalContext.current
+    val container = remember { context.studi }
+    val colors = Studio.colors
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var people by remember { mutableStateOf<List<LeaderRow>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(query) {
+        kotlinx.coroutines.delay(350)
+        runCatching { LeaderRow.list(container.api.people(query.trim())) }
+            .onSuccess { people = it.filter { row -> row.uid != user?.uid } }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        title = { Text("New chat") },
+        text = {
+            Column {
+                StudioField(query, { query = it.take(40) }, "Search name or mobile")
+                Spacer(Modifier.height(Spacing.x3))
+                LazyColumn(Modifier.height(260.dp)) {
+                    items(people, key = { it.uid }) { row ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(Radii.button))
+                                .background(colors.surface)
+                                .bounceClick {
+                                    val uid = user?.uid ?: return@bounceClick
+                                    if (busy) return@bounceClick
+                                    busy = true
+                                    scope.launch {
+                                        val id = listOf(uid, row.uid).sorted().joinToString("__")
+                                        val now = System.currentTimeMillis()
+                                        runCatching {
+                                            db().collection("threads").document(id).set(
+                                                mapOf(
+                                                    "id" to id,
+                                                    "kind" to "dm",
+                                                    "title" to row.name,
+                                                    "members" to listOf(uid, row.uid),
+                                                    "lastText" to "",
+                                                    "lastAt" to now,
+                                                    "lastBy" to uid,
+                                                    "lastByName" to (user?.name ?: "You"),
+                                                ),
+                                                com.google.firebase.firestore.SetOptions.merge(),
+                                            ).await()
+                                        }
+                                        onCreated(
+                                            ThreadRow(
+                                                id = id,
+                                                title = row.name,
+                                                lastText = "",
+                                                lastAt = now,
+                                                kind = "dm",
+                                                members = listOf(uid, row.uid),
+                                            ),
+                                        )
+                                    }
+                                }
+                                .padding(Spacing.x3),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    row.name.ifBlank { "Learner" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.ink,
+                                )
+                                Text(
+                                    when {
+                                        row.isAdmin -> "Admin"
+                                        row.isPhoneLogin -> "Phone sign-in"
+                                        row.provider.isNotBlank() -> row.provider.replaceFirstChar { it.uppercase() }
+                                        else -> "Google sign-in"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.muted,
+                                )
+                            }
+                            Text("Chat", style = MaterialTheme.typography.labelMedium, color = colors.ink)
+                        }
+                        Spacer(Modifier.height(Spacing.x2))
+                    }
+                }
+            }
+        },
+        containerColor = colors.surface,
+        titleContentColor = colors.ink,
+        textContentColor = colors.ink,
+    )
 }
 
 @Composable
@@ -294,8 +412,10 @@ private fun NewGroupDialog(
     var busy by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        runCatching { LeaderRow.list(container.api.leaderboard(20)) }
-            .onSuccess { people = it.filter { row -> row.uid != user?.uid }.take(12) }
+        // People picker (not the XP leaderboard): everyone who can be added,
+        // including new/phone signups with no gamification data yet.
+        runCatching { LeaderRow.list(container.api.people()) }
+            .onSuccess { people = it.filter { row -> row.uid != user?.uid } }
     }
 
     AlertDialog(

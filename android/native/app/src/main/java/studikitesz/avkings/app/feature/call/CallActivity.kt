@@ -67,8 +67,10 @@ import androidx.lifecycle.lifecycleScope
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.tasks.await
 import org.webrtc.SurfaceViewRenderer
 import studikitesz.avkings.app.feature.push.Channels
@@ -395,7 +397,10 @@ class CallActivity : ComponentActivity() {
                 onEnded = { runOnUiThread { finishCall() } },
             )
             engine.attachRenderers(localRenderer, remoteRenderer)
-            engine.start()
+            // Renderer init on main (views live there); factory/codec/camera
+            // startup off-main so the call UI never sticks on open.
+            withContext(Dispatchers.Main) { engine.initRenderersOnMain() }
+            withContext(Dispatchers.IO) { engine.start() }
             runOnUiThread { engineState.value = engine }
         }
     }
@@ -486,13 +491,9 @@ private fun CallSurface(
         }
     }
 
-    val pulse = rememberInfiniteTransition(label = "call")
-    val ring by pulse.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
-        label = "ring",
-    )
+    val onVideo = video && accepted && engine != null
+    val headerInk = if (onVideo) Color.White else colors.ink
+    val headerMuted = if (onVideo) Color.White.copy(alpha = 0.75f) else colors.muted
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
         if (video && accepted && engine != null) {
@@ -540,17 +541,27 @@ private fun CallSurface(
                     else -> if (video) "Video call" else "Voice call"
                 },
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.muted,
+                color = headerMuted,
             )
             Spacer(Modifier.height(Spacing.x2))
-            Text(peerName, style = MaterialTheme.typography.headlineMedium, color = colors.ink)
+            Text(peerName, style = MaterialTheme.typography.headlineMedium, color = headerInk)
             Text(
                 if (accepted && engine != null) format(seconds) else statusText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = colors.muted,
+                color = headerMuted,
             )
 
             if (!video || !accepted || engine == null) {
+                // Pulse only exists while the avatar is on screen (was an
+                // infinite animation running behind the video for the
+                // whole call).
+                val pulse = rememberInfiniteTransition(label = "call")
+                val ring by pulse.animateFloat(
+                    initialValue = 0.96f,
+                    targetValue = 1.06f,
+                    animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
+                    label = "ring",
+                )
                 Spacer(Modifier.height(Spacing.x8))
                 Box(
                     Modifier
@@ -607,6 +618,7 @@ private fun CallSurface(
                         icon = if (muted) Icons.Filled.MicOff else Icons.Filled.Mic,
                         label = if (muted) "Unmute" else "Mute",
                         active = muted,
+                        onVideo = onVideo,
                         onClick = {
                             muted = !muted
                             engineState.value?.setMuted(muted)
@@ -617,6 +629,7 @@ private fun CallSurface(
                             icon = if (videoOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
                             label = if (videoOn) "Video off" else "Video on",
                             active = !videoOn,
+                            onVideo = onVideo,
                             onClick = {
                                 videoOn = !videoOn
                                 engineState.value?.setVideoEnabled(videoOn)
@@ -632,6 +645,7 @@ private fun CallSurface(
                         icon = if (speaker) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
                         label = if (speaker) "Earpiece" else "Speaker",
                         active = speaker,
+                        onVideo = onVideo,
                         onClick = {
                             speaker = !speaker
                             engineState.value?.setSpeaker(speaker)
@@ -642,6 +656,7 @@ private fun CallSurface(
                         label = "End",
                         filled = true,
                         danger = true,
+                        onVideo = onVideo,
                         onClick = onEnd,
                     )
                 }
@@ -657,6 +672,7 @@ private fun IconCallButton(
     filled: Boolean = false,
     danger: Boolean = false,
     active: Boolean = false,
+    onVideo: Boolean = false,
     size: Int = 76,
     onClick: () -> Unit,
 ) {
@@ -692,15 +708,11 @@ private fun IconCallButton(
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (videoLabelDark(label)) colors.muted else colors.muted,
+            color = if (onVideo) Color.White.copy(alpha = 0.85f) else colors.muted,
             textAlign = TextAlign.Center,
         )
     }
 }
-
-// Labels sit on the theme background (and over the bottom scrim in video
-// calls); keep them muted in both cases.
-private fun videoLabelDark(label: String): Boolean = label.isNotBlank()
 
 private fun format(seconds: Int): String {
     val m = seconds / 60

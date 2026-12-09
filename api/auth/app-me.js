@@ -57,7 +57,17 @@ module.exports = async function handler(req, res) {
     if (!identity || !identity.uid) return sendJson(req, res, 401, { success: false, error: 'Sign in required' });
     const doc = await firestore.getDocument('users', identity.uid);
     const full = doc && doc.fields ? decodeFields(doc.fields) : {};
-    const restricted = full.banned === true || full.suspended === true;
+    // Self-heal stale suspensions: strikes were reset / ban lifted but the
+    // `suspended` flag was left behind (older admin actions did this). An
+    // account with 0 strikes and no ban is NOT restricted — clear the flag.
+    if (full.suspended === true && full.banned !== true && !(Number(full.strikes) > 0)) {
+      full.suspended = false;
+      firestore.patchDocument('users', identity.uid, {
+        suspended: { booleanValue: false },
+        suspensionReason: { stringValue: '' },
+      }, ['suspended', 'suspensionReason']).catch(() => {});
+    }
+    const restricted = full.banned === true || (full.suspended === true && Number(full.strikes) > 0);
     // Restricted accounts get ONLY what the blocked screen + appeal flow
     // need — never the full profile.
     const user = restricted ? {

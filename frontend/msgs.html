@@ -135,6 +135,7 @@
   <p class="call-note">Calls use the same Firestore room as the app. Accept only people you know.</p>
   <div class="call-controls">
     <button class="btn btn-primary" id="call-accept" type="button" style="display:none">Accept</button>
+    <button class="btn btn-primary" id="call-perm" type="button" style="display:none">Allow camera &amp; mic</button>
     <button class="btn btn-secondary" id="call-mute" type="button">Mute</button>
     <button class="btn btn-danger" id="call-hang" type="button">End call</button>
   </div>
@@ -305,8 +306,37 @@
     } catch (e) {}
   }
 
+  function showPermButton(retry) {
+    var btn = callEl("call-perm");
+    if (!btn) return;
+    window.__permRetry = retry;
+    btn.style.display = "inline-flex";
+    setCallStatus("Camera/mic blocked — tap “Allow camera & mic”, or allow this site in the browser's lock-icon site settings, then try again.");
+  }
+  function hidePermButton() {
+    var btn = callEl("call-perm");
+    if (btn) btn.style.display = "none";
+    window.__permRetry = null;
+  }
+
+  async function acquireMedia() {
+    try { return await navigator.mediaDevices.getUserMedia({ video: true, audio: true }); }
+    catch (e) {
+      try { return await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch (e2) { return null; }
+    }
+  }
+
   async function startCall(peerUid, name) {
     if (!peerUid || !user) return;
+    /* Ask for camera/mic FIRST (the tap on Call is the user gesture the
+       browser needs) — never ring the other side before we have media. */
+    var preStream = await acquireMedia();
+    if (!preStream) {
+      showCallOverlay(name || "Learner", "Camera/mic permission needed", false);
+      showPermButton(function () { startCall(peerUid, name); });
+      return;
+    }
     try {
       var lib = callLib(), f = lib.f, db = lib.db;
       var now = Date.now();
@@ -340,7 +370,7 @@
           timeout: 12000
         });
       } catch (e) { /* Firestore watcher still rings an open app */ }
-      joinCall(callId, peerUid, name || "Learner", true, { threadId: threadId, logId: logId });
+      joinCall(callId, peerUid, name || "Learner", true, { threadId: threadId, logId: logId, stream: preStream });
     } catch (e) {
       ui.toast("Call failed", e && e.message ? e.message : "Could not start the call");
     }
@@ -392,12 +422,12 @@
     meta = meta || {};
     callUi = { callId: callId, peer: peerUid, name: name, caller: isCaller, pc: null, local: null, ready: false, queue: [], unsubs: [], muted: false, connectedAt: 0, threadId: meta.threadId || "", logId: meta.logId || "" };
     showCallOverlay(name, isCaller ? "Calling…" : "Connecting…", false);
-    try {
-      callUi.local = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-    } catch (e) {
-      setCallStatus("Camera or microphone is blocked");
+    callUi.local = meta.stream || await acquireMedia();
+    if (!callUi.local) {
+      showPermButton(function () { joinCall(callId, peerUid, name, isCaller, meta); });
       return;
     }
+    hidePermButton();
     callEl("call-local").srcObject = callUi.local;
     var iceServers = [
       { urls: "stun:stun.l.google.com:19302" },
@@ -521,11 +551,17 @@
     callUi = { callId: "", peer: "", name: "", caller: false, pc: null, local: null, ready: false, queue: [], unsubs: [], muted: false };
     incomingCall = null;
     callEl("call-overlay").classList.remove("on");
+    hidePermButton();
     callEl("call-local").srcObject = null;
     callEl("call-remote").srcObject = null;
     callEl("call-accept").style.display = "none";
   }
 
+  callEl("call-perm").addEventListener("click", function () {
+    var retry = window.__permRetry;
+    hidePermButton();
+    if (retry) retry();
+  });
   callEl("call-accept").addEventListener("click", function () {
     if (!incomingCall) return;
     var call = incomingCall;

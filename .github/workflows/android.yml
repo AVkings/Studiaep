@@ -66,7 +66,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: StudiKitEZ-v30
+          name: StudiKitEZ-v31
           path: |
             android/native/app/build/outputs/apk/debug/app-debug.apk
             android/native/app/build/outputs/apk/release/app-release.apk

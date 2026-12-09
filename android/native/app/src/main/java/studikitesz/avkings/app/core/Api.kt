@@ -83,7 +83,7 @@ class Api(private val sessions: SessionStore) {
         val builder = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
-            .header("User-Agent", "StudiKitEZ/30 (Android)")
+            .header("User-Agent", "StudiKitEZ/31 (Android)")
             .header("X-SK-App-Version", APP_VERSION)
 
         if (BuildConfig.APP_API_KEY.isNotBlank()) {
@@ -125,7 +125,7 @@ class Api(private val sessions: SessionStore) {
             val request = Request.Builder()
                 .url(apiBase + "/api/site/boot")
                 .header("Accept", "application/json")
-                .header("User-Agent", "StudiKitEZ/30 (Android)")
+                .header("User-Agent", "StudiKitEZ/31 (Android)")
                 .get()
                 .build()
             client.newCall(request).execute().use { response ->
@@ -261,6 +261,10 @@ class Api(private val sessions: SessionStore) {
     suspend fun leaderboard(limit: Int = 30): JSONObject =
         call("/api/auth/app-leaderboard?limit=$limit")
 
+    /** Everyone you can chat with / add to a group (searchable by name or mobile). */
+    suspend fun people(query: String = "", limit: Int = 50): JSONObject =
+        call("/api/auth/app-leaderboard?people=1&limit=$limit&q=${java.net.URLEncoder.encode(query, "UTF-8")}")
+
     suspend fun design(): JSONObject = call("/api/app/design")
 
     suspend fun profileEffects(): JSONObject = call("/api/auth/profile-effects")
@@ -319,7 +323,7 @@ class Api(private val sessions: SessionStore) {
     }
 
     companion object {
-        const val APP_VERSION = "30"
+        const val APP_VERSION = "31"
         private const val TAG = "StudiKitEZ"
     }
 }

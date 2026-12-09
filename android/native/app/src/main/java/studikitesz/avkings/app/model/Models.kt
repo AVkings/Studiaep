@@ -383,8 +383,10 @@ data class LeaderRow(
     val xp: Int,
     val streak: Int,
     val role: String = "user",
+    val provider: String = "",
 ) {
     val isAdmin: Boolean get() = role.equals("admin", true) || role.equals("owner", true)
+    val isPhoneLogin: Boolean get() = provider.equals("phone", true) || uid.startsWith("phone_")
 
     companion object {
         fun list(root: JSONObject): List<LeaderRow> {
@@ -399,6 +401,7 @@ data class LeaderRow(
                         xp = item.optInt("xp", 0),
                         streak = item.optInt("streak", 0),
                         role = item.str("role", "user"),
+                        provider = item.str("provider"),
                     )
                 )
             }

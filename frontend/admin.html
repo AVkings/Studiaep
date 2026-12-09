@@ -467,7 +467,8 @@
       tr.querySelector("[data-a='ban']").addEventListener("click", function () {
         var to = !u.banned;
         if (to && !confirm("Ban " + (u.email || u.id) + "?")) return;
-        F.setDoc(F.doc(db, "users", u.id), { banned: to }, { merge: true }).then(function () {
+        var patch = to ? { banned: true } : { banned: false, suspended: false, suspensionReason: "", strikeReason: "", appealStatus: "none" };
+        F.setDoc(F.doc(db, "users", u.id), patch, { merge: true }).then(function () {
           u.banned = to; ui.toast(to ? "Banned" : "Unbanned", u.email || u.id); renderStats(); render();
         }).catch(function () { ui.toast("Failed", "Write denied"); });
       });
@@ -482,7 +483,7 @@
       });
       tr.querySelector("[data-a='strikes']").addEventListener("click", function () {
         if (!confirm("Reset " + (u.strikes || 0) + " strike(s) for " + (u.email || u.id) + " and unban them?")) return;
-        F.setDoc(F.doc(db, "users", u.id), { strikes: 0, banned: false, banReason: "", lastStrikeAt: 0 }, { merge: true })
+        F.setDoc(F.doc(db, "users", u.id), { strikes: 0, banned: false, suspended: false, banReason: "", suspensionReason: "", strikeReason: "", appealStatus: "none", lastStrikeAt: 0 }, { merge: true })
           .then(function () { ui.toast("Reset ✓", "Strikes cleared and user unbanned"); loadUsers(); })
           .catch(function () { ui.toast("Failed", "Write denied"); });
       });

@@ -118,6 +118,26 @@ class CallEngine(
         remoteRenderer = remote
     }
 
+    @Volatile private var renderersReady = false
+
+    /**
+     * Renderer/EGL setup — must run on the main thread (the views live
+     * there). Everything else in start() (factories, codec queries, camera)
+     * runs on a background thread; doing it on main froze the call UI for
+     * seconds on open.
+     */
+    fun initRenderersOnMain() {
+        if (renderersReady || closed.get()) return
+        val egl = EglBase.create()
+        eglBase = egl
+        localRenderer?.init(egl.eglBaseContext, null)
+        localRenderer?.setMirror(true)
+        localRenderer?.setEnableHardwareScaler(true)
+        remoteRenderer?.init(egl.eglBaseContext, null)
+        remoteRenderer?.setEnableHardwareScaler(true)
+        renderersReady = true
+    }
+
     fun start() {
         if (closed.get()) return
         try {
@@ -128,18 +148,13 @@ class CallEngine(
                         .createInitializationOptions()
                 )
             }
-            val egl = EglBase.create()
-            eglBase = egl
-            localRenderer?.init(egl.eglBaseContext, null)
-            localRenderer?.setMirror(true)
-            localRenderer?.setEnableHardwareScaler(true)
-            remoteRenderer?.init(egl.eglBaseContext, null)
-            remoteRenderer?.setEnableHardwareScaler(true)
+            if (!renderersReady) initRenderersOnMain()
+            val eglContext = eglBase?.eglBaseContext ?: return
             val peerFactory = PeerConnectionFactory.builder()
                 .setVideoEncoderFactory(
-                    DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
+                    DefaultVideoEncoderFactory(eglContext, true, true)
                 )
-                .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
+                .setVideoDecoderFactory(DefaultVideoDecoderFactory(eglContext))
                 .createPeerConnectionFactory()
             factory = peerFactory
 
@@ -160,7 +175,7 @@ class CallEngine(
                 if (camera != null) {
                     val vSource = peerFactory.createVideoSource(false)
                     videoSource = vSource
-                    val helper = SurfaceTextureHelper.create("CallCapture", egl.eglBaseContext)
+                    val helper = SurfaceTextureHelper.create("CallCapture", eglContext)
                     textureHelper = helper
                     camera.initialize(helper, context, vSource.capturerObserver)
                     camera.startCapture(1280, 720, 30)
@@ -270,6 +285,7 @@ class CallEngine(
             runCatching { eglBase?.release() }
             factory = null
             eglBase = null
+            renderersReady = false
             capturer = null
             textureHelper = null
             videoTrack = null
