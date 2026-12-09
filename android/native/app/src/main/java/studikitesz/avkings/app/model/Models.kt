@@ -469,6 +469,14 @@ data class NameEffect(
     }
 }
 
+/** Local study task (device-only, stored in UiPrefs). */
+data class StudyTask(
+    val id: String,
+    val title: String,
+    val done: Boolean = false,
+    val createdAt: Long = 0L,
+)
+
 data class PlayResult(
     val url: String,
     val fileType: Int,

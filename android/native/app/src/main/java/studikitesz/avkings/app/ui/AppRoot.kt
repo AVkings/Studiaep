@@ -143,6 +143,21 @@ fun AppRoot() {
         }
     }
 
+    // Broadcast pushes go to FCM topics ("all", "batch_<id>") — subscribe
+    // this device or admin "all users" sends reach nobody.
+    LaunchedEffect(phase, user?.uid) {
+        if (phase != Phase.Main) return@LaunchedEffect
+        val current = user ?: return@LaunchedEffect
+        runCatching {
+            val messaging = com.google.firebase.messaging.FirebaseMessaging.getInstance()
+            messaging.subscribeToTopic("all")
+            current.batches.forEach { batchId ->
+                val topic = "batch_" + batchId.replace(Regex("[^A-Za-z0-9_.~-]"), "_")
+                messaging.subscribeToTopic(topic)
+            }
+        }
+    }
+
     // Admin-published themes arrive without an APK update.
     LaunchedEffect(phase) {
         if (phase != Phase.Main) return@LaunchedEffect

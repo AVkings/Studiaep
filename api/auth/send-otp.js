@@ -11,13 +11,28 @@ module.exports = async function handler(req, res) {
     if (!rateLimit(req, res, "otp-send-mobile:" + mobile, 5, 10 * 60_000)) return;
     const deviceId = sanitizeText(asId(body.deviceId || body.device_id, 128), 128) || `dev-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const base = otpBase();
-    const upstream = await fetchUpstream(`${base}/api/check-user`, {
+    const payload = JSON.stringify({ mobile, device_id: deviceId, mobile_otp_login: 1, otp: "" });
+    let upstream = await fetchUpstream(`${base}/api/check-user`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mobile, device_id: deviceId, mobile_otp_login: 1, otp: "" }),
+      body: payload,
     });
+    // The OTP provider intermittently rate-limits (429 / worker resource
+    // errors); one short retry recovers most transient failures.
     if (!upstream.json || upstream.json.success !== true) {
-      return sendJson(req, res, upstream.json ? 400 : upstream.status || 502, upstream.json || { success: false, error: "Failed to send OTP" });
+      await new Promise((r) => setTimeout(r, 700));
+      upstream = await fetchUpstream(`${base}/api/check-user`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      });
+    }
+    if (!upstream.json || upstream.json.success !== true) {
+      if (upstream.json) return sendJson(req, res, 400, upstream.json);
+      return sendJson(req, res, 502, {
+        success: false,
+        error: "OTP service is busy right now. Please try again in a few minutes.",
+      });
     }
     return sendJson(req, res, 200, { success: true, deviceId, provider: upstream.json });
   } catch (err) {

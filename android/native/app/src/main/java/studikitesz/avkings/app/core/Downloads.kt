@@ -77,7 +77,7 @@ object Downloads {
                 connectTimeout = 20_000
                 readTimeout = 60_000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "StudiKitEZ/29 (Android)")
+                setRequestProperty("User-Agent", "StudiKitEZ/30 (Android)")
             }
             val total = connection.contentLengthLong
             var done = 0L

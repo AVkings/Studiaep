@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import studikitesz.avkings.app.model.StudyTask
 
 /** One theme in the catalog. All of them are monochrome on purpose. */
 data class ThemeChoice(
@@ -170,6 +171,55 @@ class UiPrefs(context: Context) {
         prefs.edit().putLong("resume_$contentId", positionMs).apply()
     }
 
+    // ------------------------------------------------------------ study tasks
+
+    private val _tasks = MutableStateFlow(parseTasks(prefs.getString(KEY_TASKS, "") ?: ""))
+    val tasks: StateFlow<List<StudyTask>> = _tasks
+
+    fun addTask(title: String) {
+        val clean = title.trim().take(120)
+        if (clean.isBlank()) return
+        val now = System.currentTimeMillis()
+        persistTasks(_tasks.value + StudyTask(id = "task_$now", title = clean, createdAt = now))
+    }
+
+    fun toggleTask(id: String) {
+        persistTasks(_tasks.value.map { if (it.id == id) it.copy(done = !it.done) else it })
+    }
+
+    fun deleteTask(id: String) {
+        persistTasks(_tasks.value.filterNot { it.id == id })
+    }
+
+    private fun persistTasks(list: List<StudyTask>) {
+        val array = JSONArray()
+        list.forEach { task ->
+            array.put(
+                JSONObject()
+                    .put("id", task.id)
+                    .put("title", task.title)
+                    .put("done", task.done)
+                    .put("createdAt", task.createdAt),
+            )
+        }
+        prefs.edit().putString(KEY_TASKS, array.toString()).apply()
+        _tasks.value = list
+    }
+
+    private fun parseTasks(raw: String): List<StudyTask> {
+        if (raw.isBlank()) return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<StudyTask>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val id = item.optString("id")
+            val title = item.optString("title")
+            if (id.isBlank() || title.isBlank()) continue
+            out.add(StudyTask(id, title, item.optBoolean("done", false), item.optLong("createdAt", 0L)))
+        }
+        return out
+    }
+
     // ------------------------------------------------------- tour and nudges
 
     fun tourSeen(version: Int): Boolean = prefs.getInt(KEY_TOUR, 0) >= version
@@ -247,6 +297,7 @@ class UiPrefs(context: Context) {
         const val TELEGRAM_NAG_INTERVAL_MS = 7L * 24 * 3600 * 1000
         const val KEY_THEME = "theme_id"
         const val KEY_SERVER_THEMES = "server_themes"
+        const val KEY_TASKS = "study_tasks"
         const val KEY_PACK = "premium_pack"
         const val KEY_ONBOARDING = "onboarding_done"
         const val KEY_USB = "usb_debug_on"

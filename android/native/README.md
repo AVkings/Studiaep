@@ -4,7 +4,7 @@ New app, built from scratch against the existing backend. The Flutter project in
 `../android/` is untouched and still builds on its own.
 
 - Application id: `studikitesz.avkings.app`
-- Version: `versionCode 29`, `versionName "v29"`
+- Version: `versionCode 30`, `versionName "v30"`
 - minSdk 24, targetSdk 35, compileSdk 35
 - Gradle: 8.14 · AGP 8.11.1 · Kotlin 2.2.20 · Compose BOM 2024.09.03
 
@@ -113,7 +113,7 @@ dashboard card and the support-chat header show it.
 ## CI
 
 `.github/workflows/android.yml` builds debug and release on every push to `v2`
-that touches `android/native`, uploads the `StudiKitEZ-v29` artifact, and attaches
+that touches `android/native`, uploads the `StudiKitEZ-v30` artifact, and attaches
 both APKs to a release when a tag is pushed. CI signs with the runner's generated
 debug key, so two CI runs cannot update each other — add a fixed keystore before
 shipping updates through Actions.

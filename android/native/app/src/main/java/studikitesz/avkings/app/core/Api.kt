@@ -83,7 +83,7 @@ class Api(private val sessions: SessionStore) {
         val builder = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
-            .header("User-Agent", "StudiKitEZ/29 (Android)")
+            .header("User-Agent", "StudiKitEZ/30 (Android)")
             .header("X-SK-App-Version", APP_VERSION)
 
         if (BuildConfig.APP_API_KEY.isNotBlank()) {
@@ -125,7 +125,7 @@ class Api(private val sessions: SessionStore) {
             val request = Request.Builder()
                 .url(apiBase + "/api/site/boot")
                 .header("Accept", "application/json")
-                .header("User-Agent", "StudiKitEZ/29 (Android)")
+                .header("User-Agent", "StudiKitEZ/30 (Android)")
                 .get()
                 .build()
             client.newCall(request).execute().use { response ->
@@ -319,7 +319,7 @@ class Api(private val sessions: SessionStore) {
     }
 
     companion object {
-        const val APP_VERSION = "29"
+        const val APP_VERSION = "30"
         private const val TAG = "StudiKitEZ"
     }
 }

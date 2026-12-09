@@ -88,6 +88,9 @@ fun DashboardScreen(
     var dismissed by remember { mutableStateOf<String?>(null) }
     var topRanks by remember { mutableStateOf<List<LeaderRow>>(emptyList()) }
     var showFocus by remember { mutableStateOf(false) }
+    var showTasks by remember { mutableStateOf(false) }
+    val studyTasks by container.prefs.tasks.collectAsState()
+    val pendingTasks = studyTasks.count { !it.done }
     var openBatch by remember { mutableStateOf<Batch?>(null) }
     var showRanks by remember { mutableStateOf(false) }
     var showNotices by remember { mutableStateOf(false) }
@@ -129,6 +132,16 @@ fun DashboardScreen(
         }.onSuccess { notices = it }
     }
 
+    if (showTasks) {
+        TasksScreen(
+            onBack = { showTasks = false },
+            onFocus = {
+                showTasks = false
+                showFocus = true
+            },
+        )
+        return
+    }
     if (showFocus) {
         FocusTimerScreen(onBack = { showFocus = false })
         return
@@ -252,21 +265,26 @@ fun DashboardScreen(
         item { AdminOnlineCard(onlineAdmins) }
 
         item {
-            StudioCard(Modifier.fillMaxWidth(), onClick = { showFocus = true }) {
+            StudioCard(Modifier.fillMaxWidth(), onClick = { showTasks = true }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "Focus timer",
+                            "Study tasks",
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.ink,
                         )
                         Text(
-                            "15–60 minute sessions. Finishing one counts toward today's streak.",
+                            when {
+                                studyTasks.isEmpty() -> "Plan today's study, tick it off, then focus."
+                                pendingTasks == 0 -> "All tasks done. Plan the next ones."
+                                pendingTasks == 1 -> "1 task to do today."
+                                else -> "$pendingTasks tasks to do today."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.muted,
                         )
                     }
-                    Text("Start", style = MaterialTheme.typography.labelMedium, color = colors.ink)
+                    Text("Open", style = MaterialTheme.typography.labelMedium, color = colors.ink)
                 }
             }
         }
