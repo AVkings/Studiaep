@@ -1,11 +1,10 @@
 package com.studikitez.app.ui.screens
 
-import android.Manifest
+import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -67,9 +66,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.studikitez.app.sms.SmsCodeReceiver
+import com.google.android.gms.auth.api.phone.SmsRetriever
+import com.google.android.gms.common.api.Status
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.studikitez.app.ui.MainViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 @Composable
 fun LoginScreen(vm: MainViewModel, onGoogle: () -> Unit) {
@@ -185,6 +188,7 @@ fun LoginScreen(vm: MainViewModel, onGoogle: () -> Unit) {
 }
 
 @Composable
+@Suppress("DEPRECATION")
 fun OtpScreen(vm: MainViewModel, mobile: String, onBack: () -> Unit) {
   val ui by vm.ui.collectAsStateWithLifecycle()
   val context = LocalContext.current
@@ -192,13 +196,30 @@ fun OtpScreen(vm: MainViewModel, mobile: String, onBack: () -> Unit) {
   var seconds by remember { mutableIntStateOf(30) }
   var autoSent by remember { mutableStateOf(false) }
   val focus = remember { FocusRequester() }
+  val scope = rememberCoroutineScope()
 
-  val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-  LaunchedEffect(Unit) {
-    if (Build.VERSION.SDK_INT >= 23) {
-      val read = ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS)
-      if (read != android.content.pm.PackageManager.PERMISSION_GRANTED) smsPermission.launch(Manifest.permission.RECEIVE_SMS)
+  fun startListening() {
+    scope.launch {
+      runCatching { SmsRetriever.getClient(context).startSmsUserConsent("+91$mobile").await() }
     }
+  }
+
+  val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    if (result.resultCode == Activity.RESULT_OK) {
+      val message = result.data?.getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE).orEmpty()
+      val code = Regex("(?<!\\d)(\\d{4,8})(?!\\d)").find(message)?.groupValues?.getOrNull(1).orEmpty()
+      if (code.length in 4..8) {
+        otp = code
+        if (code.length == 6 && !autoSent) {
+          autoSent = true
+          vm.verifyOtp(mobile, code)
+        }
+      }
+    }
+  }
+
+  LaunchedEffect(Unit) {
+    startListening()
     focus.requestFocus()
     while (seconds > 0) {
       delay(1000)
@@ -209,17 +230,13 @@ fun OtpScreen(vm: MainViewModel, mobile: String, onBack: () -> Unit) {
   DisposableEffect(context) {
     val receiver = object : BroadcastReceiver() {
       override fun onReceive(ctx: Context?, intent: Intent?) {
-        val code = intent?.getStringExtra(SmsCodeReceiver.EXTRA_CODE).orEmpty()
-        if (code.length in 4..8) {
-          otp = code
-          if (code.length == 6 && !autoSent) {
-            autoSent = true
-            vm.verifyOtp(mobile, code)
-          }
-        }
+        val status = intent?.getParcelableExtra<Status>(SmsRetriever.EXTRA_STATUS)
+        if (status?.statusCode != CommonStatusCodes.SUCCESS) return
+        val consentIntent = intent.getParcelableExtra<Intent>(SmsRetriever.EXTRA_CONSENT_INTENT) ?: return
+        consentLauncher.launch(consentIntent)
       }
     }
-    ContextCompat.registerReceiver(context, receiver, IntentFilter(SmsCodeReceiver.ACTION_CODE), ContextCompat.RECEIVER_NOT_EXPORTED)
+    ContextCompat.registerReceiver(context, receiver, IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION), ContextCompat.RECEIVER_EXPORTED)
     onDispose { runCatching { context.unregisterReceiver(receiver) } }
   }
 
@@ -231,7 +248,7 @@ fun OtpScreen(vm: MainViewModel, mobile: String, onBack: () -> Unit) {
       Spacer(Modifier.height(26.dp))
       Text("Check your messages", style = MaterialTheme.typography.displayLarge, fontSize = 38.sp)
       Text(
-        "We sent a one-time code to +91 $mobile. It fills in automatically.",
+        "We sent a one-time code to +91 $mobile. Tap the suggestion to fill it in automatically.",
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.padding(top = 8.dp),
@@ -267,6 +284,7 @@ fun OtpScreen(vm: MainViewModel, mobile: String, onBack: () -> Unit) {
           if (seconds == 0) {
             seconds = 30
             vm.sendOtp(mobile)
+            startListening()
           }
         }, enabled = seconds == 0 && !ui.busy) {
           Text(if (seconds > 0) "Resend in ${seconds}s" else "Resend code", fontWeight = FontWeight.Bold, fontSize = 13.sp)
