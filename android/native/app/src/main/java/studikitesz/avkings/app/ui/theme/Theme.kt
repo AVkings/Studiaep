@@ -153,7 +153,3 @@ object Radii {
     val button = 12.dp
     val pill = 24.dp
 }
-
-val Mono = FontFamily.SansSerif
-
-fun heavy(value: TextStyle): TextStyle = value.copy(fontWeight = FontWeight.Bold)

@@ -176,17 +176,6 @@ fun SectionHeader(
     }
 }
 
-/** Big monogram used by the splash and the auth screen. */
-@Composable
-fun SMark(size: Dp, style: TextStyle = MaterialTheme.typography.displayLarge) {
-    Text(
-        text = "S",
-        style = style.copy(fontWeight = FontWeight.Bold),
-        color = Studio.colors.ink,
-        modifier = Modifier.size(size),
-    )
-}
-
 @Composable
 fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
     Column(

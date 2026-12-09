@@ -55,29 +55,6 @@ object Motion {
     const val STAGGER_MS = 40
 }
 
-/**
- * Scale-on-press. 0.96 down, overshoot on release, plus an optional haptic.
- */
-@Composable
-fun Modifier.pressScale(
-    enabled: Boolean = true,
-    pressedScale: Float = 0.96f,
-): Modifier {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale = remember { Animatable(1f) }
-    LaunchedEffect(pressed) {
-        scale.animateTo(
-            targetValue = if (pressed && enabled) pressedScale else 1f,
-            animationSpec = Motion.springSpec(),
-        )
-    }
-    return this.graphicsLayer {
-        scaleX = scale.value
-        scaleY = scale.value
-    }
-}
-
 /** Entrance: fade + slide up 24dp, delayed by index*40ms. */
 @Composable
 fun StaggeredAppear(
@@ -175,49 +152,4 @@ fun RollingNumber(
             }
         }
     }
-}
-
-/** Three bouncing typing dots. */
-@Composable
-fun TypingDots(
-    modifier: Modifier = Modifier,
-    color: Color = Studio.colors.muted,
-    dot: Dp = 6.dp,
-) {
-    val transition = rememberInfiniteTransition(label = "typing")
-    androidx.compose.foundation.layout.Row(modifier = modifier) {
-        repeat(3) { index ->
-            val lift by transition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(520, easing = FastOutSlowInEasing),
-                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
-                    initialStartOffset = androidx.compose.animation.core.StartOffset(index * 120),
-                ),
-                label = "dot$index",
-            )
-            Box(
-                Modifier
-                    .offset(y = (-lift * 4).dp)
-                    .size(dot)
-                    .clip(CircleShape)
-                    .background(color.copy(alpha = 0.4f + 0.6f * lift)),
-            )
-        }
-    }
-}
-
-/** Success pulse: quick 0.96 -> 1.0 bounce. */
-@Composable
-fun SuccessPulse(trigger: Int, content: @Composable () -> Unit) {
-    val scale = remember { Animatable(1f) }
-    LaunchedEffect(trigger) {
-        if (trigger > 0) {
-            scale.snapTo(0.96f)
-            scale.animateTo(1.08f, Motion.springSpec())
-            scale.animateTo(1f, Motion.springSpec())
-        }
-    }
-    Box(Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }) { content() }
 }

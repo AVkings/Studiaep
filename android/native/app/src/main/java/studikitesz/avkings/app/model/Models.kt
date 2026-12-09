@@ -230,23 +230,6 @@ data class PostItem(
     }
 }
 
-data class Announcement(
-    val id: String,
-    val title: String,
-    val body: String,
-    val image: String = "",
-    val at: Long = 0L,
-)
-
-data class NameEffect(
-    val id: String,
-    val name: String,
-    val start: String = "#FFFFFF",
-    val highlight: String = "#FFFFFF",
-    val end: String = "#FFFFFF",
-    val animation: String = "shimmer",
-)
-
 data class PlayResult(
     val url: String,
     val fileType: Int,

@@ -77,12 +77,6 @@ class UiPrefs(context: Context) {
         _onboardingDone.value = done
     }
 
-    fun markTipSeen(key: String): Boolean {
-        val seen = prefs.getBoolean("tip_$key", false)
-        if (!seen) prefs.edit().putBoolean("tip_$key", true).apply()
-        return !seen
-    }
-
     fun resumeAt(contentId: String): Long = prefs.getLong("resume_$contentId", 0L)
 
     fun saveResume(contentId: String, positionMs: Long) {

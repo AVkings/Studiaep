@@ -202,12 +202,6 @@ class Api(private val sessions: SessionStore) {
             .put("mainBatch", mainBatch),
     )
 
-    suspend fun saveProfile(fields: JSONObject): JSONObject =
-        call("/api/auth/customize", "POST", fields)
-
-    suspend fun leaderboard(): JSONArray =
-        call("/api/auth/app-leaderboard?limit=40").optJSONArray("rows") ?: JSONArray()
-
     suspend fun presence(): JSONObject = call(
         "/api/auth/app-presence",
         "POST",
@@ -224,12 +218,6 @@ class Api(private val sessions: SessionStore) {
             .put("appVersion", APP_VERSION),
     )
 
-    suspend fun unregisterDevice(fcmToken: String): JSONObject = call(
-        "/api/devices/register",
-        "POST",
-        JSONObject().put("action", "unregister").put("token", fcmToken),
-    )
-
     suspend fun securityEvent(type: String, detail: String = ""): JSONObject = call(
         "/api/security/event",
         "POST",
@@ -242,12 +230,6 @@ class Api(private val sessions: SessionStore) {
 
     suspend fun content(batchId: String, folder: String = "0"): JSONObject =
         call("/api/courses/content?content=$batchId&folder=$folder")
-
-    suspend fun design(): JSONObject = call("/api/app/design", withSession = false)
-
-    suspend fun freeScreens(): JSONObject = call("/api/app/screens", withSession = false)
-
-    suspend fun profileEffects(): JSONObject = call("/api/auth/profile-effects")
 
     suspend fun callConfig(): JSONObject = call("/api/calls/turn")
 
