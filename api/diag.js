@@ -1,6 +1,6 @@
 /* GET /api/diag — deployment health WITHOUT secrets.
    Reports only booleans, hosts and latencies. Paste this output when reporting bugs. */
-const { sendJson, sendOptions, requireMethod, mediaRoutes, fetchUpstream, otpBase, mirrorNig } = require("../lib/http");
+const { sendJson, sendOptions, requireMethod, mediaRoutes, fetchUpstream, otpBase, otpHeaders, mirrorNig } = require("../lib/http");
 
 module.exports = async function handler(req, res) {
   if (req.method === "OPTIONS") return sendOptions(req, res);
@@ -50,8 +50,8 @@ module.exports = async function handler(req, res) {
       return { status: r.status, keyWorks: r.status === 200 };
     }),
     check("otp", async () => {
-      const r = await fetchUpstream(`${otpBase()}/api/check-user`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
+      const r = await fetchUpstream(`${otpBase()}/check-user`, {
+        method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, otpHeaders()),
         body: JSON.stringify({ ping: 1 }), timeout: 4000,
       });
       return { status: r.status, reachable: true };
