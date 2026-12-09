@@ -40,7 +40,9 @@ class MainActivity : ComponentActivity() {
         readDeepLink(intent)
         setContent {
             val theme by studi.prefs.themeId.collectAsState()
-            StudioTheme(themeId = theme) {
+            val serverThemes by studi.prefs.serverThemes.collectAsState()
+            val pack by studi.prefs.premiumPack.collectAsState()
+            StudioTheme(themeId = theme, serverThemes = serverThemes, pack = pack) {
                 AppRoot()
             }
         }

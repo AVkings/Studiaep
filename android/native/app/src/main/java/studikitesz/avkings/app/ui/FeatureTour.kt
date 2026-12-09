@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +30,9 @@ import studikitesz.avkings.app.ui.components.Pill
 import studikitesz.avkings.app.ui.components.bounceClick
 import studikitesz.avkings.app.ui.theme.Radii
 import studikitesz.avkings.app.ui.theme.Spacing
+import studikitesz.avkings.app.studi
 import studikitesz.avkings.app.ui.theme.Studio
+import kotlinx.coroutines.launch
 
 private data class TourCard(
     val badge: String,
@@ -138,24 +141,50 @@ fun FeatureTourDialog(onDone: () -> Unit) {
 }
 
 @Composable
-fun TelegramJoinDialog(onDone: () -> Unit) {
+fun TelegramJoinDialog(onVerified: () -> Unit = {}, onDone: () -> Unit) {
     val colors = Studio.colors
     val context = LocalContext.current
+    val container = remember { context.studi }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDone,
         confirmButton = {
-            TextButton(onClick = {
-                openTelegram(context)
-                onDone()
-            }) { Text("Join the bot") }
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        // Real verification flow (same as the website):
+                        // mint a one-time link token, open the bot with it;
+                        // the server flips telegramVerified when the bot
+                        // confirms the user.
+                        val url = runCatching { container.api.telegramLink() }
+                            .getOrNull()?.optString("url").orEmpty()
+                        if (url.isNotBlank()) {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                                )
+                            }.onFailure { openTelegram(context) }
+                        } else {
+                            openTelegram(context)
+                        }
+                        busy = false
+                        onVerified()
+                        onDone()
+                    }
+                },
+            ) { Text(if (busy) "Opening…" else "Verify with Telegram") }
         },
         dismissButton = { TextButton(onClick = onDone) { Text("Later") } },
-        title = { Text("Join our Telegram bot") },
+        title = { Text("Verify your Telegram") },
         text = {
             Column {
                 Text(
-                    "Get lesson alerts, new batch news and quick support from @Studikitesbot. " +
-                        "The app opens Telegram for you. If Telegram is not installed, it opens the Telegram website.",
+                    "Members who verify Telegram get lesson alerts and faster support. " +
+                        "Tap below, press Start in the bot, and your StudiKitEZ account links automatically. " +
+                        "This reminder only shows until you're verified.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.ink,
                 )

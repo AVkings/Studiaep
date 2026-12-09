@@ -40,6 +40,9 @@ data class User(
     val profileFont: String = "default",
     val profileEffect: String = "none",
     val avatarFrame: String = "",
+    val telegramVerified: Boolean = false,
+    val appealStatus: String = "none",
+    val appealedAt: Long = 0L,
 ) {
     val isAdmin: Boolean get() = role.equals("admin", true) || role.equals("owner", true)
 
@@ -95,6 +98,9 @@ data class User(
                 profileFont = json.str("profileFont", "default"),
                 profileEffect = json.str("profileEffect", "none"),
                 avatarFrame = json.str("avatarFrame"),
+                telegramVerified = json.optBoolean("telegramVerified", false),
+                appealStatus = json.str("appealStatus", "none"),
+                appealedAt = json.optLong("appealedAt", 0L),
             )
         }
     }

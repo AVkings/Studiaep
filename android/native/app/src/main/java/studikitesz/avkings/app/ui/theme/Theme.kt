@@ -51,6 +51,9 @@ private val DarkDefaults = StudioColors(
 
 val LocalStudioColors = staticCompositionLocalOf { LightDefaults }
 
+/** Active appearance pack ("", manga, bubble, 3d, pixar, mono, paper, noir). */
+val LocalPack = staticCompositionLocalOf { "" }
+
 object Studio {
     val colors: StudioColors
         @Composable get() = LocalStudioColors.current
@@ -86,12 +89,14 @@ private val StudioTypography = Typography().let { base ->
 @Composable
 fun StudioTheme(
     themeId: String,
+    serverThemes: List<ThemeChoice> = emptyList(),
+    pack: String = "",
     content: @Composable () -> Unit,
 ) {
     val chosen = if (themeId == "system") {
-        if (isSystemInDarkTheme()) Themes.byId("ink") else Themes.byId("paper")
+        if (isSystemInDarkTheme()) Themes.byId("ink", serverThemes) else Themes.byId("paper", serverThemes)
     } else {
-        Themes.byId(themeId)
+        Themes.byId(themeId, serverThemes)
     }
     val colors = (if (chosen.dark) DarkDefaults else LightDefaults).fromTheme(chosen)
 
@@ -129,7 +134,7 @@ fun StudioTheme(
         )
     }
 
-    CompositionLocalProvider(LocalStudioColors provides colors) {
+    CompositionLocalProvider(LocalStudioColors provides colors, LocalPack provides pack) {
         MaterialTheme(
             colorScheme = scheme,
             typography = StudioTypography,

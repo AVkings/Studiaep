@@ -137,6 +137,14 @@
         <input class="input" id="push-target" placeholder="UID / batch / role" style="font-size:.84rem;display:none" />
       </div>
       <label style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;margin:.55rem 0"><input type="checkbox" id="push-super" /> Show as a full-screen alert</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:.5rem">
+        <select class="input" id="push-kind" style="font-size:.84rem">
+          <option value="general">Kind: General notification</option>
+          <option value="super">Kind: Full-screen alert (super)</option>
+          <option value="call">Kind: Incoming call (one user)</option>
+        </select>
+        <input class="input" id="push-callid" placeholder="Call ID (for call kind)" style="font-size:.84rem;display:none" />
+      </div>
       <button class="btn btn-primary btn-sm" id="push-send" style="margin-top:.45rem">Send notification</button>
       <p class="mono muted" id="push-status" style="font-size:.65rem;margin:.5rem 0 0"></p>
     </section>
@@ -583,6 +591,14 @@
   }
   document.getElementById("push-audience").addEventListener("change", pushAudience);
   pushAudience();
+  document.getElementById("push-kind").addEventListener("change", function () {
+    var isCall = this.value === "call";
+    document.getElementById("push-callid").style.display = isCall ? "block" : "none";
+    if (isCall) {
+      document.getElementById("push-audience").value = "user";
+      pushAudience();
+    }
+  });
   document.getElementById("push-send").addEventListener("click", async function () {
     var button = this;
     var title = document.getElementById("push-title").value.trim();
@@ -590,9 +606,16 @@
     var audience = document.getElementById("push-audience").value;
     var target = document.getElementById("push-target").value.trim();
     var status = document.getElementById("push-status");
+    var kind = document.getElementById("push-kind").value || "general";
+    var callId = document.getElementById("push-callid").value.trim();
     if (!title) return ui.toast("Empty", "Add a title first");
     if (audience !== "all" && audience !== "premium" && !target) return ui.toast("Missing target", "Add a UID, batch or role");
-    var payload = { title: title, body: body, kind: "general", super: document.getElementById("push-super").checked, audience: audience };
+    if (kind === "call") {
+      if (audience !== "user") return ui.toast("Call kind", "Call notifications go to one user UID");
+      if (!callId) return ui.toast("Call kind", "Add the Call ID from the ringing call");
+    }
+    var payload = { title: title, body: body, kind: kind === "super" ? "super" : kind, super: document.getElementById("push-super").checked || kind === "super", audience: audience };
+    if (kind === "call") payload.data = { call: "true", type: "call", callId: callId, from: "admin", fromName: title, video: "true" };
     if (audience === "user") payload.uid = target;
     if (audience === "batch") payload.batchId = target;
     if (audience === "role") payload.role = target;

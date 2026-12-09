@@ -9,6 +9,7 @@ import com.google.firebase.firestore.Query
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.Camera2Enumerator
+import org.webrtc.CameraVideoCapturer
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
@@ -208,6 +209,16 @@ class CallEngine(
 
     fun setSpeaker(on: Boolean) {
         audioManager?.isSpeakerphoneOn = on
+    }
+
+    fun setVideoEnabled(enabled: Boolean) {
+        videoTrack?.setEnabled(enabled)
+    }
+
+    fun switchCamera() {
+        runCatching {
+            (capturer as? CameraVideoCapturer)?.switchCamera(null)
+        }
     }
 
     fun hangUp() {

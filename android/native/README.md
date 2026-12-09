@@ -4,7 +4,7 @@ New app, built from scratch against the existing backend. The Flutter project in
 `../android/` is untouched and still builds on its own.
 
 - Application id: `studikitesz.avkings.app`
-- Version: `versionCode 28`, `versionName "v28"`
+- Version: `versionCode 29`, `versionName "v29"`
 - minSdk 24, targetSdk 35, compileSdk 35
 - Gradle: 8.14 · AGP 8.11.1 · Kotlin 2.2.20 · Compose BOM 2024.09.03
 
@@ -54,11 +54,20 @@ the Firebase console later if you want the plugin back.
 ## What works now
 
 Splash, auth (Google via Custom Tab, phone OTP), onboarding, dashboard
-(greeting, progress ring, streak, week strip, batches, announcements), explore +
-folder browser, video (ExoPlayer: speeds, ±10s, resume, secure flag) and PDF
-(PdfRenderer) viewers, threads + chat over Firestore, community feed with likes
-and posting, profile with 13 monochrome themes, FCM service with channels and
-full-screen intents, periodic USB-debugging sweep, call screen shell.
+(greeting, progress ring, streak, week strip, batches, announcements, focus
+timer, admin-online card), explore + folder browser, video (ExoPlayer:
+seek bar, play/±10s, speed, prominent live-chat toggle, download progress,
+tap-to-show fullscreen controls, resume, secure flag) and PDF (PdfRenderer,
+scrolling or page-by-page modes, download progress) viewers, threads + chat
+over Firestore with call-log entries and Call back, community feed with likes
+and posting, profile with built-in + admin-published themes, real appearance
+packs (manga/bubble/3d/pixar restyle cards and swap the launcher icon),
+animated admin name effects, home-screen widget, FCM service with channels
+and full-screen intents, periodic USB-debugging sweep, in-app blocked screen
+with appeal form, Telegram popup only for unverified users (weekly re-nag,
+real bot verification link), and self-update from GitHub Releases
+(download in-app with progress + SHA-256 check, then the system installer —
+Android allows no silent installs).
 
 ## Known gaps
 
@@ -104,7 +113,7 @@ dashboard card and the support-chat header show it.
 ## CI
 
 `.github/workflows/android.yml` builds debug and release on every push to `v2`
-that touches `android/native`, uploads the `StudiKitEZ-v28` artifact, and attaches
+that touches `android/native`, uploads the `StudiKitEZ-v29` artifact, and attaches
 both APKs to a release when a tag is pushed. CI signs with the runner's generated
 debug key, so two CI runs cannot update each other — add a fixed keystore before
 shipping updates through Actions.

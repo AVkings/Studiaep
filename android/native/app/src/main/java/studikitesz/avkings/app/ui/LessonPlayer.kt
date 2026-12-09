@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,11 +37,17 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -240,6 +248,8 @@ internal fun VideoLesson(
     var buffering by remember { mutableStateOf(true) }
     var downloaded by remember { mutableStateOf(Downloads.find(context, contentId) != null) }
     var saving by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(-1f) }
+    var playing by remember { mutableStateOf(true) }
 
     DisposableEffect(Unit) {
         val window = activity?.window
@@ -271,6 +281,7 @@ internal fun VideoLesson(
         while (true) {
             position = player.currentPosition
             duration = player.duration.coerceAtLeast(0L)
+            playing = player.isPlaying
             delay(500)
         }
     }
@@ -321,10 +332,14 @@ internal fun VideoLesson(
     fun save() {
         if (saving || downloaded) return
         saving = true
+        downloadProgress = -1f
         scope.launch {
-            val item = Downloads.save(context, contentId, title, url, false)
+            val item = Downloads.save(context, contentId, title, url, false) { fraction ->
+                downloadProgress = fraction
+            }
             downloaded = item != null
             saving = false
+            downloadProgress = -1f
             container.banner.value = if (downloaded) {
                 "Saved. Open it from Profile → Downloads, only inside the app."
             } else {
@@ -440,9 +455,10 @@ internal fun VideoLesson(
             }
             if (fsControls) Row(
                 Modifier
-                    .align(Alignment.TopStart)
-                    .padding(8.dp),
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 64.dp, start = 8.dp, end = 8.dp, top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Pill(
                     text = "Close",
@@ -450,10 +466,29 @@ internal fun VideoLesson(
                     onClick = { toggleFullscreen() },
                 )
                 Pill(
-                    text = if (showChat) "Hide chat" else "Chat",
+                    text = if (showChat) "Hide chat" else "Live chat",
                     selected = showChat,
                     onClick = { showChat = !showChat },
                 )
+                Pill(
+                    text = "${speed}x",
+                    selected = true,
+                    onClick = { speedMenu = !speedMenu },
+                )
+                Box {
+                    DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                        speeds.forEach { value ->
+                            DropdownMenuItem(
+                                text = { Text("${value}x") },
+                                onClick = {
+                                    speed = value
+                                    player.setPlaybackSpeed(value)
+                                    speedMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
         return
@@ -462,19 +497,68 @@ internal fun VideoLesson(
     Column(Modifier.fillMaxSize()) {
         video(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
 
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.ink,
+            maxLines = 2,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.x4, vertical = Spacing.x2),
+        )
+
+        // Seek bar with elapsed / remaining time.
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Spacing.x4, vertical = Spacing.x3),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
+                .padding(horizontal = Spacing.x4),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "${fmt(position)} / ${fmt(duration)}",
+                fmt(position),
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.muted,
+            )
+            Slider(
+                value = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+                onValueChange = { fraction ->
+                    if (duration > 0) {
+                        val target = (fraction * duration).toLong()
+                        position = target
+                        player.seekTo(target)
+                    }
+                },
                 modifier = Modifier.weight(1f),
             )
+            Text(
+                fmt(duration),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.muted,
+            )
+        }
+
+        // Transport + actions, including chat, on one clear row.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.x4, vertical = Spacing.x2),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RoundIcon(
+                if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                if (playing) "Pause" else "Play",
+                tint = colors.ink,
+            ) {
+                if (player.isPlaying) player.pause() else player.play()
+                playing = !playing
+            }
+            RoundIcon(Icons.Filled.Replay10, "Back 10 seconds", tint = colors.ink) {
+                player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0))
+            }
+            RoundIcon(Icons.Filled.Forward10, "Forward 10 seconds", tint = colors.ink) {
+                player.seekTo(player.currentPosition + 10_000)
+            }
             Pill(text = "${speed}x", selected = true, onClick = { speedMenu = true })
             Box {
                 DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
@@ -490,6 +574,11 @@ internal fun VideoLesson(
                     }
                 }
             }
+            Pill(
+                text = if (showChat) "Hide chat" else "Live chat",
+                selected = showChat,
+                onClick = { showChat = !showChat },
+            )
             RoundIcon(
                 Icons.Filled.Download,
                 if (downloaded) "Saved" else if (saving) "Saving" else "Download",
@@ -497,24 +586,29 @@ internal fun VideoLesson(
             ) { save() }
         }
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.x4),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.ink,
-                modifier = Modifier.weight(1f),
-                maxLines = 2,
-            )
-            Pill(
-                text = if (showChat) "Hide chat" else "Live chat",
-                selected = showChat,
-                onClick = { showChat = !showChat },
-            )
+        if (saving) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.x4, vertical = Spacing.x1),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
+            ) {
+                if (downloadProgress >= 0f) {
+                    LinearProgressIndicator(
+                        progress = { downloadProgress },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "${(downloadProgress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.muted,
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.weight(1f))
+                    Text("Downloading…", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                }
+            }
         }
 
         Spacer(Modifier.height(Spacing.x3))
@@ -585,6 +679,8 @@ internal fun PdfLesson(
     var jump by remember { mutableStateOf(false) }
     var jumpText by remember { mutableStateOf("") }
     var downloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(-1f) }
+    var scrollMode by remember { mutableStateOf(true) }
     var downloaded by remember { mutableStateOf(Downloads.find(context, contentId) != null) }
 
     DisposableEffect(Unit) {
@@ -656,7 +752,12 @@ internal fun PdfLesson(
         ) {
             Pill(text = if (night) "Night" else "Day", selected = night, onClick = { night = !night })
             Pill(text = "${(zoom * 100).toInt()}%", onClick = { zoom = if (zoom > 1f) 1f else 2f })
-            Pill(text = "Pages", onClick = { jump = true })
+            Pill(
+                text = if (scrollMode) "Scrolling" else "Page by page",
+                selected = scrollMode,
+                onClick = { scrollMode = !scrollMode },
+            )
+            if (!scrollMode) Pill(text = "Pages", onClick = { jump = true })
             Spacer(Modifier.weight(1f))
             RoundIcon(
                 Icons.Filled.Download,
@@ -665,10 +766,36 @@ internal fun PdfLesson(
             ) {
                 if (downloading || downloaded) return@RoundIcon
                 downloading = true
+                downloadProgress = -1f
                 scope.launch {
-                    downloaded = Downloads.save(context, contentId, title, url, true) != null
+                    downloaded = Downloads.save(context, contentId, title, url, true) { fraction ->
+                        downloadProgress = fraction
+                    } != null
                     downloading = false
+                    downloadProgress = -1f
                     container.banner.value = if (downloaded) "PDF saved in app downloads." else "Download failed."
+                }
+            }
+        }
+
+        if (downloading) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.x4, vertical = Spacing.x2),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
+            ) {
+                if (downloadProgress >= 0f) {
+                    LinearProgressIndicator(progress = { downloadProgress }, modifier = Modifier.weight(1f))
+                    Text(
+                        "${(downloadProgress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.muted,
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.weight(1f))
+                    Text("Downloading…", style = MaterialTheme.typography.labelMedium, color = colors.muted)
                 }
             }
         }
@@ -682,6 +809,36 @@ internal fun PdfLesson(
 
             pages.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("Rendering pages…", color = colors.muted)
+            }
+
+            scrollMode -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        start = Spacing.x3, end = Spacing.x3, top = Spacing.x2, bottom = Spacing.x6,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.x3),
+                ) {
+                    itemsIndexed(pages, key = { index, _ -> index }) { index, bitmap ->
+                        Column {
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = "Page ${index + 1}",
+                                contentScale = ContentScale.FillWidth,
+                                colorFilter = if (night) nightFilter else null,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                "${index + 1} / ${pages.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.muted,
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .padding(top = Spacing.x1),
+                            )
+                        }
+                    }
+                }
             }
 
             else -> {

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">StudiKitEZ</string>
+    <string name="widget_description">Your XP, streak and name on the home screen</string>
     <string name="channel_general">General</string>
     <string name="channel_calls">Calls</string>
     <string name="channel_super">Critical alerts</string>

@@ -56,13 +56,18 @@ object Downloads {
     fun find(context: Context, id: String): DownloadItem? =
         list(context).firstOrNull { it.id == id }
 
-    /** Downloads a resource into app storage. Returns null when it fails. */
+    /**
+     * Downloads a resource into app storage. Returns null when it fails.
+     * [onProgress] receives 0..1 (or -1 when the server sends no length);
+     * it is invoked on the IO thread, so callers must not touch Views.
+     */
     suspend fun save(
         context: Context,
         id: String,
         title: String,
         url: String,
         isPdf: Boolean,
+        onProgress: ((Float) -> Unit)? = null,
     ): DownloadItem? = withContext(Dispatchers.IO) {
         runCatching {
             val safe = id.replace(Regex("[^A-Za-z0-9_-]"), "_").take(60)
@@ -72,11 +77,28 @@ object Downloads {
                 connectTimeout = 20_000
                 readTimeout = 60_000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "StudiKitEZ/28 (Android)")
+                setRequestProperty("User-Agent", "StudiKitEZ/29 (Android)")
             }
+            val total = connection.contentLengthLong
+            var done = 0L
+            var lastEmit = 0L
             connection.inputStream.use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        done += read
+                        val now = System.currentTimeMillis()
+                        if (onProgress != null && (now - lastEmit > 120 || done >= total)) {
+                            lastEmit = now
+                            onProgress(if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else -1f)
+                        }
+                    }
+                }
             }
+            onProgress?.invoke(1f)
             val item = DownloadItem(
                 id = id,
                 title = title.ifBlank { "Resource" },

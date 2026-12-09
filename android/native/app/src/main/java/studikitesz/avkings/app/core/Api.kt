@@ -83,7 +83,7 @@ class Api(private val sessions: SessionStore) {
         val builder = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
-            .header("User-Agent", "StudiKitEZ/28 (Android)")
+            .header("User-Agent", "StudiKitEZ/29 (Android)")
             .header("X-SK-App-Version", APP_VERSION)
 
         if (BuildConfig.APP_API_KEY.isNotBlank()) {
@@ -125,7 +125,7 @@ class Api(private val sessions: SessionStore) {
             val request = Request.Builder()
                 .url(apiBase + "/api/site/boot")
                 .header("Accept", "application/json")
-                .header("User-Agent", "StudiKitEZ/28 (Android)")
+                .header("User-Agent", "StudiKitEZ/29 (Android)")
                 .get()
                 .build()
             client.newCall(request).execute().use { response ->
@@ -277,6 +277,13 @@ class Api(private val sessions: SessionStore) {
     suspend fun customize(payload: JSONObject): JSONObject =
         call("/api/auth/customize", "POST", payload)
 
+    /** Appeal a ban/suspension. Works while restricted (see /api/security/appeal). */
+    suspend fun appeal(message: String): JSONObject = call(
+        "/api/security/appeal",
+        "POST",
+        JSONObject().put("message", message),
+    )
+
     suspend fun telegramLink(): JSONObject = call(
         "/api/telegram/link",
         "POST",
@@ -312,7 +319,7 @@ class Api(private val sessions: SessionStore) {
     }
 
     companion object {
-        const val APP_VERSION = "28"
+        const val APP_VERSION = "29"
         private const val TAG = "StudiKitEZ"
     }
 }

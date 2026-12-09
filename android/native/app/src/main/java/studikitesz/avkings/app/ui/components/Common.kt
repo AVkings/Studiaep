@@ -1,8 +1,17 @@
 package studikitesz.avkings.app.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import studikitesz.avkings.app.model.NameEffect
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -32,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import studikitesz.avkings.app.ui.motion.Motion
+import studikitesz.avkings.app.ui.theme.LocalPack
 import studikitesz.avkings.app.ui.theme.Radii
 import studikitesz.avkings.app.ui.theme.Spacing
 import studikitesz.avkings.app.ui.theme.Studio
@@ -71,10 +81,30 @@ fun StudioCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Studio.colors
-    val shape = RoundedCornerShape(radius)
+    // Appearance packs restyle every card: manga = sharp inked panels,
+    // bubble = soft pills, 3d = lifted slabs, pixar = warm rounded cards.
+    val pack = LocalPack.current
+    val shape = RoundedCornerShape(
+        when (pack) {
+            "manga" -> 4.dp
+            "bubble" -> 28.dp
+            "3d" -> 20.dp
+            "pixar" -> 24.dp
+            else -> radius
+        },
+    )
     var base = modifier
+    if (pack == "3d") {
+        base = base.shadow(6.dp, shape)
+    }
+    base = base
         .clip(shape)
         .background(colors.surface)
+    if (pack == "manga") {
+        base = base.border(1.5.dp, colors.ink, shape)
+    } else if (pack == "bubble" || pack == "pixar") {
+        base = base.border(1.dp, colors.divider, shape)
+    }
     if (onClick != null) base = base.bounceClick(onClick = onClick)
     Column(modifier = base.padding(padding)) { content() }
 }
@@ -142,6 +172,49 @@ fun Pill(
             color = if (selected) colors.inverse else colors.ink,
         )
     }
+}
+
+/**
+ * Name rendered with an admin-published effect (gradient brush whose
+ * highlight sweeps across the text; "glow"/"pulse" breathe alpha instead).
+ * Falls back to plain ink when the effect is missing/unknown.
+ */
+@Composable
+fun EffectText(
+    text: String,
+    effect: NameEffect?,
+    style: TextStyle = MaterialTheme.typography.titleMedium,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Studio.colors
+    fun parse(hex: String, fallback: androidx.compose.ui.graphics.Color) = runCatching {
+        androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(hex))
+    }.getOrDefault(fallback)
+    if (effect == null) {
+        Text(text, style = style, color = colors.ink, modifier = modifier)
+        return
+    }
+    val start = parse(effect.startColor, colors.ink)
+    val highlight = parse(effect.highlightColor, start)
+    val end = parse(effect.endColor, start)
+    val transition = rememberInfiniteTransition(label = "effect-${effect.id}")
+    val sweep by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2200), RepeatMode.Restart),
+        label = "sweep",
+    )
+    val brush = if (effect.animation == "glow" || effect.animation == "pulse") {
+        Brush.linearGradient(listOf(start, highlight, end))
+    } else {
+        val shift = sweep * 600f - 200f
+        Brush.linearGradient(
+            colors = listOf(start, highlight, end),
+            start = Offset(shift, 0f),
+            end = Offset(shift + 260f, 0f),
+        )
+    }
+    Text(text, style = style.copy(brush = brush), modifier = modifier)
 }
 
 @Composable

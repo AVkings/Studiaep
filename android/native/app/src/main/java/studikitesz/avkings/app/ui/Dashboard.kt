@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,10 +87,12 @@ fun DashboardScreen(
     var notices by remember { mutableStateOf<List<Notice>>(emptyList()) }
     var dismissed by remember { mutableStateOf<String?>(null) }
     var topRanks by remember { mutableStateOf<List<LeaderRow>>(emptyList()) }
+    var showFocus by remember { mutableStateOf(false) }
     var openBatch by remember { mutableStateOf<Batch?>(null) }
     var showRanks by remember { mutableStateOf(false) }
     var showNotices by remember { mutableStateOf(false) }
     val onlineAdmins = rememberOnlineAdmins()
+    val pack by container.prefs.premiumPack.collectAsState()
 
     LaunchedEffect(user?.uid) {
         loading = true
@@ -101,6 +104,7 @@ fun DashboardScreen(
     LaunchedEffect(user?.uid) {
         if (user == null) return@LaunchedEffect
         container.prefs.saveWidgetSnapshot(user.name, user.xp, user.streak)
+        studikitesz.avkings.app.feature.widget.StudiWidget.refresh(context)
         runCatching { LeaderRow.list(container.api.leaderboard(5)) }.onSuccess { topRanks = it.take(3) }
     }
 
@@ -125,6 +129,10 @@ fun DashboardScreen(
         }.onSuccess { notices = it }
     }
 
+    if (showFocus) {
+        FocusTimerScreen(onBack = { showFocus = false })
+        return
+    }
     if (openBatch != null) {
         CourseDetailScreen(batch = openBatch!!, onBack = { openBatch = null })
         return
@@ -200,6 +208,10 @@ fun DashboardScreen(
             }
         }
 
+        if (pack == "manga") {
+            item { MangaBanner(height = 84) }
+        }
+
         val main = notices.firstOrNull { it.id != dismissed }
         if (main != null) {
             item {
@@ -238,6 +250,26 @@ fun DashboardScreen(
         }
 
         item { AdminOnlineCard(onlineAdmins) }
+
+        item {
+            StudioCard(Modifier.fillMaxWidth(), onClick = { showFocus = true }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Focus timer",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.ink,
+                        )
+                        Text(
+                            "15–60 minute sessions. Finishing one counts toward today's streak.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.muted,
+                        )
+                    }
+                    Text("Start", style = MaterialTheme.typography.labelMedium, color = colors.ink)
+                }
+            }
+        }
 
         item {
             ProgressCard(

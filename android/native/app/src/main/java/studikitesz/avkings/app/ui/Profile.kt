@@ -39,6 +39,7 @@ import org.json.JSONObject
 import studikitesz.avkings.app.core.Themes
 import studikitesz.avkings.app.model.NameEffect
 import studikitesz.avkings.app.model.User
+import studikitesz.avkings.app.ui.components.EffectText
 import studikitesz.avkings.app.ui.components.Pill
 import studikitesz.avkings.app.ui.components.SectionHeader
 import studikitesz.avkings.app.ui.components.StudioCard
@@ -116,11 +117,10 @@ fun ProfileScreen(user: User?, onSignOut: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AvatarBubble(user = user, size = 72.dp)
             Column(Modifier.padding(start = Spacing.x4).weight(1f)) {
-                Text(
-                    user?.name?.ifBlank { "Learner" } ?: "Learner",
+                EffectText(
+                    text = user?.name?.ifBlank { "Learner" } ?: "Learner",
+                    effect = activeEffect,
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = nameColor,
                 )
                 Text(
                     ("@" + (user?.username ?: "")).ifBlank { user?.email.orEmpty() },
@@ -193,6 +193,8 @@ fun ProfileScreen(user: User?, onSignOut: () -> Unit) {
                                 container.banner.value = "This pack is for Premium members."
                             } else {
                                 container.prefs.setPremiumPack(entry.first)
+                                // Packs also swap the launcher icon.
+                                studikitesz.avkings.app.core.IconSwitcher.apply(context, entry.first)
                             }
                         },
                     )
@@ -270,8 +272,10 @@ fun ProfileScreen(user: User?, onSignOut: () -> Unit) {
         Spacer(Modifier.height(Spacing.x2))
         if (showThemes) {
             StudioCard(Modifier.fillMaxWidth()) {
+                val serverThemes by container.prefs.serverThemes.collectAsState()
+                val allThemes = Themes.merged(serverThemes)
                 Text(
-                    "13 monochrome themes. The interface stays black and white.",
+                    "${allThemes.size} themes${if (serverThemes.isNotEmpty()) " — including new ones published by an admin" else ""}. The interface stays black and white.",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.muted,
                 )
@@ -280,7 +284,7 @@ fun ProfileScreen(user: User?, onSignOut: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
                     verticalArrangement = Arrangement.spacedBy(Spacing.x2),
                 ) {
-                    Themes.all.forEach { theme ->
+                    allThemes.forEach { theme ->
                         val selected = theme.id == themeId
                         Row(
                             Modifier
@@ -317,6 +321,14 @@ fun ProfileScreen(user: User?, onSignOut: () -> Unit) {
             LinkRow("Notifications", "Admin and system messages") { showNotices = true }
             LinkRow("Downloads", "Saved inside the app") { showDownloads = true }
             LinkRow("Join Telegram", "Get updates from the bot") { openTelegram(context) }
+            LinkRow("Home screen widget", "Show XP and streak on your home screen") {
+                val pinned = studikitesz.avkings.app.feature.widget.StudiWidget.requestPin(context)
+                container.banner.value = if (pinned) {
+                    "The widget pin request was sent to your launcher."
+                } else {
+                    "Long-press your home screen → Widgets → StudiKitEZ to add it."
+                }
+            }
             if (user?.isAdmin == true) {
                 LinkRow("Admin panel", "Open on the website") {
                     runCatching {

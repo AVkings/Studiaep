@@ -297,7 +297,7 @@
             if (Date.now() - (Number(c.createdAt) || 0) > 45000) return;
             if (callEl("call-overlay").classList.contains("on")) return;
             callHandled[doc.id] = true;
-            incomingCall = { id: doc.id, from: c.from, name: c.fromName || c.title || "Learner" };
+            incomingCall = { id: doc.id, from: c.from, name: c.fromName || c.title || "Learner", threadId: c.threadId || "" };
             showCallOverlay(incomingCall.name, "Incoming video call", true);
           });
         }
@@ -309,15 +309,71 @@
     if (!peerUid || !user) return;
     try {
       var lib = callLib(), f = lib.f, db = lib.db;
-      var callId = "call_" + Date.now();
+      var now = Date.now();
+      var callId = "call_" + now;
+      var threadId = thread || "";
       await f.setDoc(f.doc(db, "calls", callId), {
         from: user.uid, fromName: user.displayName || "Learner", to: peerUid, toUids: [peerUid],
-        group: false, title: name || "Learner", video: true, state: "ringing", createdAt: Date.now()
+        group: false, threadId: threadId, title: name || "Learner", video: true, state: "ringing", createdAt: now
       });
-      joinCall(callId, peerUid, name || "Learner", true);
+      /* Parity with the app: a call-log entry in the chat + a push that
+         rings the app even when it is closed. */
+      var logId = now + "_call";
+      if (threadId) {
+        try {
+          await f.setDoc(f.doc(db, "threads", threadId, "messages", logId), {
+            kind: "call", type: "call", text: "Video call", state: "ringing",
+            callId: callId, video: true, from: user.uid, by: user.uid,
+            fromName: user.displayName || "Learner", at: now
+          });
+          await f.setDoc(f.doc(db, "threads", threadId), {
+            lastText: "Video call", lastAt: now, lastBy: user.uid,
+            lastByName: user.displayName || "You"
+          }, { merge: true });
+        } catch (e) { /* the call itself still proceeds */ }
+      }
+      try {
+        var headers = window.SK && window.SK.fb ? await window.SK.fb.authHeaders() : {};
+        await window.SK.api.request("POST", "/api/calls/notify", {
+          headers: headers,
+          body: { callId: callId, toUids: [peerUid], threadId: threadId, video: true },
+          timeout: 12000
+        });
+      } catch (e) { /* Firestore watcher still rings an open app */ }
+      joinCall(callId, peerUid, name || "Learner", true, { threadId: threadId, logId: logId });
     } catch (e) {
       ui.toast("Call failed", e && e.message ? e.message : "Could not start the call");
     }
+  }
+
+  function fmtDuration(sec) {
+    sec = Math.max(0, Math.round(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  async function updateCallLog(meta, state, text, durationSec) {
+    if (!meta || !meta.threadId || !user) return;
+    try {
+      var lib = callLib(), f = lib.f, db = lib.db;
+      var logId = meta.logId || "";
+      if (!logId && meta.callId) {
+        var snap = await f.getDocs(f.query(
+          f.collection(db, "threads", meta.threadId, "messages"),
+          f.where("callId", "==", meta.callId), f.limit(1)));
+        if (!snap.empty) logId = snap.docs[0].id;
+      }
+      if (!logId) return;
+      var now = Date.now();
+      await f.setDoc(f.doc(db, "threads", meta.threadId, "messages", logId), {
+        kind: "call", type: "call", text: text, state: state, durationSec: durationSec || 0,
+        endedAt: now, at: now
+      }, { merge: true });
+      await f.setDoc(f.doc(db, "threads", meta.threadId), {
+        lastText: text, lastAt: now,
+        lastBy: meta.caller ? user.uid : meta.peer, lastByName: meta.caller ? (user.displayName || "You") : meta.name
+      }, { merge: true });
+    } catch (e) {}
   }
 
   function sendCallSignal(type, payload, to) {
@@ -330,10 +386,11 @@
     } catch (e) {}
   }
 
-  async function joinCall(callId, peerUid, name, isCaller) {
+  async function joinCall(callId, peerUid, name, isCaller, meta) {
     if (!user) return;
     if (callUi.pc) leaveCall(false);
-    callUi = { callId: callId, peer: peerUid, name: name, caller: isCaller, pc: null, local: null, ready: false, queue: [], unsubs: [], muted: false };
+    meta = meta || {};
+    callUi = { callId: callId, peer: peerUid, name: name, caller: isCaller, pc: null, local: null, ready: false, queue: [], unsubs: [], muted: false, connectedAt: 0, threadId: meta.threadId || "", logId: meta.logId || "" };
     showCallOverlay(name, isCaller ? "Calling…" : "Connecting…", false);
     try {
       callUi.local = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
@@ -342,18 +399,23 @@
       return;
     }
     callEl("call-local").srcObject = callUi.local;
-    var pc = new RTCPeerConnection({
-      iceServers: [
-        { urls: "stun:stun.l.google.com:19302" },
-        { urls: "stun:stun1.l.google.com:19302" }
-      ]
-    });
+    var iceServers = [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" }
+    ];
+    try {
+      var headers = window.SK && window.SK.fb ? await window.SK.fb.authHeaders() : {};
+      var turn = await window.SK.api.request("GET", "/api/calls/turn", { headers: headers, timeout: 10000 });
+      if (turn && Array.isArray(turn.iceServers) && turn.iceServers.length) iceServers = turn.iceServers;
+    } catch (e) { /* fall back to public STUN */ }
+    var pc = new RTCPeerConnection({ iceServers: iceServers });
     callUi.pc = pc;
     callUi.local.getTracks().forEach(function (track) { pc.addTrack(track, callUi.local); });
     pc.ontrack = function (event) {
       callEl("call-remote").srcObject = event.streams[0];
       var play = callEl("call-remote").play();
       if (play && play.catch) play.catch(function () {});
+      if (!callUi.connectedAt) callUi.connectedAt = Date.now();
       setCallStatus("Connected");
     };
     pc.onicecandidate = function (event) {
@@ -375,7 +437,11 @@
       );
       var docOff = f.onSnapshot(f.doc(db, "calls", callId), function (doc) {
         var c = doc.data() || {};
-        if (c.state === "ended" && callUi.callId) leaveCall(false);
+        if ((c.state === "ended" || c.state === "declined") && callUi.callId) leaveCall(false);
+        else if (c.state === "answered" && callUi.caller && !callUi.connectedAt) {
+          callUi.connectedAt = Date.now();
+          setCallStatus("Connected");
+        }
       });
       callUi.unsubs.push(signalOff, docOff);
     } catch (e) {}
@@ -425,11 +491,27 @@
 
   function leaveCall(tellRoom) {
     var callId = callUi.callId || (incomingCall && incomingCall.id) || "";
+    var durationSec = callUi.connectedAt ? (Date.now() - callUi.connectedAt) / 1000 : 0;
+    var meta = {
+      threadId: callUi.threadId || (incomingCall && incomingCall.threadId) || "",
+      logId: callUi.logId || "", callId: callId,
+      caller: !!callUi.caller, peer: callUi.peer || (incomingCall && incomingCall.from) || "",
+      name: callUi.name || (incomingCall && incomingCall.name) || ""
+    };
+    var declined = !callUi.caller && !callUi.connectedAt && !!callId;
     if (tellRoom !== false && callId && user) {
       try {
         var lib = callLib();
-        lib.f.setDoc(lib.f.doc(lib.db, "calls", callId), { state: "ended", endedAt: Date.now() }, { merge: true });
+        lib.f.setDoc(lib.f.doc(lib.db, "calls", callId),
+          { state: declined ? "declined" : "ended", endedAt: Date.now() }, { merge: true });
       } catch (e) {}
+    }
+    if (callId && meta.threadId) {
+      var text, state;
+      if (durationSec > 0) { text = "Video call · " + fmtDuration(durationSec); state = "ended"; }
+      else if (!callUi.caller) { text = "Missed video call"; state = "missed"; }
+      else { text = "Video call · No answer"; state = "no_answer"; }
+      updateCallLog(meta, state, text, Math.round(durationSec));
     }
     if (callUi.local) {
       try { callUi.local.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
@@ -448,7 +530,7 @@
     if (!incomingCall) return;
     var call = incomingCall;
     incomingCall = null;
-    joinCall(call.id, call.from, call.name, false);
+    joinCall(call.id, call.from, call.name, false, { threadId: call.threadId || thread || "" });
   });
   callEl("call-hang").addEventListener("click", function () { leaveCall(true); });
   callEl("call-mute").addEventListener("click", function () {

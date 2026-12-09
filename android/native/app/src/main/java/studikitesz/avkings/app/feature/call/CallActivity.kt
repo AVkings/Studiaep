@@ -1,8 +1,10 @@
 package studikitesz.avkings.app.feature.call
 
 import android.Manifest
+import android.app.PictureInPictureParams
 import android.content.Context
 import android.os.Bundle
+import android.util.Rational
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -30,6 +32,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.FlipCameraAndroid
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -125,7 +141,9 @@ class CallActivity : ComponentActivity() {
 
         setContent {
             val theme by studi.prefs.themeId.collectAsState()
-            StudioTheme(theme) {
+            val serverThemes by studi.prefs.serverThemes.collectAsState()
+            val pack by studi.prefs.premiumPack.collectAsState()
+            StudioTheme(theme, serverThemes = serverThemes, pack = pack) {
                 CallSurface(
                     peerName = peerName.ifBlank { "Conversation" },
                     video = video,
@@ -157,6 +175,18 @@ class CallActivity : ComponentActivity() {
             }
             startActivity(restart)
             finish()
+        }
+    }
+
+    /** Home/recents during a video call shrinks it to PiP instead of leaving. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (video && engineState.value != null && !ending.get()) {
+            runCatching {
+                enterPictureInPictureMode(
+                    PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build(),
+                )
+            }
         }
     }
 
@@ -434,13 +464,22 @@ private fun CallSurface(
     val colors = Studio.colors
     var accepted by remember { mutableStateOf(initialAccepted) }
     var muted by remember { mutableStateOf(false) }
-    var speaker by remember { mutableStateOf(false) }
+    var speaker by remember { mutableStateOf(video) }
+    var videoOn by remember { mutableStateOf(true) }
     var seconds by remember { mutableStateOf(0) }
 
     val engine = engineState.value
+    val connected = statusText == "Connected"
 
-    LaunchedEffect(accepted, engine) {
-        if (!accepted || engine == null) return@LaunchedEffect
+    LaunchedEffect(engine) {
+        if (engine != null && video) {
+            speaker = true
+            engine.setSpeaker(true)
+        }
+    }
+
+    LaunchedEffect(accepted, engine, connected) {
+        if (!accepted || engine == null || !connected) return@LaunchedEffect
         while (true) {
             delay(1000)
             seconds += 1
@@ -460,6 +499,29 @@ private fun CallSurface(
             AndroidView(
                 factory = { callView() },
                 modifier = Modifier.fillMaxSize(),
+            )
+            // Readability scrims over the video (top: name/timer, bottom: controls).
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent),
+                        ),
+                    ),
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(190.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                        ),
+                    ),
             )
         }
 
@@ -510,11 +572,23 @@ private fun CallSurface(
 
             if (incoming && !accepted) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    CallButton("Decline", filled = true, onClick = onEnd)
-                    CallButton("Accept") {
-                        accepted = true
-                        onAccept()
-                    }
+                    IconCallButton(
+                        icon = Icons.Filled.CallEnd,
+                        label = "Decline",
+                        filled = true,
+                        size = 84,
+                        onClick = onEnd,
+                    )
+                    IconCallButton(
+                        icon = Icons.Filled.Call,
+                        label = "Accept",
+                        filled = true,
+                        size = 84,
+                        onClick = {
+                            accepted = true
+                            onAccept()
+                        },
+                    )
                 }
             } else {
                 Text(
@@ -524,16 +598,52 @@ private fun CallSurface(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(Spacing.x4))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    CallButton(if (muted) "Unmute" else "Mute") {
-                        muted = !muted
-                        engineState.value?.setMuted(muted)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconCallButton(
+                        icon = if (muted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                        label = if (muted) "Unmute" else "Mute",
+                        active = muted,
+                        onClick = {
+                            muted = !muted
+                            engineState.value?.setMuted(muted)
+                        },
+                    )
+                    if (video) {
+                        IconCallButton(
+                            icon = if (videoOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+                            label = if (videoOn) "Video off" else "Video on",
+                            active = !videoOn,
+                            onClick = {
+                                videoOn = !videoOn
+                                engineState.value?.setVideoEnabled(videoOn)
+                            },
+                        )
+                        IconCallButton(
+                            icon = Icons.Filled.FlipCameraAndroid,
+                            label = "Flip camera",
+                            onClick = { engineState.value?.switchCamera() },
+                        )
                     }
-                    CallButton(if (speaker) "Speaker off" else "Speaker") {
-                        speaker = !speaker
-                        engineState.value?.setSpeaker(speaker)
-                    }
-                    CallButton("End", filled = true, onClick = onEnd)
+                    IconCallButton(
+                        icon = if (speaker) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                        label = if (speaker) "Earpiece" else "Speaker",
+                        active = speaker,
+                        onClick = {
+                            speaker = !speaker
+                            engineState.value?.setSpeaker(speaker)
+                        },
+                    )
+                    IconCallButton(
+                        icon = Icons.Filled.CallEnd,
+                        label = "End",
+                        filled = true,
+                        danger = true,
+                        onClick = onEnd,
+                    )
                 }
             }
         }
@@ -541,24 +651,56 @@ private fun CallSurface(
 }
 
 @Composable
-private fun CallButton(label: String, filled: Boolean = false, onClick: () -> Unit) {
+private fun IconCallButton(
+    icon: ImageVector,
+    label: String,
+    filled: Boolean = false,
+    danger: Boolean = false,
+    active: Boolean = false,
+    size: Int = 76,
+    onClick: () -> Unit,
+) {
     val colors = Studio.colors
-    Box(
-        Modifier
-            .size(76.dp)
-            .clip(CircleShape)
-            .background(if (filled) colors.ink else colors.surface)
-            .bounceClick(scaleTo = 0.92f, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .size(size.dp)
+                .clip(CircleShape)
+                .background(
+                    when {
+                        danger -> Color(0xFFE53935)
+                        filled -> colors.ink
+                        active -> colors.ink
+                        else -> colors.surface.copy(alpha = 0.85f)
+                    },
+                )
+                .bounceClick(scaleTo = 0.92f, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = when {
+                    danger -> Color.White
+                    filled || active -> colors.inverse
+                    else -> colors.ink
+                },
+                modifier = Modifier.size(30.dp),
+            )
+        }
+        Spacer(Modifier.height(Spacing.x1))
         Text(
             label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (filled) colors.inverse else colors.ink,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (videoLabelDark(label)) colors.muted else colors.muted,
             textAlign = TextAlign.Center,
         )
     }
 }
+
+// Labels sit on the theme background (and over the bottom scrim in video
+// calls); keep them muted in both cases.
+private fun videoLabelDark(label: String): Boolean = label.isNotBlank()
 
 private fun format(seconds: Int): String {
     val m = seconds / 60

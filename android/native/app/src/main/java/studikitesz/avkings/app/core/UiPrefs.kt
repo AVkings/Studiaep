@@ -3,6 +3,8 @@ package studikitesz.avkings.app.core
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** One theme in the catalog. All of them are monochrome on purpose. */
 data class ThemeChoice(
@@ -32,7 +34,46 @@ object Themes {
         ThemeChoice("midnight", "Midnight", true, 0xFF05070A, 0xFF0E1218, 0xFF1B222B, 0xFFF5F7FA),
     )
 
-    fun byId(id: String): ThemeChoice = all.firstOrNull { it.id == id } ?: all.first()
+    fun byId(id: String, extra: List<ThemeChoice> = emptyList()): ThemeChoice =
+        (all + extra).firstOrNull { it.id == id } ?: all.first()
+
+    fun merged(extra: List<ThemeChoice>): List<ThemeChoice> {
+        val byId = LinkedHashMap<String, ThemeChoice>()
+        all.forEach { byId[it.id] = it }
+        extra.forEach { byId[it.id] = it }
+        return byId.values.toList()
+    }
+
+    /** Parses the admin-published themes array from GET /api/app/design. */
+    fun fromServer(root: JSONObject): List<ThemeChoice> {
+        val array = root.optJSONArray("themes") ?: return emptyList()
+        fun color(v: Any?, fallback: Long): Long = when (v) {
+            is Number -> v.toLong()
+            is String -> runCatching {
+                android.graphics.Color.parseColor(v).toLong() and 0xFFFFFFFF
+            }.getOrDefault(fallback)
+            else -> fallback
+        }
+        val out = mutableListOf<ThemeChoice>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val id = item.optString("id").trim()
+            if (id.isBlank()) continue
+            val ink = color(item.opt("ink"), 0xFF000000)
+            out.add(
+                ThemeChoice(
+                    id = id,
+                    label = item.optString("label").ifBlank { item.optString("name") }.ifBlank { id },
+                    dark = item.optBoolean("dark", false),
+                    background = color(item.opt("background"), 0xFFFFFFFF),
+                    surface = color(item.opt("surface"), 0xFFF5F5F5),
+                    divider = color(item.opt("divider"), 0xFFE5E5E5),
+                    ink = ink,
+                ),
+            )
+        }
+        return out
+    }
 }
 
 /**
@@ -67,6 +108,52 @@ class UiPrefs(context: Context) {
         _themeId.value = id
     }
 
+    // Admin-published themes (GET /api/app/design), cached for offline use.
+    private val _serverThemes = MutableStateFlow(parseServerThemes(prefs.getString(KEY_SERVER_THEMES, "") ?: ""))
+    val serverThemes: StateFlow<List<ThemeChoice>> = _serverThemes
+
+    fun setServerThemes(themes: List<ThemeChoice>) {
+        if (themes.isEmpty()) return
+        val array = JSONArray()
+        themes.forEach { theme ->
+            array.put(
+                JSONObject()
+                    .put("id", theme.id)
+                    .put("label", theme.label)
+                    .put("dark", theme.dark)
+                    .put("background", theme.background)
+                    .put("surface", theme.surface)
+                    .put("divider", theme.divider)
+                    .put("ink", theme.ink),
+            )
+        }
+        prefs.edit().putString(KEY_SERVER_THEMES, array.toString()).apply()
+        _serverThemes.value = themes
+    }
+
+    private fun parseServerThemes(raw: String): List<ThemeChoice> {
+        if (raw.isBlank()) return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<ThemeChoice>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val id = item.optString("id")
+            if (id.isBlank()) continue
+            out.add(
+                ThemeChoice(
+                    id = id,
+                    label = item.optString("label", id),
+                    dark = item.optBoolean("dark", false),
+                    background = item.optLong("background", 0xFFFFFFFF),
+                    surface = item.optLong("surface", 0xFFF5F5F5),
+                    divider = item.optLong("divider", 0xFFE5E5E5),
+                    ink = item.optLong("ink", 0xFF000000),
+                ),
+            )
+        }
+        return out
+    }
+
     fun setPremiumPack(id: String) {
         prefs.edit().putString(KEY_PACK, id).apply()
         _premiumPack.value = id
@@ -95,6 +182,21 @@ class UiPrefs(context: Context) {
 
     fun markTelegramAsked() {
         prefs.edit().putBoolean(KEY_TELEGRAM, true).apply()
+    }
+
+    /** Per-user last Telegram-nag timestamp; the popup repeats weekly. */
+    fun telegramLastShown(uid: String): Long =
+        prefs.getLong("tg_shown_$uid", 0L)
+
+    fun markTelegramShown(uid: String) {
+        if (uid.isBlank()) return
+        prefs.edit().putLong("tg_shown_$uid", System.currentTimeMillis()).apply()
+    }
+
+    fun telegramNagDue(uid: String): Boolean {
+        if (uid.isBlank()) return false
+        val last = telegramLastShown(uid)
+        return last == 0L || System.currentTimeMillis() - last > TELEGRAM_NAG_INTERVAL_MS
     }
 
     // ------------------------------------------------------- activity track
@@ -142,7 +244,9 @@ class UiPrefs(context: Context) {
     )
 
     private companion object {
+        const val TELEGRAM_NAG_INTERVAL_MS = 7L * 24 * 3600 * 1000
         const val KEY_THEME = "theme_id"
+        const val KEY_SERVER_THEMES = "server_themes"
         const val KEY_PACK = "premium_pack"
         const val KEY_ONBOARDING = "onboarding_done"
         const val KEY_USB = "usb_debug_on"

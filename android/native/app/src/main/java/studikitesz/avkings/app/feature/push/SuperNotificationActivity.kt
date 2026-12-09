@@ -39,7 +39,9 @@ class SuperNotificationActivity : ComponentActivity() {
         val body = intent.getStringExtra("body").orEmpty()
         setContent {
             val theme by studi.prefs.themeId.collectAsState()
-            StudioTheme(theme) {
+            val serverThemes by studi.prefs.serverThemes.collectAsState()
+            val pack by studi.prefs.premiumPack.collectAsState()
+            StudioTheme(theme, serverThemes = serverThemes, pack = pack) {
                 Box(
                     Modifier
                         .fillMaxSize()

@@ -3,7 +3,7 @@
 'use strict';
 
 const { sendJson, sendOptions, requireMethod } = require('../../lib/http');
-const { authorize } = require('../../lib/verify');
+const { authorize, checkSession, checkIdToken } = require('../../lib/verify');
 const firestore = require('../../lib/firestore-admin');
 const { isPremiumActive } = require('../../lib/subscription');
 
@@ -29,10 +29,48 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return sendOptions(req, res);
   if (!requireMethod(req, res, ['GET'])) return;
   try {
-    const identity = await authorize(req, {});
+    let identity = null;
+    try {
+      identity = await authorize(req, {});
+    } catch (err) {
+      // Banned/suspended users still need to reach the app's blocked screen
+      // and appeal. authorize() rejects them at the ban gate, so fall back
+      // to verifying the credential itself (same approach as
+      // /api/security/appeal) and return a stripped profile below.
+      if (!err || err.status !== 403) throw err;
+      const headers = req.headers || {};
+      const bearer = String(headers.authorization || '');
+      const bearerMatch = bearer.match(/^Bearer\s+(\S+)$/i);
+      if (bearerMatch) {
+        const u = await checkIdToken(bearerMatch[1]);
+        if (u && u.uid) identity = { uid: u.uid, via: 'google' };
+      }
+      if (!identity) {
+        const sess = headers['x-sk-session'] || (req.query && req.query.session);
+        if (sess && !/^Bearer\s+\S+$/i.test(bearer)) {
+          const u = checkSession(sess);
+          if (u && u.uid) identity = { uid: u.uid, via: u.provider };
+        }
+      }
+      if (!identity) throw err;
+    }
     if (!identity || !identity.uid) return sendJson(req, res, 401, { success: false, error: 'Sign in required' });
     const doc = await firestore.getDocument('users', identity.uid);
-    const user = doc && doc.fields ? decodeFields(doc.fields) : {};
+    const full = doc && doc.fields ? decodeFields(doc.fields) : {};
+    const restricted = full.banned === true || full.suspended === true;
+    // Restricted accounts get ONLY what the blocked screen + appeal flow
+    // need — never the full profile.
+    const user = restricted ? {
+      uid: identity.uid,
+      displayName: full.displayName || full.name || '',
+      banned: full.banned === true,
+      suspended: full.suspended === true,
+      strikes: Number(full.strikes) || 0,
+      banReason: full.banReason || full.suspensionReason || full.strikeReason || '',
+      appealStatus: full.appealStatus || 'none',
+      appealedAt: Number(full.appealedAt) || 0,
+      telegramVerified: full.telegramVerified === true,
+    } : full;
     user.uid = identity.uid;
     user.provider = user.provider || identity.via || '';
     user.premiumActive = isPremiumActive(user);

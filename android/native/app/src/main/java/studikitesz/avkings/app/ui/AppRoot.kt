@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import studikitesz.avkings.app.ui.components.bounceClick
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import studikitesz.avkings.app.BuildConfig
 import studikitesz.avkings.app.feature.call.CallActivity
 import studikitesz.avkings.app.model.User
+import studikitesz.avkings.app.core.Themes
 import studikitesz.avkings.app.ui.components.PrimaryButton
 import studikitesz.avkings.app.ui.theme.Spacing
 import studikitesz.avkings.app.ui.theme.Studio
@@ -53,6 +55,8 @@ private data class RequiredUpdate(
     val versionCode: Int,
     val url: String,
     val notes: String,
+    val sha256: String = "",
+    val force: Boolean = false,
 )
 
 private enum class Phase { Splash, Auth, Onboarding, Main, Blocked }
@@ -74,6 +78,8 @@ fun AppRoot() {
     var showTour by remember { mutableStateOf(false) }
     var showTelegram by remember { mutableStateOf(false) }
     var requiredUpdate by remember { mutableStateOf<RequiredUpdate?>(null) }
+    var updateProgress by remember { mutableStateOf(-1f) }
+    var updateReady by remember { mutableStateOf(false) }
 
     suspend fun loadUser(): User? {
         val response = runCatching { container.api.me() }
@@ -85,7 +91,9 @@ fun AppRoot() {
         user = next
         phase = when {
             next == null -> Phase.Auth
-            next.banned -> Phase.Blocked
+            // A strike suspends immediately; 3 strikes ban. Both land on the
+            // blocked screen, which offers the appeal form in-app.
+            next.banned || next.suspended -> Phase.Blocked
             !next.onboardingDone -> Phase.Onboarding
             else -> Phase.Main
         }
@@ -127,6 +135,21 @@ fun AppRoot() {
         showUsb = usbOn && phase == Phase.Main
     }
 
+    // Keep the launcher icon in sync with the chosen appearance pack.
+    LaunchedEffect(user?.uid) {
+        val uid = user?.uid ?: return@LaunchedEffect
+        if (uid.isNotBlank()) {
+            studikitesz.avkings.app.core.IconSwitcher.apply(context, container.prefs.premiumPack.value)
+        }
+    }
+
+    // Admin-published themes arrive without an APK update.
+    LaunchedEffect(phase) {
+        if (phase != Phase.Main) return@LaunchedEffect
+        runCatching { container.api.design() }
+            .onSuccess { container.prefs.setServerThemes(Themes.fromServer(it)) }
+    }
+
     // A live heartbeat keeps the admin "active now" list correct.
     LaunchedEffect(phase, user?.uid) {
         if (phase != Phase.Main || user == null) return@LaunchedEffect
@@ -155,8 +178,31 @@ fun AppRoot() {
                 versionCode = code,
                 url = (data["url"] as? String).orEmpty(),
                 notes = (data["notes"] as? String).orEmpty(),
+                sha256 = (data["sha256"] as? String).orEmpty(),
+                force = (data["force"] as? Boolean) == true || code > BuildConfig.VERSION_CODE + 1,
             )
-        }.onSuccess { requiredUpdate = it }
+        }.onSuccess { found ->
+            requiredUpdate = found
+            if (found == null) {
+                // Fall back to the latest GitHub Release: publishing a
+                // release there is all it takes to offer an update.
+                studikitesz.avkings.app.core.Updates.checkGitHub()?.let { latest ->
+                    requiredUpdate = RequiredUpdate(
+                        versionName = latest.versionName,
+                        versionCode = latest.versionCode,
+                        url = latest.url,
+                        notes = latest.notes,
+                        sha256 = latest.sha256,
+                        force = latest.force,
+                    )
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(requiredUpdate?.versionCode) {
+        updateProgress = -1f
+        updateReady = false
     }
 
     // First main screen: explain every new feature, then invite to Telegram.
@@ -212,6 +258,7 @@ fun AppRoot() {
 
                 Phase.Blocked -> BlockedScreen(
                     user = user,
+                    onRefresh = { bootstrapSignedIn() },
                     onSignOut = {
                         container.sessions.clear()
                         container.prefs.setOnboardingDone(false)
@@ -229,35 +276,60 @@ fun AppRoot() {
 
         if (requiredUpdate != null) {
             val update = requiredUpdate!!
+            val downloading = updateProgress >= 0f && !updateReady
             AlertDialog(
-                onDismissRequest = { /* Compulsory: the app stays blocked. */ },
+                onDismissRequest = { if (!update.force) requiredUpdate = null },
                 confirmButton = {
-                    TextButton(onClick = {
-                        if (update.url.isNotBlank()) {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, android.net.Uri.parse(update.url))
-                                )
+                    TextButton(
+                        enabled = !downloading && update.url.isNotBlank(),
+                        onClick = {
+                            if (updateReady) {
+                                runCatching {
+                                    studikitesz.avkings.app.core.Updates.install(
+                                        context,
+                                        studikitesz.avkings.app.core.Updates.apkFile(context),
+                                    )
+                                }.onFailure {
+                                    message = "Could not open the installer. Allow installs for this app in system settings."
+                                }
+                            } else {
+                                updateProgress = 0f
+                                scope.launch {
+                                    val file = studikitesz.avkings.app.core.Updates.apkFile(context)
+                                    val ok = studikitesz.avkings.app.core.Updates.download(update.url, file) { fraction ->
+                                        updateProgress = fraction
+                                    }
+                                    if (ok && studikitesz.avkings.app.core.Updates.verify(file, update.sha256)) {
+                                        updateReady = true
+                                    } else {
+                                        updateProgress = -1f
+                                        message = "Update download failed. Check your connection and try again."
+                                    }
+                                }
                             }
-                        }
-                    }) { Text("Update now") }
+                        },
+                    ) {
+                        Text(
+                            when {
+                                updateReady -> "Install update"
+                                downloading && updateProgress >= 0f -> "Downloading ${(updateProgress * 100).toInt()}%"
+                                downloading -> "Downloading…"
+                                else -> "Download update"
+                            },
+                        )
+                    }
                 },
                 dismissButton = {
-                    TextButton(onClick = {
-                        if (update.url.isNotBlank()) {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, android.net.Uri.parse(update.url))
-                                )
-                            }
-                        }
-                    }) { Text("Download") }
+                    if (!update.force) {
+                        TextButton(onClick = { requiredUpdate = null }) { Text("Later") }
+                    }
                 },
-                title = { Text("Update required") },
+                title = { Text(if (update.force) "Update required" else "Update available") },
                 text = {
                     Column {
                         Text(
-                            "A new version ${update.versionName} is available. You must update the app to continue.",
+                            "Version ${update.versionName} is available." +
+                                if (update.force) " You must update the app to continue." else " Tap Download to get it inside the app.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Studio.colors.ink,
                         )
@@ -265,6 +337,27 @@ fun AppRoot() {
                             Spacer(Modifier.height(Spacing.x2))
                             Text(
                                 update.notes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Studio.colors.muted,
+                            )
+                        }
+                        if (downloading) {
+                            Spacer(Modifier.height(Spacing.x3))
+                            if (updateProgress >= 0f) {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { updateProgress },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        if (updateReady) {
+                            Spacer(Modifier.height(Spacing.x2))
+                            Text(
+                                "Downloaded. Tap Install and confirm once in the system installer.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Studio.colors.muted,
                             )
@@ -287,14 +380,19 @@ fun AppRoot() {
             FeatureTourDialog {
                 container.prefs.markTourSeen(TOUR_VERSION)
                 showTour = false
-                if (!container.prefs.telegramAsked()) {
+                // Only users who have not verified Telegram (server-side
+                // flag on their profile) ever see the popup, and then at
+                // most once a week.
+                val uid = user?.uid.orEmpty()
+                if (user != null && !user!!.telegramVerified && container.prefs.telegramNagDue(uid)) {
                     showTelegram = true
                 }
             }
         }
 
         if (showTelegram) {
-            TelegramJoinDialog {
+            TelegramJoinDialog(onVerified = { bootstrapSignedIn() }) {
+                container.prefs.markTelegramShown(user?.uid.orEmpty())
                 container.prefs.markTelegramAsked()
                 showTelegram = false
             }
@@ -432,8 +530,18 @@ private fun IncomingCallWatcher(uid: String) {
 }
 
 @Composable
-private fun BlockedScreen(user: User?, onSignOut: () -> Unit) {
+private fun BlockedScreen(user: User?, onRefresh: () -> Unit, onSignOut: () -> Unit) {
     val colors = Studio.colors
+    val context = LocalContext.current
+    val container = remember { context.studi }
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val banned = user?.banned == true
+    val status = user?.appealStatus.orEmpty()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -445,30 +553,115 @@ private fun BlockedScreen(user: User?, onSignOut: () -> Unit) {
         Text("S", style = MaterialTheme.typography.displayLarge, color = colors.ink)
         Spacer(Modifier.height(Spacing.x4))
         Text(
-            if (user?.banned == true) "Account banned" else "Account on hold",
+            if (banned) "Account banned" else "Account on hold",
             style = MaterialTheme.typography.headlineMedium,
             color = colors.ink,
         )
         Spacer(Modifier.height(Spacing.x2))
         Text(
-            if (user?.banned == true) {
-                "Three security strikes were recorded. You can send an appeal from the website."
+            if (banned) {
+                "${user?.strikes ?: 3} security strikes were recorded, so this account is banned. " +
+                    "You can appeal below — an admin reviews every appeal."
             } else {
-                "A security strike was recorded. Open the website to appeal or contact support."
+                "A security strike was recorded and this account is on hold. " +
+                    "You can appeal below — an admin reviews every appeal."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = colors.muted,
             textAlign = TextAlign.Center,
         )
-        if ((user?.strikes ?: 0) > 0) {
-            Spacer(Modifier.height(Spacing.x2))
-            Text(
-                "Strikes: ${user?.strikes} of 3",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.ink,
-            )
+        Spacer(Modifier.height(Spacing.x3))
+        Text(
+            "Strikes: ${user?.strikes ?: 0} of 3",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.ink,
+        )
+        when {
+            sent || status == "pending" -> {
+                Spacer(Modifier.height(Spacing.x4))
+                Text(
+                    "Appeal received — it's waiting for an admin review. " +
+                        "Tap “Check appeal status” after they reply.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            status == "rejected" -> {
+                Spacer(Modifier.height(Spacing.x4))
+                Text(
+                    "Your last appeal was declined. You may appeal again below.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(Spacing.x3))
+                AppealForm(message, { message = it }, busy, error) {
+                    busy = true; error = ""
+                    scope.launch {
+                        runCatching { container.api.appeal(message.trim()) }
+                            .onSuccess { sent = true }
+                            .onFailure { error = it.message ?: "Could not send the appeal." }
+                        busy = false
+                    }
+                }
+            }
+            else -> {
+                Spacer(Modifier.height(Spacing.x4))
+                AppealForm(message, { message = it }, busy, error) {
+                    busy = true; error = ""
+                    scope.launch {
+                        runCatching { container.api.appeal(message.trim()) }
+                            .onSuccess { sent = true }
+                            .onFailure { error = it.message ?: "Could not send the appeal." }
+                        busy = false
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(Spacing.x6))
-        PrimaryButton("Sign out", modifier = Modifier.fillMaxWidth(), onClick = onSignOut)
+        if (error.isNotBlank() && !sent) {
+            Spacer(Modifier.height(Spacing.x2))
+            Text(error, style = MaterialTheme.typography.bodySmall, color = colors.muted, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(Spacing.x4))
+        PrimaryButton("Check appeal status", modifier = Modifier.fillMaxWidth(), onClick = onRefresh)
+        Spacer(Modifier.height(Spacing.x2))
+        Text(
+            "Sign out",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.muted,
+            modifier = Modifier.bounceClick { onSignOut() }.padding(Spacing.x2),
+        )
+    }
+}
+
+@Composable
+private fun AppealForm(
+    value: String,
+    onValueChange: (String) -> Unit,
+    busy: Boolean,
+    error: String,
+    onSubmit: () -> Unit,
+) {
+    val colors = Studio.colors
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            "Appeal your ban",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.ink,
+        )
+        Spacer(Modifier.height(Spacing.x2))
+        StudioField(
+            value = value,
+            onValueChange = { onValueChange(it.take(1500)) },
+            placeholder = "Explain what happened (at least 10 characters)",
+        )
+        Spacer(Modifier.height(Spacing.x3))
+        PrimaryButton(
+            if (busy) "Sending…" else "Send appeal",
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy && value.trim().length >= 10,
+            onClick = onSubmit,
+        )
     }
 }
