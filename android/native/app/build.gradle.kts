@@ -70,6 +70,8 @@ dependencies {
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    // Firebase still pulls a pre-1.3 fragment; lint vetoes ActivityResult APIs on it.
+    implementation("androidx.fragment:fragment:1.8.5")
 
     val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
     implementation(composeBom)
