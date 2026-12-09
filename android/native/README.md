@@ -74,3 +74,29 @@ full-screen intents, periodic USB-debugging sweep, call screen shell.
   `valid_keys` document, playback will fail and the key must be written there.
 - Premium art packs (3D, anime, manga, Pixar, Avengers) show as locked labels.
   No art assets exist yet.
+
+## Calls
+
+`feature/call/CallEngine.kt` runs a real WebRTC peer connection
+(`io.github.webrtc-sdk:android:150.7871.10`).
+
+* ICE servers come from `GET /api/calls/turn`; Google STUN is the fallback.
+* Signalling uses `calls/{callId}` for state and `calls/{callId}/signals/{id}`
+  with `type` = `offer` | `answer` | `candidate`.
+* Outgoing: the Call pill in a direct chat writes the call document and opens
+  `CallActivity`, which offers.
+* Incoming: `PushService` opens `CallActivity` when the FCM data payload has a
+  `callId`.
+* Hang up writes `state = ended`; the other side listens and closes.
+
+Still server-side work: nothing sends the incoming-call push. Until the backend
+triggers `/api/notifications/send` with `callId` and `from`, a call connects only
+when both people open the call.
+
+## CI
+
+`.github/workflows/android.yml` builds debug and release on every push to `v2`
+that touches `android/native`, uploads the `StudiKitEZ-v27` artifact, and attaches
+both APKs to a release when a tag is pushed. CI signs with the runner's generated
+debug key, so two CI runs cannot update each other — add a fixed keystore before
+shipping updates through Actions.
