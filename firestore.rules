@@ -81,12 +81,31 @@ service cloud.firestore {
       match /likes/{uid} { allow read, write: if true; }
       match /comments/{cid} { allow read, write: if true; }
       match /votes/{uid} { allow read, write: if true; }
+      match /reactions/{uid} { allow read, write: if true; }
     }
     match /post_reports/{id} { allow read, write: if true; }
     match /threads/{id} {
       allow read, write: if true;
-      match /messages/{msg} { allow read, write: if true; }
+      match /messages/{msg} {
+        allow read, write: if true;
+        match /reactions/{uid} { allow read, write: if true; }
+      }
+      match /typing/{uid} { allow read, write: if true; }
+      match /reads/{uid} { allow read, write: if true; }
     }
+    /* WebRTC signalling, presence and call metadata. */
+    match /calls/{callId} {
+      allow read, write: if true;
+      match /signals/{signal} { allow read, write: if true; }
+    }
+    /* New server-owned collections. Clients use the Worker API. */
+    match /app_design/{doc} { allow read: if true; allow write: if false; }
+    match /support_meta/{uid} { allow read, write: if false; }
+    match /appeals/{id} { allow read, write: if false; }
+    match /security_events/{id} { allow read, write: if false; }
+    match /notification_jobs/{id} { allow read, write: if false; }
+    match /broadcasts/{id} { allow read: if true; allow write: if false; }
+    match /devices/{uid}/{document=**} { allow read, write: if false; }
     match /lecture_chats/{id} {
       allow read, write: if true;
       match /messages/{msg} { allow read, write: if true; }

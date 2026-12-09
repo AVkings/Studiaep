@@ -8,8 +8,19 @@ import config from '../api/config.js';
 import avkings from '../api/avkings.js';
 import diag from '../api/diag.js';
 import siteBoot from '../api/site-boot.js';
+import appScreens from '../api/app/screens.js';
+import appDesign from '../api/app/design.js';
 
 import isAdmin from '../api/auth/is-admin.js';
+import firebaseToken from '../api/auth/firebase-token.js';
+import devicesRegister from '../api/devices/register.js';
+import notificationsList from '../api/notifications/list.js';
+import notificationsSend from '../api/notifications/send.js';
+import securityEvent from '../api/security/event.js';
+import securityAppeal from '../api/security/appeal.js';
+import adminSupport from '../api/admin/support.js';
+import adminAppeals from '../api/admin/appeals.js';
+import callsTurn from '../api/calls/turn.js';
 import profile from '../api/auth/profile.js';
 import sendOtp from '../api/auth/send-otp.js';
 import verifyOtp from '../api/auth/verify-otp.js';
@@ -61,6 +72,13 @@ const siteGate = (siteGateModule && (siteGateModule.default || siteGateModule)) 
 const routes = new Map([
   ['/api/health', health], ['/api/config', config], ['/api/avkings', avkings], ['/api/diag', diag],
   ['/api/site/boot', siteBoot],
+  ['/api/app/screens', appScreens], ['/api/app/design', appDesign],
+  ['/api/auth/firebase-token', firebaseToken],
+  ['/api/devices/register', devicesRegister],
+  ['/api/notifications', notificationsList], ['/api/notifications/send', notificationsSend],
+  ['/api/security/event', securityEvent], ['/api/security/appeal', securityAppeal],
+  ['/api/admin/support', adminSupport], ['/api/admin/appeals', adminAppeals],
+  ['/api/calls/turn', callsTurn],
   ['/api/auth/is-admin', isAdmin], ['/api/auth/profile', profile], ['/api/auth/send-otp', sendOtp],
   ['/api/auth/verify-otp', verifyOtp], ['/api/auth/strike', strike], ['/api/auth/leaderboard', leaderboard],
   ['/api/auth/streak', streak],

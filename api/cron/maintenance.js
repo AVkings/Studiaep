@@ -12,6 +12,8 @@ const { sendJson, sendOptions, requireMethod, rateLimit } = require('../../lib/h
 
 let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
+let fcm = null;
+try { fcm = require('../../lib/fcm'); } catch { fcm = null; }
 
 const APP_AUTH_TTL_MS = 30 * 60 * 1000; // delete app auths after 30 min
 
@@ -28,6 +30,10 @@ function num(fields, key) {
 function bool(fields, key) {
   const f = fields && fields[key];
   return !!(f && f.booleanValue === true);
+}
+function str(fields, key) {
+  const f = fields && fields[key];
+  return f && f.stringValue !== undefined ? String(f.stringValue) : '';
 }
 function authorized(req) {
   const secret = String(process.env.CRON_SECRET || '');
@@ -88,9 +94,98 @@ module.exports = async function handler(req, res) {
       }
     }
 
+    // ---- Scheduled notification jobs ----
+    let jobsDone = 0;
+    try {
+      const jobs = await firestore.listDocuments('notification_jobs', 20, 'createdAt asc');
+      for (const document of jobs || []) {
+        const f = document.fields || {};
+        if (str(f, 'status') !== 'pending') continue;
+        const scheduledAt = num(f, 'scheduledAt');
+        if (scheduledAt && scheduledAt > now) continue;
+        let payload = {};
+        try { payload = JSON.parse(str(f, 'payload') || '{}'); } catch { payload = {}; }
+        if (!payload || !payload.title) continue;
+        const audience = str(f, 'audience') || 'all';
+        const jobId = docId(document);
+        try {
+          const push = {
+            title: payload.title,
+            body: payload.body || '',
+            image: payload.image || '',
+            type: payload.kind || 'general',
+            super: payload.super === true,
+            data: Object.assign({ route: payload.route || '' }, payload.data || {}),
+          };
+          const notifFields = {
+            title: { stringValue: String(payload.title).slice(0, 120) },
+            body: { stringValue: String(payload.body || '').slice(0, 700) },
+            kind: { stringValue: String(payload.kind || 'general').slice(0, 40) },
+            route: { stringValue: String(payload.route || '').slice(0, 200) },
+            image: { stringValue: String(payload.image || '').slice(0, 1000) },
+            super: { booleanValue: payload.super === true },
+            read: { booleanValue: false },
+            at: { integerValue: String(now) },
+            createdAt: { integerValue: String(now) },
+          };
+
+          if (audience === 'all' || audience === 'batch') {
+            const batchId = str(f, 'batchId');
+            const broadcastId = `${now}_${Math.random().toString(36).slice(2, 8)}`;
+            const bFields = {
+              title: notifFields.title, body: notifFields.body, kind: notifFields.kind,
+              route: notifFields.route, image: notifFields.image,
+              audience: { stringValue: audience },
+              at: { integerValue: String(now) },
+              createdAt: { integerValue: String(now) },
+            };
+            if (batchId) bFields.batchId = { stringValue: batchId };
+            await firestore.patchDocumentPath(`broadcasts/${broadcastId}`, bFields);
+            if (fcm) {
+              const topic = audience === 'batch' ? `batch_${batchId.replace(/[^A-Za-z0-9_.~-]/g, '_')}` : 'all';
+              await fcm.sendToTopic(topic, push);
+            }
+          } else {
+            let uids = [];
+            if (audience === 'uids') {
+              try { uids = JSON.parse(str(f, 'uids') || '[]'); } catch { uids = []; }
+            } else {
+              const users = await firestore.listDocuments('users', 500);
+              const wantedRole = str(f, 'role').toLowerCase() || 'user';
+              uids = (users || []).filter((u) => {
+                const uf = u.fields || {};
+                const role = str(uf, 'role').toLowerCase() || 'user';
+                if (audience === 'role') return role === wantedRole;
+                if (audience === 'premium') return bool(uf, 'premiumActive') || role === 'admin' || role === 'owner';
+                return true;
+              }).map((u) => docId(u)).filter(Boolean);
+            }
+            uids = Array.from(new Set(uids.map(String).filter(Boolean))).slice(0, 500);
+            for (const uid of uids) {
+              const nid = `${now}_${Math.random().toString(36).slice(2, 8)}`;
+              await firestore.patchDocumentPath(`users/${uid}/notifications/${nid}`, notifFields).catch(() => {});
+            }
+            if (fcm && uids.length) await fcm.sendToUsers(uids, push);
+          }
+          await firestore.patchDocument('notification_jobs', jobId, {
+            status: { stringValue: 'done' },
+            doneAt: { integerValue: String(now) },
+          }, ['status', 'doneAt']);
+          jobsDone++;
+        } catch (jobError) {
+          await firestore.patchDocument('notification_jobs', jobId, {
+            status: { stringValue: 'failed' },
+            error: { stringValue: String(jobError.message || 'failed').slice(0, 300) },
+            doneAt: { integerValue: String(now) },
+          }, ['status', 'error', 'doneAt']).catch(() => {});
+        }
+      }
+    } catch { /* notification jobs are best effort */ }
+
     return sendJson(req, res, 200, {
       success: true,
       removed: { appAuths, telegramLinks: links, presence, chats },
+      notifications: { jobsDone },
       appAuthTtlMinutes: APP_AUTH_TTL_MS / 60000,
     });
   } catch (err) {
