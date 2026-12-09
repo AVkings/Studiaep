@@ -1,4 +1,4 @@
-const { sendJson, sendOptions, requireMethod, readJsonBody, otpBase, fetchUpstream, validIndianMobile, asId, rateLimit } = require("../../lib/http");
+const { sendJson, sendOptions, requireMethod, readJsonBody, otpBase, otpHeaders, fetchUpstream, validIndianMobile, asId, rateLimit } = require("../../lib/http");
 const { mintSession } = require("../../lib/verify");
 
 module.exports = async function handler(req, res) {
@@ -15,12 +15,14 @@ module.exports = async function handler(req, res) {
     if (!rateLimit(req, res, "otp-verify-ip", 15, 60_000)) return;
     if (!rateLimit(req, res, "otp-verify-mobile:" + mobile, 8, 10 * 60_000)) return;
     const base = otpBase();
-    const upstream = await fetchUpstream(`${base}/api/verify-otp`, {
+    const upstream = await fetchUpstream(`${base}/verify-otp`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: Object.assign({ "Content-Type": "application/json" }, otpHeaders()),
       body: JSON.stringify({ mobile, otp, signup_needed: "0", device_id: deviceId }),
     });
-    if (!upstream.json || upstream.json.success !== true || !(upstream.json.data && upstream.json.data.accessToken)) {
+    // `success: true` from the provider means the code matched; session
+    // creation below is ours, so no provider accessToken is required.
+    if (!upstream.json || upstream.json.success !== true) {
       return sendJson(req, res, 400, upstream.json || { success: false, error: "Invalid OTP" });
     }
     // Backend-signed session: proves this device passed OTP, no Firebase needed.

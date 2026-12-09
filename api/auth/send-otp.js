@@ -1,4 +1,4 @@
-const { sendJson, sendOptions, requireMethod, readJsonBody, otpBase, fetchUpstream, validIndianMobile, asId, rateLimit, sanitizeText } = require("../../lib/http");
+const { sendJson, sendOptions, requireMethod, readJsonBody, otpBase, otpHeaders, fetchUpstream, validIndianMobile, asId, rateLimit, sanitizeText } = require("../../lib/http");
 
 module.exports = async function handler(req, res) {
   if (req.method === "OPTIONS") return sendOptions(req, res);
@@ -11,19 +11,20 @@ module.exports = async function handler(req, res) {
     if (!rateLimit(req, res, "otp-send-mobile:" + mobile, 5, 10 * 60_000)) return;
     const deviceId = sanitizeText(asId(body.deviceId || body.device_id, 128), 128) || `dev-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const base = otpBase();
-    const payload = JSON.stringify({ mobile, device_id: deviceId, mobile_otp_login: 1, otp: "" });
-    let upstream = await fetchUpstream(`${base}/api/check-user`, {
+    const payload = JSON.stringify({ mobile, device_id: deviceId, is_sms: "1", mobile_otp_login: 1, otp: "" });
+    const headers = Object.assign({ "Content-Type": "application/json" }, otpHeaders());
+    let upstream = await fetchUpstream(`${base}/check-user`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: payload,
     });
     // The OTP provider intermittently rate-limits (429 / worker resource
     // errors); one short retry recovers most transient failures.
     if (!upstream.json || upstream.json.success !== true) {
       await new Promise((r) => setTimeout(r, 700));
-      upstream = await fetchUpstream(`${base}/api/check-user`, {
+      upstream = await fetchUpstream(`${base}/check-user`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: payload,
       });
     }
