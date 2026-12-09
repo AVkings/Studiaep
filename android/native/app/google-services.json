@@ -1,0 +1,106 @@
+{
+  "project_info": {
+    "project_number": "730581787323",
+    "firebase_url": "https://studiki-default-rtdb.firebaseio.com",
+    "project_id": "studiki",
+    "storage_bucket": "studiki.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:730581787323:android:4e8362b57d2ae75814bf9e",
+        "android_client_info": {
+          "package_name": "com.aistudio.studikitez.kxzqvm"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "730581787323-evlpmna82tksbe5kfv1a7b8prnfe3llf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC-rmgPoS5L6JwNDdn_PNjVy_ZRxJkbsEE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "730581787323-evlpmna82tksbe5kfv1a7b8prnfe3llf.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:730581787323:android:c7b1019ec56d827214bf9e",
+        "android_client_info": {
+          "package_name": "dev.studikitez.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "730581787323-e9mentearb2t3jdslndi0fjo2dr3d438.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "dev.studikitez.app",
+            "certificate_hash": "d600bbfbcbf407e4186e9009c5e560aac710d1a3"
+          }
+        },
+        {
+          "client_id": "730581787323-evlpmna82tksbe5kfv1a7b8prnfe3llf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC-rmgPoS5L6JwNDdn_PNjVy_ZRxJkbsEE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "730581787323-evlpmna82tksbe5kfv1a7b8prnfe3llf.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:730581787323:android:1fa5a26cb5abf13f14bf9e",
+        "android_client_info": {
+          "package_name": "studikitesz.avkings.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "730581787323-evlpmna82tksbe5kfv1a7b8prnfe3llf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC-rmgPoS5L6JwNDdn_PNjVy_ZRxJkbsEE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "730581787323-evlpmna82tksbe5kfv1a7b8prnfe3llf.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

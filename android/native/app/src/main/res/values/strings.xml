@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudiKitEZ</string>
+    <string name="channel_general">General</string>
+    <string name="channel_calls">Calls</string>
+    <string name="channel_super">Critical alerts</string>
+    <string name="channel_learning">Learning</string>
+</resources>

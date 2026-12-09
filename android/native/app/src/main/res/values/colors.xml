@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_light">#FFFFFFFF</color>
+    <color name="ink_dark">#FF000000</color>
+    <color name="card_light">#FFF5F5F5</color>
+    <color name="divider_light">#FFE5E5E5</color>
+
+    <color name="bg_dark">#FF000000</color>
+    <color name="ink_light">#FFFFFFFF</color>
+    <color name="card_dark">#FF111111</color>
+    <color name="divider_dark">#FF222222</color>
+
+    <color name="brand_black">#FF000000</color>
+    <color name="transparent">#00000000</color>
+</resources>

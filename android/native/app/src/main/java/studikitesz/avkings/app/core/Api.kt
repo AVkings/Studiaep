@@ -1,0 +1,286 @@
+package studikitesz.avkings.app.core
+
+import android.util.Log
+import studikitesz.avkings.app.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
+
+class ApiError(message: String, val status: Int = 0) : Exception(message)
+
+/**
+ * Talks to the existing StudioKitEZ worker.
+ *
+ * Calls carry the app key (x-sk-app-key) when one is configured, the HMAC
+ * session (x-sk-session) after sign-in, and a short first-party site token
+ * (x-sk-site) for the strict origin gate. The gate is a "no Origin header plus
+ * proof" check, and a native client has no Origin, so either the app key or the
+ * site token must be present.
+ */
+class Api(private val sessions: SessionStore) {
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(50, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    @Volatile private var siteToken: String = ""
+    @Volatile private var siteStamp: Long = 0L
+
+    val apiBase: String get() = BuildConfig.API_BASE
+    val siteBase: String get() = BuildConfig.SITE_BASE
+
+    // ---------------------------------------------------------------- core
+
+    suspend fun call(
+        path: String,
+        method: String = "GET",
+        body: JSONObject? = null,
+        withSession: Boolean = true,
+    ): JSONObject = withContext(Dispatchers.IO) {
+        var attempt = 0
+        var lastError: ApiError? = null
+        while (attempt < 2) {
+            val response = runCatching { execute(path, method, body, withSession) }
+            val error = response.exceptionOrNull()
+            if (error == null) return@withContext response.getOrThrow()
+
+            val apiError = error as? ApiError
+            val gated = apiError != null && apiError.status == 403 &&
+                apiError.message?.contains("Unknown request", ignoreCase = true) == true
+            if (gated && attempt == 0) {
+                siteStamp = 0L
+                attempt++
+                continue
+            }
+            lastError = apiError ?: ApiError(error.message ?: "Network error")
+            break
+        }
+        throw lastError ?: ApiError("Request failed")
+    }
+
+    private fun execute(
+        path: String,
+        method: String,
+        body: JSONObject?,
+        withSession: Boolean,
+    ): JSONObject {
+        if (siteStamp == 0L || System.currentTimeMillis() - siteStamp > 120_000L) refreshSiteToken()
+
+        val url = if (path.startsWith("http")) path else apiBase + path
+        val builder = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", "StudiKitEZ/27 (Android)")
+            .header("X-SK-App-Version", APP_VERSION)
+
+        if (BuildConfig.APP_API_KEY.isNotBlank()) {
+            builder.header("X-SK-App-Key", BuildConfig.APP_API_KEY)
+        }
+        if (siteToken.isNotBlank()) builder.header("X-SK-Site", siteToken)
+        if (withSession) {
+            sessions.read()?.token?.takeIf { it.isNotBlank() }?.let {
+                builder.header("X-SK-Session", it)
+            }
+        }
+
+        val requestBody = when {
+            body != null -> body.toString().toRequestBody(jsonType)
+            method == "POST" -> "{}".toRequestBody(jsonType)
+            else -> null
+        }
+        builder.method(method, requestBody)
+
+        client.newCall(builder.build()).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            val json = try {
+                if (text.isBlank()) JSONObject() else JSONObject(text)
+            } catch (t: Throwable) {
+                JSONObject()
+            }
+            if (!response.isSuccessful) {
+                val message = json.optString("error")
+                    .ifBlank { json.optString("message") }
+                    .ifBlank { "Request failed (${response.code})" }
+                throw ApiError(message, response.code)
+            }
+            return json
+        }
+    }
+
+    private fun refreshSiteToken() {
+        try {
+            val request = Request.Builder()
+                .url(apiBase + "/api/site/boot")
+                .header("Accept", "application/json")
+                .header("User-Agent", "StudiKitEZ/27 (Android)")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body?.string().orEmpty()
+                val json = runCatching { JSONObject(text) }.getOrNull() ?: JSONObject()
+                val token = json.optString("token")
+                    .ifBlank { json.optJSONObject("data")?.optString("token").orEmpty() }
+                if (token.isNotBlank()) {
+                    siteToken = token
+                    siteStamp = System.currentTimeMillis()
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "site boot failed: ${t.message}")
+        }
+    }
+
+    // ------------------------------------------------------------ account
+
+    suspend fun me(): JSONObject = call("/api/auth/app-me")
+
+    suspend fun sendOtp(mobile: String) {
+        val payload = JSONObject()
+            .put("mobile", mobile)
+            .put("deviceId", sessions.deviceId())
+        call("/api/auth/send-otp", "POST", payload)
+    }
+
+    suspend fun verifyOtp(mobile: String, otp: String): Session {
+        val payload = JSONObject()
+            .put("mobile", mobile)
+            .put("otp", otp)
+            .put("deviceId", sessions.deviceId())
+        val response = call("/api/auth/verify-otp", "POST", payload)
+        val session = Session.fromLogin(response, "phone").let {
+            it.copy(
+                uid = it.uid.ifBlank { "phone_$mobile" },
+                provider = "phone",
+                mobile = it.mobile.ifBlank { mobile },
+            )
+        }
+        if (session.token.isBlank()) throw ApiError("No secure session was created")
+        sessions.save(session)
+        return session
+    }
+
+    suspend fun exchangeGoogleCode(code: String): Session {
+        val response = call(
+            "/api/auth/app-login",
+            "POST",
+            JSONObject().put("action", "exchange").put("code", code),
+            withSession = false,
+        )
+        val session = Session.fromLogin(response)
+        if (session.token.isBlank()) throw ApiError("No secure session was created")
+        sessions.save(session)
+        return session
+    }
+
+    suspend fun onboarding(
+        name: String,
+        email: String,
+        contactMobile: String,
+        batches: List<String>,
+        mainBatch: String = batches.firstOrNull().orEmpty(),
+    ): JSONObject = call(
+        "/api/auth/app-onboarding",
+        "POST",
+        JSONObject()
+            .put("displayName", name)
+            .put("email", email)
+            .put("contactMobile", contactMobile)
+            .put("batches", JSONArray(batches))
+            .put("mainBatch", mainBatch),
+    )
+
+    suspend fun saveProfile(fields: JSONObject): JSONObject =
+        call("/api/auth/customize", "POST", fields)
+
+    suspend fun leaderboard(): JSONArray =
+        call("/api/auth/app-leaderboard?limit=40").optJSONArray("rows") ?: JSONArray()
+
+    suspend fun presence(): JSONObject = call(
+        "/api/auth/app-presence",
+        "POST",
+        JSONObject().put("appVersion", APP_VERSION),
+    )
+
+    suspend fun registerDevice(fcmToken: String): JSONObject = call(
+        "/api/devices/register",
+        "POST",
+        JSONObject()
+            .put("token", fcmToken)
+            .put("platform", "android")
+            .put("deviceId", sessions.deviceId())
+            .put("appVersion", APP_VERSION),
+    )
+
+    suspend fun unregisterDevice(fcmToken: String): JSONObject = call(
+        "/api/devices/register",
+        "POST",
+        JSONObject().put("action", "unregister").put("token", fcmToken),
+    )
+
+    suspend fun securityEvent(type: String, detail: String = ""): JSONObject = call(
+        "/api/security/event",
+        "POST",
+        JSONObject().put("type", type).put("detail", detail).put("appVersion", APP_VERSION),
+    )
+
+    // ----------------------------------------------------------- catalogue
+
+    suspend fun batches(): JSONObject = call("/api/courses/batches")
+
+    suspend fun content(batchId: String, folder: String = "0"): JSONObject =
+        call("/api/courses/content?content=$batchId&folder=$folder")
+
+    suspend fun design(): JSONObject = call("/api/app/design", withSession = false)
+
+    suspend fun freeScreens(): JSONObject = call("/api/app/screens", withSession = false)
+
+    suspend fun profileEffects(): JSONObject = call("/api/auth/profile-effects")
+
+    suspend fun callConfig(): JSONObject = call("/api/calls/turn")
+
+    // ------------------------------------------------------------ playback
+
+    fun playbackKey(): Pair<String, String> {
+        val random = SecureRandom()
+        fun seg(): String = buildString {
+            repeat(4) { append("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[random.nextInt(36)]) }
+        }
+        return "SB-${seg()}-${seg()}" to sessions.deviceId()
+    }
+
+    suspend fun play(
+        courseId: String,
+        contentId: String,
+        vdcId: String = "",
+        title: String = "",
+    ): JSONObject {
+        val (key, deviceId) = playbackKey()
+        val query = buildString {
+            append("/api/media/play?course_id=").append(courseId)
+            append("&content_id=").append(contentId)
+            append("&key=").append(key)
+            append("&device_id=").append(deviceId)
+            if (vdcId.isNotBlank()) append("&vdc_id=").append(vdcId)
+            if (title.isNotBlank()) append("&title=").append(java.net.URLEncoder.encode(title, "UTF-8"))
+        }
+        return call(query)
+    }
+
+    companion object {
+        const val APP_VERSION = "27"
+        private const val TAG = "StudiKitEZ"
+    }
+}
