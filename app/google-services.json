@@ -1,0 +1,40 @@
+﻿{
+    "project_info":  {
+                         "project_number":  "730581787323",
+                         "firebase_url":  "https://studiki-default-rtdb.firebaseio.com",
+                         "project_id":  "studiki",
+                         "storage_bucket":  "studiki.firebasestorage.app"
+                     },
+    "client":  [
+                   {
+                       "client_info":  {
+                                           "mobilesdk_app_id":  "1:730581787323:android:4e8362b57d2ae75814bf9e",
+                                           "android_client_info":  {
+                                                                       "package_name":  "com.aistudio.studikitez.kxzqvm"
+                                                                   }
+                                       },
+                       "oauth_client":  [
+                                            {
+                                                "client_id":  "730581787323-evlpmna82tksbe5kfv1a7b8prnfe3llf.apps.googleusercontent.com",
+                                                "client_type":  3
+                                            }
+                                        ],
+                       "api_key":  [
+                                       {
+                                           "current_key":  "AIzaSyC-rmgPoS5L6JwNDdn_PNjVy_ZRxJkbsEE"
+                                       }
+                                   ],
+                       "services":  {
+                                        "appinvite_service":  {
+                                                                  "other_platform_oauth_client":  [
+                                                                                                      {
+                                                                                                          "client_id":  "730581787323-evlpmna82tksbe5kfv1a7b8prnfe3llf.apps.googleusercontent.com",
+                                                                                                          "client_type":  3
+                                                                                                      }
+                                                                                                  ]
+                                                              }
+                                    }
+                   }
+               ],
+    "configuration_version":  "1"
+}
