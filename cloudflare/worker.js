@@ -20,6 +20,7 @@ import securityEvent from '../api/security/event.js';
 import securityAppeal from '../api/security/appeal.js';
 import adminSupport from '../api/admin/support.js';
 import adminAppeals from '../api/admin/appeals.js';
+import adminDeployRules from '../api/admin/deploy-rules.js';
 import callsTurn from '../api/calls/turn.js';
 import profile from '../api/auth/profile.js';
 import sendOtp from '../api/auth/send-otp.js';
@@ -77,7 +78,7 @@ const routes = new Map([
   ['/api/devices/register', devicesRegister],
   ['/api/notifications', notificationsList], ['/api/notifications/send', notificationsSend],
   ['/api/security/event', securityEvent], ['/api/security/appeal', securityAppeal],
-  ['/api/admin/support', adminSupport], ['/api/admin/appeals', adminAppeals],
+  ['/api/admin/support', adminSupport], ['/api/admin/appeals', adminAppeals], ['/api/admin/deploy-rules', adminDeployRules],
   ['/api/calls/turn', callsTurn],
   ['/api/auth/is-admin', isAdmin], ['/api/auth/profile', profile], ['/api/auth/send-otp', sendOtp],
   ['/api/auth/verify-otp', verifyOtp], ['/api/auth/strike', strike], ['/api/auth/leaderboard', leaderboard],
