@@ -72,7 +72,7 @@ object Downloads {
                 connectTimeout = 20_000
                 readTimeout = 60_000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "StudiKitEZ/27 (Android)")
+                setRequestProperty("User-Agent", "StudiKitEZ/28 (Android)")
             }
             connection.inputStream.use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }

@@ -402,6 +402,7 @@ private fun IncomingCallWatcher(uid: String) {
                         video = data["video"] != false,
                         incoming = true,
                         peers = peers,
+                        threadId = (data["threadId"] as? String).orEmpty(),
                     )
                 )
             }

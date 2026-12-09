@@ -89,6 +89,7 @@ fun DashboardScreen(
     var openBatch by remember { mutableStateOf<Batch?>(null) }
     var showRanks by remember { mutableStateOf(false) }
     var showNotices by remember { mutableStateOf(false) }
+    val onlineAdmins = rememberOnlineAdmins()
 
     LaunchedEffect(user?.uid) {
         loading = true
@@ -235,6 +236,8 @@ fun DashboardScreen(
                 }
             }
         }
+
+        item { AdminOnlineCard(onlineAdmins) }
 
         item {
             ProgressCard(

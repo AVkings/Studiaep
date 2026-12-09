@@ -10,7 +10,6 @@ const {
   sanitizeText,
 } = require('../../lib/http');
 const { authorize, requireAdmin } = require('../../lib/verify');
-const { hasAppKey } = require('../../lib/site-gate');
 const firestore = require('../../lib/firestore-admin');
 
 const ONLINE_WINDOW_MS = 180_000;
@@ -57,6 +56,49 @@ module.exports = async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
+      const wantsAdmins = (req.query && (req.query.admins === '1' || req.query.scope === 'admins'));
+      if (wantsAdmins) {
+        // Any signed-in app user may ask "is an admin online right now?".
+        // Only admin name/role/online state is returned — never emails or
+        // phone numbers, and never the full user list.
+        const who = await authorize(req, {});
+        if (!who || !who.uid) return sendJson(req, res, 401, { success: false, error: 'Sign in required' });
+        const docs = await firestore.listDocuments('app_presence', 300, 'lastSeenAt desc');
+        const now = Date.now();
+        const rows = docs.map((doc) => {
+          const values = decodeFields(doc.fields || {});
+          const lastSeenAt = Number(values.lastSeenAt) || 0;
+          return {
+            uid: String(doc.name || '').split('/').pop(),
+            displayName: sanitizeText(values.displayName, 60),
+            role: sanitizeText(values.role, 20).toLowerCase(),
+            firstSeenAt: Number(values.firstSeenAt) || 0,
+            lastSeenAt,
+            online: lastSeenAt > 0 && now - lastSeenAt < ONLINE_WINDOW_MS,
+          };
+        }).filter((row) => row.uid);
+        // Presence docs older than this change may not carry a role yet;
+        // look those up (online ones first, in small batches).
+        const unknown = rows.filter((row) => !row.role);
+        for (let i = 0; i < unknown.length; i += 25) {
+          await Promise.all(unknown.slice(i, i + 25).map(async (row) => {
+            try {
+              const profile = await firestore.getDocument('users', row.uid);
+              row.role = sanitizeText(stringField(profile && profile.fields, 'role'), 20).toLowerCase();
+            } catch { /* leave unknown */ }
+          }));
+        }
+        const admins = rows
+          .filter((row) => row.role === 'admin' || row.role === 'owner')
+          .sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeenAt - a.lastSeenAt);
+        return sendJson(req, res, 200, {
+          success: true,
+          admins,
+          onlineCount: admins.filter((admin) => admin.online).length,
+          totalCount: admins.length,
+          onlineWindowMs: ONLINE_WINDOW_MS,
+        });
+      }
       await requireAdmin(req);
       const docs = await firestore.listDocuments('app_presence', 200, 'lastSeenAt desc');
       const now = Date.now();
@@ -71,6 +113,7 @@ module.exports = async function handler(req, res) {
           provider: sanitizeText(values.provider, 20),
           platform: 'Android',
           appVersion: sanitizeText(values.appVersion, 32),
+          role: sanitizeText(values.role, 20).toLowerCase(),
           firstSeenAt: Number(values.firstSeenAt) || 0,
           lastSeenAt,
           online: lastSeenAt > 0 && now - lastSeenAt < ONLINE_WINDOW_MS,
@@ -84,9 +127,9 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    if (!hasAppKey(req)) {
-      return sendJson(req, res, 403, { success: false, error: 'StudiKitEZ app required' });
-    }
+    // A valid app session is proof enough: authorize() already rejects
+    // unsigned/unknown callers. (Requiring a compiled-in app key here broke
+    // heartbeats entirely whenever APP_API_KEYS was not configured.)
     const identity = await authorize(req, {});
     if (!identity || !/^[A-Za-z0-9_-]{1,128}$/.test(String(identity.uid || ''))) {
       return sendJson(req, res, 401, { success: false, error: 'Sign in required' });
@@ -111,9 +154,10 @@ module.exports = async function handler(req, res) {
       mobile: fieldString(stringField(profileFields, 'mobile')),
       provider: fieldString(identity.via || ''),
       appVersion: fieldString(appVersion),
+      role: fieldString(sanitizeText(stringField(profileFields, 'role'), 20).toLowerCase() || 'user'),
       firstSeenAt: fieldInteger(firstSeenAt),
       lastSeenAt: fieldInteger(now),
-    }, ['uid', 'displayName', 'email', 'mobile', 'provider', 'appVersion', 'firstSeenAt', 'lastSeenAt']);
+    }, ['uid', 'displayName', 'email', 'mobile', 'provider', 'appVersion', 'role', 'firstSeenAt', 'lastSeenAt']);
 
     return sendJson(req, res, 200, { success: true, firstSeenAt, lastSeenAt: now });
   } catch (error) {

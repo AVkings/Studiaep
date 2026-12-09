@@ -4,7 +4,7 @@ New app, built from scratch against the existing backend. The Flutter project in
 `../android/` is untouched and still builds on its own.
 
 - Application id: `studikitesz.avkings.app`
-- Version: `versionCode 27`, `versionName "v27"`
+- Version: `versionCode 28`, `versionName "v28"`
 - minSdk 24, targetSdk 35, compileSdk 35
 - Gradle: 8.14 · AGP 8.11.1 · Kotlin 2.2.20 · Compose BOM 2024.09.03
 
@@ -83,20 +83,28 @@ full-screen intents, periodic USB-debugging sweep, call screen shell.
 * ICE servers come from `GET /api/calls/turn`; Google STUN is the fallback.
 * Signalling uses `calls/{callId}` for state and `calls/{callId}/signals/{id}`
   with `type` = `offer` | `answer` | `candidate`.
-* Outgoing: the Call pill in a direct chat writes the call document and opens
-  `CallActivity`, which offers.
-* Incoming: `PushService` opens `CallActivity` when the FCM data payload has a
-  `callId`.
-* Hang up writes `state = ended`; the other side listens and closes.
+* Outgoing: the Call pill in a direct chat writes the call document, a call-log
+  entry in the chat, then `POST /api/calls/notify` rings the recipients with a
+  data-only high-priority FCM push before opening `CallActivity`, which offers.
+* Incoming: `PushService` posts a full-screen-intent call notification (with
+  Accept/Decline actions) from any payload carrying a `callId`, even when the
+  app process is dead. `POST_NOTIFICATIONS` is requested at startup and the
+  FCM token is (re)registered on every cold start once signed in.
+* Hang up writes `state = ended` (merge); the other side listens and closes.
+  Teardown is idempotent — the engine is released exactly once.
+* Ending a call rewrites the chat call-log entry with the outcome/duration
+  (`Video call · 1:23`, `Missed video call`, `Video call · No answer`) and the
+  bubble offers "Call back", which re-rings the same peers.
 
-Still server-side work: nothing sends the incoming-call push. Until the backend
-triggers `/api/notifications/send` with `callId` and `from`, a call connects only
-when both people open the call.
+Admins online: the app heartbeats every 60s to `POST /api/auth/app-presence`
+(which also stores the user's role); `GET /api/auth/app-presence?admins=1`
+returns just the admins and who is inside the 3-minute online window. The
+dashboard card and the support-chat header show it.
 
 ## CI
 
 `.github/workflows/android.yml` builds debug and release on every push to `v2`
-that touches `android/native`, uploads the `StudiKitEZ-v27` artifact, and attaches
+that touches `android/native`, uploads the `StudiKitEZ-v28` artifact, and attaches
 both APKs to a release when a tag is pushed. CI signs with the runner's generated
 debug key, so two CI runs cannot update each other — add a fixed keystore before
 shipping updates through Actions.

@@ -236,7 +236,15 @@ data class ChatMessage(
     val authorName: String = "",
     val at: Long = 0L,
     val mine: Boolean = false,
+    /** "call" for call-log entries written when a call is placed/ends. */
+    val kind: String = "",
+    val callId: String = "",
+    val callVideo: Boolean = true,
+    val callState: String = "",
+    val callDurationSec: Long = 0L,
 ) {
+    val isCall: Boolean get() = kind == "call" || callId.isNotBlank()
+
     companion object {
         fun from(id: String, json: JSONObject, myUid: String): ChatMessage = ChatMessage(
             id = id,
@@ -245,7 +253,43 @@ data class ChatMessage(
             authorName = json.str("fromName").ifBlank { json.str("name") },
             at = json.optLong("at", 0L).let { if (it in 1..9_999_999_999L) it * 1000 else it },
             mine = json.str("by").ifBlank { json.str("from") }.ifBlank { json.str("uid") } == myUid,
+            kind = json.str("kind").ifBlank { json.str("type") },
+            callId = json.str("callId"),
+            callVideo = json.optBoolean("video", true),
+            callState = json.str("state"),
+            callDurationSec = json.optLong("durationSec", 0L),
         )
+    }
+}
+
+/** One admin/owner presence row from GET /api/auth/app-presence?admins=1. */
+data class AdminPresence(
+    val uid: String,
+    val displayName: String,
+    val role: String = "admin",
+    val online: Boolean = false,
+    val lastSeenAt: Long = 0L,
+) {
+    companion object {
+        fun list(root: JSONObject): List<AdminPresence> {
+            val array = root.optJSONArray("admins") ?: JSONArray()
+            val out = mutableListOf<AdminPresence>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val uid = item.str("uid")
+                if (uid.isBlank()) continue
+                out.add(
+                    AdminPresence(
+                        uid = uid,
+                        displayName = item.str("displayName").ifBlank { "Admin" },
+                        role = item.str("role", "admin"),
+                        online = item.optBoolean("online", false),
+                        lastSeenAt = item.optLong("lastSeenAt", 0L),
+                    ),
+                )
+            }
+            return out
+        }
     }
 }
 

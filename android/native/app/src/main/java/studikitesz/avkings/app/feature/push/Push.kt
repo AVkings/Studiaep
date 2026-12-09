@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -34,12 +36,37 @@ object Channels {
         manager.createNotificationChannel(
             NotificationChannel(LEARNING, context.getString(R.string.channel_learning), NotificationManager.IMPORTANCE_DEFAULT)
         )
-        manager.createNotificationChannel(
-            NotificationChannel(CALLS, context.getString(R.string.channel_calls), NotificationManager.IMPORTANCE_HIGH)
-        )
+        val calls = NotificationChannel(
+            CALLS,
+            context.getString(R.string.channel_calls),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Incoming calls"
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 600, 300, 600)
+            setSound(
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(calls)
         manager.createNotificationChannel(
             NotificationChannel(SUPER, context.getString(R.string.channel_super), NotificationManager.IMPORTANCE_HIGH)
         )
+    }
+
+    /** One stable notification id per call, so it can be cancelled reliably. */
+    fun callNotificationId(callId: String): Int = callId.hashCode().let { if (it == 0) 1 else it }
+
+    fun cancelCall(context: Context, callId: String) {
+        if (callId.isBlank()) return
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(callNotificationId(callId))
+        }
     }
 }
 
@@ -58,11 +85,18 @@ class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
         val type = data["type"].orEmpty()
-        val title = message.notification?.title ?: data["title"] ?: "StudiKitEZ"
+        val title = message.notification?.title ?: data["title"] ?: data["fromName"] ?: "StudiKitEZ"
         val body = message.notification?.body ?: data["body"].orEmpty()
+        val callId = data["callId"].orEmpty()
 
         when {
-            type == "call" || data["call"] == "true" -> notifyCall(title, body, data)
+            type == "call_cancelled" || type == "call_ended" || data["action"] == "cancel_call" ->
+                Channels.cancelCall(this, callId)
+            // A call push is recognised by any of the fields the backend sends,
+            // not just one exact key — a missing flag must never silently
+            // downgrade an incoming call to a plain notification.
+            type == "call" || data["call"] == "true" || callId.isNotBlank() ->
+                notifyCall(title, body, data)
             type == "super" || data["super"] == "true" -> notifySuper(title, body, data)
             else -> notifyStandard(title, body, data)
         }
@@ -93,7 +127,7 @@ class PushService : FirebaseMessagingService() {
             putExtra("route", data["route"].orEmpty())
         }
         val pending = PendingIntent.getActivity(
-            this, 44, intent,
+            this, (title + body).hashCode(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         post(title, body, Channels.SUPER, pending, fullScreen = true)
@@ -102,19 +136,68 @@ class PushService : FirebaseMessagingService() {
     private fun notifyCall(title: String, body: String, data: Map<String, String>) {
         val callId = data["callId"].orEmpty()
         if (callId.isBlank()) return
-        val intent = CallActivity.intent(
-            context = this,
-            callId = callId,
-            peerUid = data["from"].orEmpty(),
-            peerName = title,
-            video = data["video"] != "false",
-            incoming = true,
-        )
-        val pending = PendingIntent.getActivity(
-            this, 45, intent,
+        val callerName = data["fromName"]?.takeIf { it.isNotBlank() }
+            ?: title.takeIf { it.isNotBlank() && it != "StudiKitEZ" }
+            ?: "Someone"
+        val video = data["video"] != "false"
+        val threadId = data["threadId"].orEmpty()
+
+        fun callIntent(autoAccept: Boolean, decline: Boolean): Intent =
+            CallActivity.intent(
+                context = this,
+                callId = callId,
+                peerUid = data["from"].orEmpty(),
+                peerName = callerName,
+                video = video,
+                incoming = true,
+                threadId = threadId,
+                autoAccept = autoAccept,
+                decline = decline,
+            )
+
+        val openIntent = callIntent(autoAccept = false, decline = false)
+        val openPending = PendingIntent.getActivity(
+            this, Channels.callNotificationId(callId), openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        post(title, body.ifBlank { "Incoming call" }, Channels.CALLS, pending, fullScreen = true)
+        val acceptPending = PendingIntent.getActivity(
+            this, Channels.callNotificationId(callId) + 1, callIntent(autoAccept = true, decline = false),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val declinePending = PendingIntent.getActivity(
+            this, Channels.callNotificationId(callId) + 2, callIntent(autoAccept = false, decline = true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val builder = NotificationCompat.Builder(this, Channels.CALLS)
+            .setSmallIcon(R.drawable.ic_stat_s)
+            .setContentTitle(callerName)
+            .setContentText(body.ifBlank { if (video) "Incoming video call" else "Incoming voice call" })
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(false)
+            .setContentIntent(openPending)
+            .addAction(0, "Decline", declinePending)
+            .addAction(0, "Accept", acceptPending)
+
+        // Android 14+ only honours full-screen intents for calling apps the
+        // user has granted them to; elsewhere the HIGH channel shows a
+        // heads-up instead, which still surfaces over other apps.
+        val manager = getSystemService(NotificationManager::class.java)
+        val canFullScreen = Build.VERSION.SDK_INT < 34 || manager?.canUseFullScreenIntent() == true
+        if (canFullScreen) builder.setFullScreenIntent(openPending, true)
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == 0
+        ) {
+            runCatching {
+                NotificationManagerCompat.from(this)
+                    .notify(Channels.callNotificationId(callId), builder.build())
+            }
+        }
     }
 
     private fun post(
@@ -132,7 +215,9 @@ class PushService : FirebaseMessagingService() {
             .setAutoCancel(true)
             .setContentIntent(pending)
         if (fullScreen) {
-            builder.setFullScreenIntent(pending, true)
+            val manager = getSystemService(NotificationManager::class.java)
+            val canFullScreen = Build.VERSION.SDK_INT < 34 || manager?.canUseFullScreenIntent() == true
+            if (canFullScreen) builder.setFullScreenIntent(pending, true)
             builder.setCategory(NotificationCompat.CATEGORY_CALL)
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

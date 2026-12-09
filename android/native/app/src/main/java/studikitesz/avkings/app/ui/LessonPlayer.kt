@@ -8,6 +8,7 @@ import android.os.ParcelFileDescriptor
 import android.view.WindowManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -52,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -101,10 +103,12 @@ fun LessonPlayerScreen(batchId: String, lesson: Lesson, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<PlayResult?>(null) }
 
+    // FLAG_SECURE is set app-wide by MainActivity and must never be cleared
+    // here: disposing this screen used to unprotect every other screen.
     DisposableEffect(Unit) {
         val window = (context as? Activity)?.window
         window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        onDispose { window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 
     LaunchedEffect(lesson.id) {
@@ -226,6 +230,8 @@ internal fun VideoLesson(
     }
 
     var fullscreen by remember { mutableStateOf(false) }
+    /** Fullscreen shows ONLY the video until tapped; controls then auto-hide. */
+    var fsControls by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
     var speedMenu by remember { mutableStateOf(false) }
     var speed by remember { mutableStateOf(1f) }
@@ -295,8 +301,20 @@ internal fun VideoLesson(
         }
     }
 
+    // Read in composition so toggling re-applies PlayerView's controller.
+    val showPlayerControls = !fullscreen || fsControls
+
+    LaunchedEffect(fullscreen, fsControls) {
+        if (fullscreen && fsControls) {
+            delay(3_000)
+            fsControls = false
+            showChat = false
+        }
+    }
+
     fun toggleFullscreen() {
         showChat = false
+        fsControls = false
         fullscreen = !fullscreen
     }
 
@@ -321,6 +339,12 @@ internal fun VideoLesson(
                 .background(Color.Black)
                 .pointerInput(Unit) {
                     detectTapGestures(
+                        onTap = {
+                            if (fullscreen) {
+                                fsControls = !fsControls
+                                if (!fsControls) showChat = false
+                            }
+                        },
                         onDoubleTap = { offset ->
                             if (offset.x < size.width / 2) {
                                 player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0))
@@ -342,7 +366,25 @@ internal fun VideoLesson(
                         this.player = player
                     }
                 },
+                update = { view ->
+                    view.useController = showPlayerControls
+                    if (!showPlayerControls) view.hideController()
+                },
             )
+            // While fullscreen controls are hidden the PlayerView controller
+            // is off and may swallow taps, so catch the reveal-tap here.
+            // The layer only exists while hidden, so it never blocks the
+            // real controller once controls are shown.
+            if (fullscreen && !fsControls) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { fsControls = true },
+                )
+            }
             if (buffering) {
                 Box(
                     Modifier
@@ -354,7 +396,7 @@ internal fun VideoLesson(
                     Text("Buffering…", color = Color.White, style = MaterialTheme.typography.labelSmall)
                 }
             }
-            Row(
+            if (showPlayerControls) Row(
                 Modifier
                     .align(Alignment.TopEnd)
                     .padding(8.dp),
@@ -384,7 +426,7 @@ internal fun VideoLesson(
     if (fullscreen) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             video(Modifier.fillMaxSize())
-            if (showChat) {
+            if (showChat && fsControls) {
                 LiveChat(
                     courseId = courseId,
                     contentId = contentId,
@@ -396,7 +438,7 @@ internal fun VideoLesson(
                         .padding(8.dp),
                 )
             }
-            Row(
+            if (fsControls) Row(
                 Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp),
@@ -405,7 +447,7 @@ internal fun VideoLesson(
                 Pill(
                     text = "Close",
                     selected = false,
-                    onClick = { fullscreen = false },
+                    onClick = { toggleFullscreen() },
                 )
                 Pill(
                     text = if (showChat) "Hide chat" else "Chat",
@@ -489,7 +531,7 @@ internal fun VideoLesson(
         } else {
             Column(Modifier.padding(horizontal = Spacing.x4)) {
                 Text(
-                    "Double-tap to jump 10 seconds. Full screen turns the phone to landscape.",
+                    "Double-tap to jump 10 seconds. In full screen, tap the video to show or hide controls.",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.muted,
                 )
@@ -548,7 +590,7 @@ internal fun PdfLesson(
     DisposableEffect(Unit) {
         val window = (context as? Activity)?.window
         window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        onDispose { window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 
     LaunchedEffect(url) {

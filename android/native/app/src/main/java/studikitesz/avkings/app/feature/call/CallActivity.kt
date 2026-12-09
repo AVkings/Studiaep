@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,7 +39,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,31 +48,49 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import org.webrtc.SurfaceViewRenderer
+import studikitesz.avkings.app.feature.push.Channels
 import studikitesz.avkings.app.studi
 import studikitesz.avkings.app.ui.components.bounceClick
 import studikitesz.avkings.app.ui.theme.Spacing
 import studikitesz.avkings.app.ui.theme.Studio
 import studikitesz.avkings.app.ui.theme.StudioTheme
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Voice and video call surface.
  *
- * Outgoing: the caller writes calls/{id} first, then this screen offers.
- * Incoming: this screen shows Accept/Reject, then answers the stored offer.
+ * Outgoing: the caller writes calls/{id} + a call-log chat message first,
+ * then this screen offers. Incoming: this screen shows Accept/Reject (or is
+ * opened already-accepted from the notification's Accept action), then
+ * answers the stored offer. Ending the call updates the chat call-log
+ * message with the outcome/duration so it can be called back from chat.
  */
 class CallActivity : ComponentActivity() {
 
     private val engineState = mutableStateOf<CallEngine?>(null)
+    private val statusState = mutableStateOf("")
     private var callId: String = ""
     private var peerUid: String = ""
     private var peerName: String = ""
     private var peers: List<String> = emptyList()
+    private var threadId: String = ""
+    private var callMessageId: String = ""
     private var video: Boolean = true
     private var incoming: Boolean = false
+    private var autoAccept: Boolean = false
     private var started = false
+
+    @Volatile private var connectedAt: Long = 0L
+    private val ending = AtomicBoolean(false)
+    private val logWritten = AtomicBoolean(false)
+    private var callStateListener: ListenerRegistration? = null
 
     private var callView: FrameLayout? = null
     private var remoteRenderer: SurfaceViewRenderer? = null
@@ -81,22 +99,27 @@ class CallActivity : ComponentActivity() {
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
-        if (result.values.all { it }) startEngine() else finish()
+        if (result.values.all { it }) startEngine() else finishCall()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Call screens carry paid/private content: block screenshots too.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
 
-        callId = intent.getStringExtra(EXTRA_CALL_ID).orEmpty()
-        peerUid = intent.getStringExtra(EXTRA_PEER_UID).orEmpty()
-        peerName = intent.getStringExtra(EXTRA_PEER_NAME).orEmpty()
-        peers = intent.getStringArrayListExtra(EXTRA_PEERS)?.filter { it.isNotBlank() }.orEmpty()
-        video = intent.getBooleanExtra(EXTRA_VIDEO, true)
-        incoming = intent.getBooleanExtra(EXTRA_INCOMING, false)
-
+        readIntent(intent)
         if (callId.isBlank()) {
             finish()
+            return
+        }
+        Channels.cancelCall(this, callId)
+        statusState.value = if (incoming) "Incoming call" else "Calling…"
+
+        // "Decline" action on the incoming-call notification: log the missed
+        // call, tell the caller, and leave without ever opening the UI.
+        if (intent.getBooleanExtra(EXTRA_DECLINE, false)) {
+            declineIncoming()
             return
         }
 
@@ -107,27 +130,175 @@ class CallActivity : ComponentActivity() {
                     peerName = peerName.ifBlank { "Conversation" },
                     video = video,
                     incoming = incoming,
+                    initialAccepted = !incoming || autoAccept,
+                    statusText = statusState.value,
                     engineState = engineState,
                     callView = { ensureCallView() },
                     onAccept = { requestPermissionsAndStart() },
-                    onEnd = {
-                        engineState.value?.hangUp()
-                        finish()
-                    },
+                    onEnd = { finishCall() },
                 )
             }
         }
 
-        if (!incoming) requestPermissionsAndStart()
+        watchRemoteEnd()
+        if (!incoming || autoAccept) requestPermissionsAndStart()
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val nextId = intent.getStringExtra(EXTRA_CALL_ID).orEmpty()
+        // A second call while this screen is up: restart cleanly with the
+        // new extras instead of silently keeping the old call's state.
+        if (nextId.isNotBlank() && nextId != callId && engineState.value == null) {
+            val restart = android.content.Intent(intent).apply {
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                    android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            startActivity(restart)
+            finish()
+        }
     }
 
     override fun onDestroy() {
+        callStateListener?.remove()
+        callStateListener = null
+        // Detach the renderers before releasing them so a renderer is never
+        // released while still attached to the dying window (the old
+        // freeze/crash on hangup).
+        remoteRenderer?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        localRenderer?.let { (it.parent as? ViewGroup)?.removeView(it) }
         engineState.value?.release()
         engineState.value = null
         callView = null
         remoteRenderer = null
         localRenderer = null
         super.onDestroy()
+    }
+
+    private fun readIntent(intent: android.content.Intent) {
+        callId = intent.getStringExtra(EXTRA_CALL_ID).orEmpty()
+        peerUid = intent.getStringExtra(EXTRA_PEER_UID).orEmpty()
+        peerName = intent.getStringExtra(EXTRA_PEER_NAME).orEmpty()
+        peers = intent.getStringArrayListExtra(EXTRA_PEERS)?.filter { it.isNotBlank() }.orEmpty()
+        threadId = intent.getStringExtra(EXTRA_THREAD_ID).orEmpty()
+        callMessageId = intent.getStringExtra(EXTRA_CALL_MESSAGE_ID).orEmpty()
+        video = intent.getBooleanExtra(EXTRA_VIDEO, true)
+        incoming = intent.getBooleanExtra(EXTRA_INCOMING, false)
+        autoAccept = intent.getBooleanExtra(EXTRA_AUTO_ACCEPT, false)
+    }
+
+    /** If the other side cancels/declines before we answer, close this UI. */
+    private fun watchRemoteEnd() {
+        if (!incoming) return
+        callStateListener = FirebaseFirestore.getInstance()
+            .collection("calls").document(callId)
+            .addSnapshotListener { snapshot, _ ->
+                val state = snapshot?.getString("state").orEmpty()
+                if (state == "ended" || state == "declined" || state == "cancelled") {
+                    runOnUiThread { finishCall() }
+                }
+            }
+    }
+
+    private fun declineIncoming() {
+        ending.set(true)
+        Channels.cancelCall(this, callId)
+        val now = System.currentTimeMillis()
+        lifecycleScope.launch {
+            runCatching {
+                FirebaseFirestore.getInstance().collection("calls").document(callId)
+                    .set(mapOf("state" to "declined", "endedAt" to now), SetOptions.merge())
+                    .await()
+            }
+            writeCallLog(
+                state = "missed",
+                text = "Missed ${if (video) "video" else "voice"} call",
+                durationSec = 0,
+            )
+            finish()
+        }
+    }
+
+    /**
+     * Single exit path for End / Decline / permission-denied / remote-end /
+     * engine failure. Guarded so double taps and racing listeners can only
+     * end (and log) the call once.
+     */
+    private fun finishCall() {
+        if (!ending.compareAndSet(false, true)) return
+        Channels.cancelCall(this, callId)
+        val durationSec = if (connectedAt > 0) {
+            ((System.currentTimeMillis() - connectedAt) / 1000).coerceAtLeast(0)
+        } else 0
+        val kindLabel = if (video) "Video" else "Voice"
+        val (state, text) = when {
+            durationSec > 0 -> "ended" to "$kindLabel call · ${format(durationSec.toInt())}"
+            incoming -> "missed" to "Missed ${kindLabel.lowercase()} call"
+            else -> "no_answer" to "$kindLabel call · No answer"
+        }
+        writeCallLog(state, text, durationSec)
+        val engine = engineState.value
+        if (engine != null) {
+            engine.hangUp()
+        } else if (incoming) {
+            runCatching {
+                FirebaseFirestore.getInstance().collection("calls").document(callId)
+                    .set(
+                        mapOf("state" to "declined", "endedAt" to System.currentTimeMillis()),
+                        SetOptions.merge(),
+                    )
+            }
+        }
+        finish()
+    }
+
+    /** Updates the chat call-log entry (and thread preview) exactly once. */
+    private fun writeCallLog(state: String, text: String, durationSec: Long) {
+        if (threadId.isBlank()) return
+        if (!logWritten.compareAndSet(false, true)) return
+        val now = System.currentTimeMillis()
+        val myUid = studi.sessions.read()?.uid.orEmpty()
+        lifecycleScope.launch {
+            runCatching {
+                val db = FirebaseFirestore.getInstance()
+                val thread = db.collection("threads").document(threadId)
+                // The receiving side may not know the message id (it arrives
+                // via push); find the entry the caller wrote by callId.
+                val resolvedId = callMessageId.ifBlank {
+                    thread.collection("messages")
+                        .whereEqualTo("callId", callId)
+                        .limit(1)
+                        .get().await()
+                        .documents.firstOrNull()?.id.orEmpty()
+                }
+                if (resolvedId.isBlank()) return@runCatching
+                thread.collection("messages").document(resolvedId).set(
+                    mapOf(
+                        "kind" to "call",
+                        "type" to "call",
+                        "text" to text,
+                        "state" to state,
+                        "callState" to state,
+                        "durationSec" to durationSec,
+                        "callId" to callId,
+                        "video" to video,
+                        "endedAt" to now,
+                        "at" to now,
+                    ),
+                    SetOptions.merge(),
+                ).await()
+                thread.set(
+                    mapOf(
+                        "lastText" to text,
+                        "lastAt" to now,
+                        "lastBy" to if (incoming) peerUid else myUid,
+                        "lastByName" to if (incoming) peerName else studi.sessions.read()?.displayName.orEmpty(),
+                    ),
+                    SetOptions.merge(),
+                ).await()
+            }
+        }
     }
 
     private fun requestPermissionsAndStart() {
@@ -145,7 +316,7 @@ class CallActivity : ComponentActivity() {
         val container = studi
         val uid = container.sessions.read()?.uid.orEmpty()
         if (uid.isBlank()) {
-            finish()
+            finishCall()
             return
         }
         val root = ensureCallView()
@@ -175,8 +346,23 @@ class CallActivity : ComponentActivity() {
                 isCaller = !incoming,
                 peers = peers.ifEmpty { listOf(peerUid).filter { it.isNotBlank() } },
                 iceServers = ice,
-                onStatus = { },
-                onEnded = { runOnUiThread { finish() } },
+                onStatus = { status ->
+                    runOnUiThread {
+                        statusState.value = status
+                        if (status == "Connected" && connectedAt == 0L) {
+                            connectedAt = System.currentTimeMillis()
+                            // The call was answered: mark it on the call doc.
+                            runCatching {
+                                FirebaseFirestore.getInstance().collection("calls").document(callId)
+                                    .set(mapOf("state" to "answered", "answeredAt" to connectedAt), SetOptions.merge())
+                            }
+                        }
+                        if (status.startsWith("Call failed") || status == "Connection failed") {
+                            finishCall()
+                        }
+                    }
+                },
+                onEnded = { runOnUiThread { finishCall() } },
             )
             engine.attachRenderers(localRenderer, remoteRenderer)
             engine.start()
@@ -198,6 +384,10 @@ class CallActivity : ComponentActivity() {
         const val EXTRA_VIDEO = "video"
         const val EXTRA_INCOMING = "incoming"
         const val EXTRA_PEERS = "peers"
+        const val EXTRA_THREAD_ID = "threadId"
+        const val EXTRA_CALL_MESSAGE_ID = "callMessageId"
+        const val EXTRA_AUTO_ACCEPT = "autoAccept"
+        const val EXTRA_DECLINE = "decline"
 
         fun intent(
             context: Context,
@@ -207,6 +397,10 @@ class CallActivity : ComponentActivity() {
             video: Boolean,
             incoming: Boolean,
             peers: List<String>? = null,
+            threadId: String = "",
+            callMessageId: String = "",
+            autoAccept: Boolean = false,
+            decline: Boolean = false,
         ): android.content.Intent {
             val intent = android.content.Intent(context, CallActivity::class.java)
             intent.putExtra(EXTRA_CALL_ID, callId)
@@ -214,6 +408,10 @@ class CallActivity : ComponentActivity() {
             intent.putExtra(EXTRA_PEER_NAME, peerName)
             intent.putExtra(EXTRA_VIDEO, video)
             intent.putExtra(EXTRA_INCOMING, incoming)
+            intent.putExtra(EXTRA_THREAD_ID, threadId)
+            intent.putExtra(EXTRA_CALL_MESSAGE_ID, callMessageId)
+            intent.putExtra(EXTRA_AUTO_ACCEPT, autoAccept)
+            intent.putExtra(EXTRA_DECLINE, decline)
             if (peers != null) intent.putStringArrayListExtra(EXTRA_PEERS, ArrayList(peers))
             intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             return intent
@@ -226,23 +424,23 @@ private fun CallSurface(
     peerName: String,
     video: Boolean,
     incoming: Boolean,
+    initialAccepted: Boolean,
+    statusText: String,
     engineState: MutableState<CallEngine?>,
     callView: () -> FrameLayout,
     onAccept: () -> Unit,
     onEnd: () -> Unit,
 ) {
     val colors = Studio.colors
-    var accepted by remember { mutableStateOf(!incoming) }
+    var accepted by remember { mutableStateOf(initialAccepted) }
     var muted by remember { mutableStateOf(false) }
     var speaker by remember { mutableStateOf(false) }
     var seconds by remember { mutableStateOf(0) }
-    var status by remember { mutableStateOf(if (incoming) "Incoming call" else "Calling…") }
 
     val engine = engineState.value
 
     LaunchedEffect(accepted, engine) {
         if (!accepted || engine == null) return@LaunchedEffect
-        status = "Connected"
         while (true) {
             delay(1000)
             seconds += 1
@@ -285,7 +483,7 @@ private fun CallSurface(
             Spacer(Modifier.height(Spacing.x2))
             Text(peerName, style = MaterialTheme.typography.headlineMedium, color = colors.ink)
             Text(
-                if (accepted) format(seconds) else status,
+                if (accepted && engine != null) format(seconds) else statusText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.muted,
             )

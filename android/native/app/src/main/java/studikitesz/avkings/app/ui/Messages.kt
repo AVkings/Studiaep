@@ -407,6 +407,7 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
     var draft by remember { mutableStateOf("") }
     var listening by remember { mutableStateOf(true) }
     var names by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val onlineAdmins = rememberOnlineAdmins()
 
     BackHandler { onBack() }
 
@@ -507,7 +508,7 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
         }
     }
 
-    fun startCall() {
+    fun startCall(video: Boolean = true) {
         val myUid = user?.uid.orEmpty()
         if (myUid.isBlank()) return
         val peers = when {
@@ -520,8 +521,12 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
             return
         }
         val group = thread.kind == "group"
-        val callId = "call_" + System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        val callId = "call_$now"
+        val kindLabel = if (video) "Video" else "Voice"
+        val callText = if (group) "Group ${kindLabel.lowercase()} call" else "$kindLabel call"
         scope.launch {
+            // 1) Call document the callee's watcher + push endpoint read.
             runCatching {
                 db().collection("calls").document(callId).set(
                     mapOf(
@@ -530,13 +535,49 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
                         "to" to peers.first(),
                         "toUids" to peers,
                         "group" to group,
+                        "threadId" to thread.id,
                         "title" to if (group) thread.title else (user?.name ?: "Call"),
-                        "video" to true,
+                        "video" to video,
                         "state" to "ringing",
-                        "createdAt" to System.currentTimeMillis(),
+                        "createdAt" to now,
                     )
                 ).await()
             }
+            // 2) Call-log entry in the chat itself; CallActivity rewrites it
+            //    with the outcome (answered duration / missed / no answer)
+            //    and the bubble carries a "Call back" action.
+            val messageId = "${now}_call"
+            runCatching {
+                db().collection("threads").document(thread.id)
+                    .collection("messages").document(messageId)
+                    .set(
+                        mapOf(
+                            "kind" to "call",
+                            "type" to "call",
+                            "text" to callText,
+                            "state" to "ringing",
+                            "callId" to callId,
+                            "video" to video,
+                            "by" to myUid,
+                            "from" to myUid,
+                            "fromName" to (user?.name ?: "Learner"),
+                            "at" to now,
+                        )
+                    ).await()
+                db().collection("threads").document(thread.id).set(
+                    mapOf(
+                        "lastText" to callText,
+                        "lastAt" to now,
+                        "lastBy" to myUid,
+                        "lastByName" to (user?.name ?: "You"),
+                    ),
+                    com.google.firebase.firestore.SetOptions.merge(),
+                ).await()
+            }
+            // 3) Ring the other devices with a full-screen push (best
+            //    effort: the Firestore watcher still covers app-open users).
+            runCatching { container.api.notifyCall(callId, peers, thread.id, video) }
+            // 4) Open the call screen for the caller.
             runCatching {
                 context.startActivity(
                     studikitesz.avkings.app.feature.call.CallActivity.intent(
@@ -544,9 +585,11 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
                         callId = callId,
                         peerUid = peers.first(),
                         peerName = if (group) thread.title else thread.title.ifBlank { "Learner" },
-                        video = true,
+                        video = video,
                         incoming = false,
                         peers = peers,
+                        threadId = thread.id,
+                        callMessageId = messageId,
                     )
                 )
             }.onFailure {
@@ -583,7 +626,11 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
                 Text(
                     when (thread.kind) {
                         "group" -> "${thread.members.size} members · ${if (listening) "Connecting…" else "Live"}"
-                        "support" -> "Private with the team"
+                        "support" -> if (onlineAdmins.isEmpty()) {
+                            "Private with the team"
+                        } else {
+                            onlineAdminLabel(onlineAdmins)
+                        }
                         else -> if (listening) "Connecting…" else "Live"
                     },
                     style = MaterialTheme.typography.labelSmall,
@@ -642,6 +689,14 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
                             color = if (message.mine) colors.inverse.copy(alpha = 0.7f) else colors.muted,
                             modifier = Modifier.align(Alignment.End),
                         )
+                        if (message.isCall && thread.kind != "support") {
+                            Spacer(Modifier.height(Spacing.x2))
+                            Pill(
+                                text = "Call back",
+                                selected = true,
+                                onClick = { startCall(message.callVideo) },
+                            )
+                        }
                     }
                 }
             }

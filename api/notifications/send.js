@@ -52,6 +52,10 @@ function pushPayload(payload) {
     image: payload.image,
     type: payload.kind || 'general',
     super: payload.super === true,
+    // Incoming calls must arrive data-only so Android can post its own
+    // full-screen-intent notification while the app process is dead.
+    call: payload.kind === 'call' || (payload.data && (payload.data.call === true || payload.data.call === 'true')),
+    ttlSeconds: payload.kind === 'call' ? 60 : undefined,
     data: Object.assign({ route: payload.route || '' }, payload.data || {}),
   };
 }

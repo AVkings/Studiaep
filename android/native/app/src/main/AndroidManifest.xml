@@ -66,6 +66,7 @@
 
         <activity
             android:name=".feature.call.CallActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:exported="false"
             android:launchMode="singleTop"
             android:showWhenLocked="true"

@@ -2,6 +2,7 @@ package studikitesz.avkings.app.feature.push
 
 import android.app.Activity
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -33,6 +34,7 @@ class SuperNotificationActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val title = intent.getStringExtra("title").orEmpty().ifBlank { "StudiKitEZ" }
         val body = intent.getStringExtra("body").orEmpty()
         setContent {

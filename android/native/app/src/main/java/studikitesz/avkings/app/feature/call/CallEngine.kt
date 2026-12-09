@@ -70,6 +70,11 @@ class CallEngine(
     private val pendingCandidates = mutableMapOf<String, MutableList<IceCandidate>>()
     private val remoteDescriptionSet = mutableSetOf<String>()
     private val closed = AtomicBoolean(false)
+    /** Guards teardown: release() used to run 2-3x per hangup (hangUp(), the
+     *  Firestore state listener and Activity.onDestroy) and disposing WebRTC
+     *  objects twice crashed the process natively on the second call. */
+    private val released = AtomicBoolean(false)
+    private val releaseLock = Any()
 
     private fun peerObserver(peer: String): PeerConnection.Observer = object : PeerConnection.Observer {
         override fun onSignalingChange(state: PeerConnection.SignalingState?) = Unit
@@ -115,11 +120,13 @@ class CallEngine(
     fun start() {
         if (closed.get()) return
         try {
-            PeerConnectionFactory.initialize(
-                PeerConnectionFactory.InitializationOptions.builder(context)
-                    .setEnableInternalTracer(false)
-                    .createInitializationOptions()
-            )
+            if (!factoryInitialized.getAndSet(true)) {
+                PeerConnectionFactory.initialize(
+                    PeerConnectionFactory.InitializationOptions.builder(context)
+                        .setEnableInternalTracer(false)
+                        .createInitializationOptions()
+                )
+            }
             val egl = EglBase.create()
             eglBase = egl
             localRenderer?.init(egl.eglBaseContext, null)
@@ -206,35 +213,62 @@ class CallEngine(
     fun hangUp() {
         if (!closed.compareAndSet(false, true)) return
         runCatching {
+            // merge: a plain set() would wipe from/to/toUids/createdAt.
             db.collection("calls").document(callId)
-                .set(mapOf("state" to "ended", "endedAt" to System.currentTimeMillis()))
+                .set(
+                    mapOf("state" to "ended", "endedAt" to System.currentTimeMillis()),
+                    com.google.firebase.firestore.SetOptions.merge(),
+                )
         }
         release()
     }
 
+    /**
+     * Idempotent, thread-safe teardown. Safe to call from the hangup button,
+     * the Firestore listener and Activity.onDestroy — only the first wins.
+     * Listeners are removed first so no signalling callback can touch a
+     * half-disposed peer connection, and video sinks are detached before the
+     * tracks/renderers they point at are disposed.
+     */
     fun release() {
+        if (!released.compareAndSet(false, true)) return
         closed.set(true)
-        runCatching { capturer?.stopCapture() }
-        runCatching { capturer?.dispose() }
-        runCatching { textureHelper?.dispose() }
-        runCatching { videoTrack?.dispose() }
-        runCatching { audioTrack?.dispose() }
-        runCatching { videoSource?.dispose() }
-        runCatching { audioSource?.dispose() }
-        connections.values.forEach { connection ->
-            runCatching { connection.close() }
-            runCatching { connection.dispose() }
+        synchronized(releaseLock) {
+            runCatching { signalListener?.remove() }
+            runCatching { stateListener?.remove() }
+            signalListener = null
+            stateListener = null
+            runCatching { capturer?.stopCapture() }
+            runCatching { capturer?.dispose() }
+            connections.values.forEach { connection ->
+                runCatching { connection.close() }
+                runCatching { connection.dispose() }
+            }
+            connections.clear()
+            runCatching { videoTrack?.removeSink(localRenderer) }
+            runCatching { videoTrack?.removeSink(remoteRenderer) }
+            runCatching { remoteRenderer?.let { videoTrack?.removeSink(it) } }
+            runCatching { textureHelper?.dispose() }
+            runCatching { videoTrack?.dispose() }
+            runCatching { audioTrack?.dispose() }
+            runCatching { videoSource?.dispose() }
+            runCatching { audioSource?.dispose() }
+            runCatching { localRenderer?.release() }
+            runCatching { remoteRenderer?.release() }
+            runCatching { factory?.dispose() }
+            runCatching { eglBase?.release() }
+            factory = null
+            eglBase = null
+            capturer = null
+            textureHelper = null
+            videoTrack = null
+            audioTrack = null
+            videoSource = null
+            audioSource = null
+            pendingCandidates.clear()
+            remoteDescriptionSet.clear()
+            runCatching { audioManager?.mode = AudioManager.MODE_NORMAL }
         }
-        connections.clear()
-        runCatching { factory?.dispose() }
-        runCatching { eglBase?.release() }
-        runCatching { localRenderer?.release() }
-        runCatching { remoteRenderer?.release() }
-        signalListener?.remove()
-        stateListener?.remove()
-        signalListener = null
-        stateListener = null
-        audioManager?.mode = AudioManager.MODE_NORMAL
     }
 
     // ---------------------------------------------------------- signalling
@@ -283,8 +317,7 @@ class CallEngine(
         stateListener = db.collection("calls").document(callId)
             .addSnapshotListener { snapshot, _ ->
                 val state = snapshot?.getString("state").orEmpty()
-                if (state == "ended" && !closed.get()) {
-                    closed.set(true)
+                if ((state == "ended" || state == "declined") && closed.compareAndSet(false, true)) {
                     release()
                     onEnded()
                 }
@@ -351,6 +384,8 @@ class CallEngine(
 
     private companion object {
         const val TAG = "CallEngine"
+        /** PeerConnectionFactory.initialize() must run once per process. */
+        val factoryInitialized = AtomicBoolean(false)
     }
 }
 

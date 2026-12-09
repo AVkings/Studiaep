@@ -83,7 +83,7 @@ class Api(private val sessions: SessionStore) {
         val builder = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
-            .header("User-Agent", "StudiKitEZ/27 (Android)")
+            .header("User-Agent", "StudiKitEZ/28 (Android)")
             .header("X-SK-App-Version", APP_VERSION)
 
         if (BuildConfig.APP_API_KEY.isNotBlank()) {
@@ -125,7 +125,7 @@ class Api(private val sessions: SessionStore) {
             val request = Request.Builder()
                 .url(apiBase + "/api/site/boot")
                 .header("Accept", "application/json")
-                .header("User-Agent", "StudiKitEZ/27 (Android)")
+                .header("User-Agent", "StudiKitEZ/28 (Android)")
                 .get()
                 .build()
             client.newCall(request).execute().use { response ->
@@ -206,6 +206,25 @@ class Api(private val sessions: SessionStore) {
         "/api/auth/app-presence",
         "POST",
         JSONObject().put("appVersion", APP_VERSION),
+    )
+
+    /** Admins currently online in the app (name + online flag only). */
+    suspend fun onlineAdmins(): JSONObject = call("/api/auth/app-presence?admins=1")
+
+    /** Rings the recipients of a ringing call with a full-screen push. */
+    suspend fun notifyCall(
+        callId: String,
+        toUids: List<String>,
+        threadId: String = "",
+        video: Boolean = true,
+    ): JSONObject = call(
+        "/api/calls/notify",
+        "POST",
+        JSONObject()
+            .put("callId", callId)
+            .put("toUids", JSONArray(toUids))
+            .put("threadId", threadId)
+            .put("video", video),
     )
 
     suspend fun registerDevice(fcmToken: String): JSONObject = call(
@@ -293,7 +312,7 @@ class Api(private val sessions: SessionStore) {
     }
 
     companion object {
-        const val APP_VERSION = "27"
+        const val APP_VERSION = "28"
         private const val TAG = "StudiKitEZ"
     }
 }
