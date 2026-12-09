@@ -3,6 +3,7 @@ name: Android APK
 on:
   push:
     branches: [v2, main]
+    tags: ["v*"]
     paths:
       - "android/native/**"
       - ".github/workflows/android.yml"
