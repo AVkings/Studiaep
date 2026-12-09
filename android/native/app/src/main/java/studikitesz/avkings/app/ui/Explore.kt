@@ -5,17 +5,27 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import studikitesz.avkings.app.model.Batch
+import studikitesz.avkings.app.model.Lesson
 import studikitesz.avkings.app.model.User
 import studikitesz.avkings.app.ui.components.Pill
 import studikitesz.avkings.app.ui.components.bounceClick
@@ -73,10 +84,7 @@ fun ExploreScreen(user: User?) {
     }
 
     if (open != null) {
-        CourseDetailScreen(
-            batch = open!!,
-            onBack = { open = null },
-        )
+        CourseDetailScreen(batch = open!!, onBack = { open = null })
         return
     }
 
@@ -96,9 +104,7 @@ fun ExploreScreen(user: User?) {
                 placeholder = "Search batches",
             )
             Spacer(Modifier.height(Spacing.x3))
-            androidx.compose.foundation.layout.Row(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.x2)) {
                 Filter.entries.forEach { value ->
                     Pill(
                         text = when (value) {
@@ -168,7 +174,7 @@ fun ExploreScreen(user: User?) {
     }
 }
 
-/** Folder browser for one batch. */
+/** Folder browser for one batch. Provider folders and admin folders mix here. */
 @Composable
 fun CourseDetailScreen(batch: Batch, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -177,23 +183,33 @@ fun CourseDetailScreen(batch: Batch, onBack: () -> Unit) {
 
     var folder by remember { mutableStateOf("0") }
     var trail by remember { mutableStateOf(listOf("Root")) }
-    var lessons by remember { mutableStateOf<List<studikitesz.avkings.app.model.Lesson>>(emptyList()) }
+    var lessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var playing by remember { mutableStateOf<studikitesz.avkings.app.model.Lesson?>(null) }
+    var playing by remember { mutableStateOf<Lesson?>(null) }
+    var reload by remember { mutableStateOf(0) }
 
     BackHandler(enabled = folder != "0") {
         folder = "0"
         trail = listOf("Root")
     }
 
-    LaunchedEffect(folder) {
+    LaunchedEffect(folder, reload) {
         loading = true
         error = null
-        runCatching {
-            studikitesz.avkings.app.model.Lesson.list(container.api.content(batch.id, folder))
-        }.onSuccess { lessons = it }
-            .onFailure { error = it.message ?: "Could not load lessons." }
+        val providerFolder = if (folder.all { it.isDigit() }) folder else null
+        val provider = if (providerFolder != null) {
+            runCatching { Lesson.list(container.api.content(batch.id, providerFolder)) }
+                .getOrElse {
+                    error = it.message ?: "Could not load lessons."
+                    emptyList()
+                }
+        } else {
+            emptyList()
+        }
+        val custom = runCatching { Lesson.customList(container.api.customContent(batch.id, folder)) }
+            .getOrDefault(emptyList())
+        lessons = custom + provider
         loading = false
     }
 
@@ -201,7 +217,10 @@ fun CourseDetailScreen(batch: Batch, onBack: () -> Unit) {
         LessonPlayerScreen(
             batchId = batch.id,
             lesson = playing!!,
-            onBack = { playing = null },
+            onBack = {
+                playing = null
+                reload++
+            },
         )
         return
     }
@@ -226,19 +245,40 @@ fun CourseDetailScreen(batch: Batch, onBack: () -> Unit) {
                     }
                     .padding(bottom = Spacing.x2),
             )
-            Text(batch.title, style = MaterialTheme.typography.headlineSmall, color = colors.ink)
-            Text(
-                trail.joinToString("  /  "),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.muted,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(Radii.button))
+                        .background(colors.divider),
+                ) {
+                    if (batch.thumbnail.isNotBlank()) {
+                        AsyncImage(
+                            model = batch.thumbnail,
+                            contentDescription = batch.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(Spacing.x3))
+                Column(Modifier.weight(1f)) {
+                    Text(batch.title, style = MaterialTheme.typography.headlineSmall, color = colors.ink)
+                    Text(
+                        trail.joinToString("  /  "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.muted,
+                    )
+                }
+            }
+            Spacer(Modifier.height(Spacing.x3))
         }
 
         when {
             loading -> Column(Modifier.padding(Spacing.x4)) {
-                ShimmerCard(height = 56.dp)
+                ShimmerCard(height = 64.dp)
                 Spacer(Modifier.height(Spacing.x2))
-                ShimmerCard(height = 56.dp)
+                ShimmerCard(height = 64.dp)
             }
 
             error != null -> Text(
@@ -248,7 +288,14 @@ fun CourseDetailScreen(batch: Batch, onBack: () -> Unit) {
                 modifier = Modifier.padding(Spacing.x4),
             )
 
-            else -> androidx.compose.foundation.lazy.LazyColumn(
+            lessons.isEmpty() -> Text(
+                "This folder is empty.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.muted,
+                modifier = Modifier.padding(Spacing.x4),
+            )
+
+            else -> LazyColumn(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     start = Spacing.x4,
                     end = Spacing.x4,
@@ -256,9 +303,9 @@ fun CourseDetailScreen(batch: Batch, onBack: () -> Unit) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.x2),
             ) {
-                items(lessons) { lesson ->
+                items(lessons, key = { "${it.custom}_${it.id}" }) { lesson ->
                     StaggeredAppear(lessons.indexOf(lesson).coerceAtLeast(0)) {
-                        Column(
+                        Row(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(Radii.button))
@@ -271,18 +318,55 @@ fun CourseDetailScreen(batch: Batch, onBack: () -> Unit) {
                                         playing = lesson
                                     }
                                 }
-                                .padding(Spacing.x4),
+                                .padding(Spacing.x3),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                lesson.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.ink,
-                            )
-                            Text(
-                                if (lesson.isFolder) "Folder" else "Open lesson",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.muted,
-                            )
+                            Box(
+                                Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(Radii.button))
+                                    .background(colors.divider),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val thumb = lesson.thumbnail.ifBlank { batch.thumbnail }
+                                if (thumb.isNotBlank()) {
+                                    AsyncImage(
+                                        model = thumb,
+                                        contentDescription = lesson.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = when {
+                                            lesson.isFolder -> Icons.Filled.Folder
+                                            lesson.fileType == 1 -> Icons.Filled.PictureAsPdf
+                                            else -> Icons.Filled.PlayCircle
+                                        },
+                                        contentDescription = null,
+                                        tint = colors.muted,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(Spacing.x3))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    lesson.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.ink,
+                                )
+                                Text(
+                                    lesson.subtitle.ifBlank {
+                                        if (lesson.isFolder) "Folder" else "Open lesson"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.muted,
+                                )
+                            }
+                            if (lesson.custom) {
+                                Pill(text = "New", selected = false)
+                            }
                         }
                     }
                 }

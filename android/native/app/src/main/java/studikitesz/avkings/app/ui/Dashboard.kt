@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,12 +23,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,14 +46,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import studikitesz.avkings.app.model.Batch
+import studikitesz.avkings.app.model.LeaderRow
 import studikitesz.avkings.app.model.User
 import studikitesz.avkings.app.model.obj
 import studikitesz.avkings.app.model.str
+import studikitesz.avkings.app.ui.components.EmptyState
 import studikitesz.avkings.app.ui.components.SectionHeader
 import studikitesz.avkings.app.ui.components.StudioCard
 import studikitesz.avkings.app.ui.components.bounceClick
@@ -83,11 +85,22 @@ fun DashboardScreen(
     var loading by remember { mutableStateOf(true) }
     var notices by remember { mutableStateOf<List<Notice>>(emptyList()) }
     var dismissed by remember { mutableStateOf<String?>(null) }
+    var topRanks by remember { mutableStateOf<List<LeaderRow>>(emptyList()) }
+    var openBatch by remember { mutableStateOf<Batch?>(null) }
+    var showRanks by remember { mutableStateOf(false) }
+    var showNotices by remember { mutableStateOf(false) }
 
     LaunchedEffect(user?.uid) {
         loading = true
+        container.prefs.markActive(0)
         runCatching { Batch.list(container.api.batches()) }.onSuccess { batches = it }
         loading = false
+    }
+
+    LaunchedEffect(user?.uid) {
+        if (user == null) return@LaunchedEffect
+        container.prefs.saveWidgetSnapshot(user.name, user.xp, user.streak)
+        runCatching { LeaderRow.list(container.api.leaderboard(5)) }.onSuccess { topRanks = it.take(3) }
     }
 
     LaunchedEffect(user?.uid) {
@@ -109,6 +122,19 @@ fun DashboardScreen(
                     )
                 }
         }.onSuccess { notices = it }
+    }
+
+    if (openBatch != null) {
+        CourseDetailScreen(batch = openBatch!!, onBack = { openBatch = null })
+        return
+    }
+    if (showRanks) {
+        LeaderboardScreen(user = user, onBack = { showRanks = false })
+        return
+    }
+    if (showNotices) {
+        NotificationsScreen(onBack = { showNotices = false })
+        return
     }
 
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -141,7 +167,7 @@ fun DashboardScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(
                         "$greeting, $name",
                         style = MaterialTheme.typography.headlineSmall,
@@ -153,17 +179,30 @@ fun DashboardScreen(
                         color = colors.muted,
                     )
                 }
-                AvatarBubble(user = user, size = 44.dp)
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(colors.surface)
+                        .bounceClick { showNotices = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Notifications,
+                        contentDescription = "Notifications",
+                        tint = colors.ink,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(Spacing.x2))
+                AvatarBubble(user = user, size = 40.dp)
             }
         }
 
         val main = notices.firstOrNull { it.id != dismissed }
         if (main != null) {
             item {
-                StudioCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = null,
-                ) {
+                StudioCard(modifier = Modifier.fillMaxWidth(), onClick = null) {
                     Row(verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -205,7 +244,7 @@ fun DashboardScreen(
             )
         }
 
-        item { WeekStrip(streak = user?.streak ?: 0) }
+        item { ActivityStrip() }
 
         item {
             SectionHeader(
@@ -220,10 +259,57 @@ fun DashboardScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.x3)) {
                     items(3) { ShimmerCard(height = 128.dp, width = 168.dp) }
                 }
+            } else if (enrolled.isEmpty()) {
+                EmptyState("No batches yet", "Open Explore and pick your exam track.")
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.x3)) {
                     itemsIndexed(enrolled.take(12)) { index, batch ->
-                        StaggeredAppear(index) { BatchTile(batch) }
+                        StaggeredAppear(index) {
+                            BatchTile(batch) { openBatch = batch }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionHeader(
+                title = "Leaderboard",
+                trailing = "See all",
+                onTrailing = { showRanks = true },
+            )
+        }
+
+        item {
+            StudioCard(Modifier.fillMaxWidth()) {
+                if (topRanks.isEmpty()) {
+                    Text(
+                        "Ranks appear after the first week of XP.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                } else {
+                    topRanks.forEachIndexed { index, row ->
+                        if (index > 0) Spacer(Modifier.height(Spacing.x2))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${index + 1}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.muted,
+                                modifier = Modifier.width(28.dp),
+                            )
+                            Text(
+                                row.name.ifBlank { "Learner" },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.ink,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "${row.xp} XP",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.muted,
+                            )
+                        }
                     }
                 }
             }
@@ -234,13 +320,14 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun BatchTile(batch: Batch) {
+private fun BatchTile(batch: Batch, onClick: () -> Unit) {
     val colors = Studio.colors
     Column(
         Modifier
             .width(168.dp)
             .clip(RoundedCornerShape(Radii.card))
-            .background(colors.surface),
+            .background(colors.surface)
+            .bounceClick(onClick = onClick),
     ) {
         Box(
             Modifier
@@ -257,13 +344,19 @@ private fun BatchTile(batch: Batch) {
                 )
             }
         }
-        Text(
-            batch.title,
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.ink,
-            maxLines = 2,
-            modifier = Modifier.padding(Spacing.x3),
-        )
+        Column(Modifier.padding(Spacing.x3)) {
+            Text(
+                batch.title,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.ink,
+                maxLines = 2,
+            )
+            Text(
+                "Open course",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.muted,
+            )
+        }
     }
 }
 
@@ -338,37 +431,61 @@ private fun ProgressCard(xp: Int, goal: Int, streak: Int) {
     }
 }
 
+/** Seven-day activity track kept on the device. */
 @Composable
-private fun WeekStrip(streak: Int) {
+private fun ActivityStrip() {
+    val context = LocalContext.current
+    val container = remember { context.studi }
     val colors = Studio.colors
     val labels = listOf("M", "T", "W", "T", "F", "S", "S")
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
-    ) {
-        labels.forEachIndexed { index, label ->
-            val fromEnd = 6 - index
-            val done = streak > fromEnd && streak > 0
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(Radii.button))
-                    .background(if (done) colors.ink else colors.surface)
-                    .padding(vertical = Spacing.x2),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (done) colors.inverse else colors.muted,
-                )
-                Spacer(Modifier.height(4.dp))
-                Box(
+    val today = Calendar.getInstance()
+    val active = container.prefs.activityDays()
+
+    Column {
+        Text(
+            "This week",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.muted,
+        )
+        Spacer(Modifier.height(Spacing.x2))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
+        ) {
+            labels.forEachIndexed { index, label ->
+                val offset = index - 6
+                val day = container.prefs.dayKey(offset)
+                val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
+                val done = active.contains(day)
+                val minutes = container.prefs.minutesOn(day)
+                Column(
                     Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(if (done) colors.inverse else colors.divider),
-                )
+                        .weight(1f)
+                        .clip(RoundedCornerShape(Radii.button))
+                        .background(if (done) colors.ink else colors.surface)
+                        .padding(vertical = Spacing.x2),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        labels[cal.get(Calendar.DAY_OF_WEEK) - 1],
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (done) colors.inverse else colors.muted,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (done) colors.inverse else colors.divider),
+                    )
+                    if (minutes > 0) {
+                        Text(
+                            "${minutes}m",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (done) colors.inverse else colors.muted,
+                        )
+                    }
+                }
             }
         }
     }

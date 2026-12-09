@@ -39,6 +39,17 @@
   @media (max-width:899px){ .msg-layout.chat-full .chat-scroll { min-height:0; } }
   /* bigger readable community on mobile */
   @media (max-width:640px){ .chat-scroll { min-height:55vh; } .chat-compose{ position:sticky; bottom:0; background:var(--surface); padding-top:.4rem; } }
+  /* website video call */
+  .call-overlay{position:fixed;inset:0;z-index:220;background:#000;color:#fff;display:none;overflow:hidden}
+  .call-overlay.on{display:block}
+  .call-overlay #call-remote{width:100%;height:100%;object-fit:cover;background:#000}
+  .call-overlay #call-local{position:absolute;right:1rem;top:5rem;width:min(30vw,180px);border-radius:14px;border:1px solid rgba(255,255,255,.4);object-fit:cover}
+  .call-meta{position:absolute;left:1rem;top:1rem;display:flex;flex-direction:column;gap:.2rem;text-shadow:0 1px 3px #000}
+  .call-meta b{font-size:1.05rem}
+  .call-meta span{font-size:.78rem;opacity:.8}
+  .call-controls{position:absolute;left:0;right:0;bottom:1.4rem;display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap}
+  .call-controls .btn{min-width:104px}
+  .call-note{position:absolute;left:1rem;right:1rem;bottom:5.4rem;text-align:center;font-size:.7rem;opacity:.65}
 </style>
 <script src="assets/js/seo.js"></script>
 </head>
@@ -99,6 +110,7 @@
         <div class="conv-ava" id="chat-ava">C</div>
         <div style="flex:1;min-width:0"><b id="chat-title">Community room</b><span id="chat-sub">Everyone can talk here</span></div>
         <span class="post-badge" id="chat-badge" style="display:none">Admin</span>
+        <button class="btn btn-secondary btn-sm" id="chat-call" type="button" style="display:none;margin-left:.4rem">Call</button>
         <button class="btn btn-secondary btn-sm chat-full-btn" id="chat-full" type="button" aria-label="Toggle full screen chat" title="Full screen">⤢</button>
       </div>
       <div class="chat-scroll" id="msgs" aria-live="polite"></div>
@@ -116,6 +128,17 @@
   <a href="dashboard.html" style="font-size:.82rem">Dashboard</a>
 </div></footer>
 
+<div class="call-overlay" id="call-overlay">
+  <video id="call-remote" autoplay playsinline></video>
+  <video id="call-local" autoplay playsinline muted></video>
+  <div class="call-meta"><b id="call-peer">Call</b><span id="call-status">Connecting…</span></div>
+  <p class="call-note">Calls use the same Firestore room as the app. Accept only people you know.</p>
+  <div class="call-controls">
+    <button class="btn btn-primary" id="call-accept" type="button" style="display:none">Accept</button>
+    <button class="btn btn-secondary" id="call-mute" type="button">Mute</button>
+    <button class="btn btn-danger" id="call-hang" type="button">End call</button>
+  </div>
+</div>
 <div id="toast-root" aria-live="polite"></div>
 <script src="assets/js/config.js"></script>
 <script src="assets/js/api.js"></script>
@@ -139,6 +162,7 @@
     openThread("community");
     loadThreads();
     fb.watchInbox(user.uid, renderInbox);
+    watchCalls();
     document.getElementById("support-admin").style.display = isAdmin ? "block" : "none";
     if (isAdmin) loadSupportInbox();
   }).catch(function () { ui.load(false); });
@@ -199,6 +223,10 @@
       ? "Private support chat. Share screenshots or describe the issue."
       : (id === "community" ? "Be kind. Messages are visible to everyone in this room." : "Direct message — only the two of you can read it.");
     document.getElementById("chat-badge").style.display = isSupport ? "inline-flex" : "none";
+    var callBtn = document.getElementById("chat-call");
+    var callPeer = String(id).split("__").filter(function (x) { return x && x !== user.uid; })[0] || "";
+    callBtn.style.display = (id === "community" || isSupport || !callPeer) ? "none" : "inline-flex";
+    callBtn.onclick = function () { startCall(callPeer, title); };
     document.querySelectorAll("[data-thread]").forEach(function (b) {
       var bid = b.getAttribute("data-thread");
       b.classList.toggle("on", bid === id || (bid === "support" && isSupport));
@@ -235,7 +263,199 @@
   }
   document.getElementById("msg-send").addEventListener("click", send);
   document.getElementById("msg-input").addEventListener("keydown", function (e) { if (e.key === "Enter") send(); });
-  window.addEventListener("pagehide", function () { if (off) off(); });
+  window.addEventListener("pagehide", function () { if (off) off(); leaveCall(false); });
+
+  /* ---------------- website ↔ mobile video call (WebRTC + Firestore) ---------------- */
+  var callUi = { callId: "", peer: "", name: "", caller: false, pc: null, local: null, ready: false, queue: [], unsubs: [], muted: false };
+  var incomingCall = null, callHandled = {}, callsUnsub = null;
+
+  function callLib() {
+    var raw = fb.raw();
+    return { f: raw.S._fs, db: raw.S.sDb };
+  }
+  function callEl(id) { return document.getElementById(id); }
+  function setCallStatus(text) { var el = callEl("call-status"); if (el) el.textContent = text; }
+  function showCallOverlay(name, status, incoming) {
+    callEl("call-peer").textContent = name || "Learner";
+    setCallStatus(status || "Connecting…");
+    callEl("call-accept").style.display = incoming ? "inline-flex" : "none";
+    callEl("call-overlay").classList.add("on");
+  }
+
+  function watchCalls() {
+    if (!user) return;
+    try {
+      var lib = callLib(), f = lib.f, db = lib.db;
+      if (callsUnsub) { try { callsUnsub(); } catch (e) {} }
+      callsUnsub = f.onSnapshot(
+        f.query(f.collection(db, "calls"), f.where("to", "==", user.uid)),
+        function (snap) {
+          snap.forEach(function (doc) {
+            var c = doc.data() || {};
+            if (c.from === user.uid || callHandled[doc.id]) return;
+            if (c.state !== "ringing") return;
+            if (Date.now() - (Number(c.createdAt) || 0) > 45000) return;
+            if (callEl("call-overlay").classList.contains("on")) return;
+            callHandled[doc.id] = true;
+            incomingCall = { id: doc.id, from: c.from, name: c.fromName || c.title || "Learner" };
+            showCallOverlay(incomingCall.name, "Incoming video call", true);
+          });
+        }
+      );
+    } catch (e) {}
+  }
+
+  async function startCall(peerUid, name) {
+    if (!peerUid || !user) return;
+    try {
+      var lib = callLib(), f = lib.f, db = lib.db;
+      var callId = "call_" + Date.now();
+      await f.setDoc(f.doc(db, "calls", callId), {
+        from: user.uid, fromName: user.displayName || "Learner", to: peerUid, toUids: [peerUid],
+        group: false, title: name || "Learner", video: true, state: "ringing", createdAt: Date.now()
+      });
+      joinCall(callId, peerUid, name || "Learner", true);
+    } catch (e) {
+      ui.toast("Call failed", e && e.message ? e.message : "Could not start the call");
+    }
+  }
+
+  function sendCallSignal(type, payload, to) {
+    if (!callUi.callId || !user) return;
+    try {
+      var lib = callLib();
+      lib.f.addDoc(lib.f.collection(lib.db, "calls", callUi.callId, "signals"), {
+        type: type, payload: payload, from: user.uid, to: to, at: Date.now()
+      });
+    } catch (e) {}
+  }
+
+  async function joinCall(callId, peerUid, name, isCaller) {
+    if (!user) return;
+    if (callUi.pc) leaveCall(false);
+    callUi = { callId: callId, peer: peerUid, name: name, caller: isCaller, pc: null, local: null, ready: false, queue: [], unsubs: [], muted: false };
+    showCallOverlay(name, isCaller ? "Calling…" : "Connecting…", false);
+    try {
+      callUi.local = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    } catch (e) {
+      setCallStatus("Camera or microphone is blocked");
+      return;
+    }
+    callEl("call-local").srcObject = callUi.local;
+    var pc = new RTCPeerConnection({
+      iceServers: [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:stun1.l.google.com:19302" }
+      ]
+    });
+    callUi.pc = pc;
+    callUi.local.getTracks().forEach(function (track) { pc.addTrack(track, callUi.local); });
+    pc.ontrack = function (event) {
+      callEl("call-remote").srcObject = event.streams[0];
+      var play = callEl("call-remote").play();
+      if (play && play.catch) play.catch(function () {});
+      setCallStatus("Connected");
+    };
+    pc.onicecandidate = function (event) {
+      if (event.candidate) sendCallSignal("candidate", event.candidate.candidate, peerUid);
+    };
+
+    try {
+      var lib = callLib(), f = lib.f, db = lib.db;
+      var signalOff = f.onSnapshot(
+        f.query(f.collection(db, "calls", callId, "signals"), f.orderBy("at", "asc")),
+        function (snap) {
+          snap.forEach(function (doc) {
+            var s = doc.data() || {};
+            if (s.from === user.uid) return;
+            if (s.to && s.to !== user.uid) return;
+            handleCallSignal(s);
+          });
+        }
+      );
+      var docOff = f.onSnapshot(f.doc(db, "calls", callId), function (doc) {
+        var c = doc.data() || {};
+        if (c.state === "ended" && callUi.callId) leaveCall(false);
+      });
+      callUi.unsubs.push(signalOff, docOff);
+    } catch (e) {}
+
+    if (isCaller) {
+      try {
+        var offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        sendCallSignal("offer", offer.sdp, peerUid);
+      } catch (e) { setCallStatus("Could not start the call"); }
+    }
+  }
+
+  async function handleCallSignal(signal) {
+    var pc = callUi.pc;
+    if (!pc) return;
+    try {
+      if (signal.type === "offer" && !callUi.caller) {
+        await pc.setRemoteDescription({ type: "offer", sdp: signal.payload });
+        callUi.ready = true;
+        await flushCallCandidates();
+        var answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        sendCallSignal("answer", answer.sdp, signal.from);
+        setCallStatus("Connecting…");
+      } else if (signal.type === "answer" && callUi.caller) {
+        await pc.setRemoteDescription({ type: "answer", sdp: signal.payload });
+        callUi.ready = true;
+        await flushCallCandidates();
+        setCallStatus("Connecting…");
+      } else if (signal.type === "candidate") {
+        var candidate = { candidate: signal.payload, sdpMid: "0", sdpMLineIndex: 0 };
+        if (callUi.ready) { await pc.addIceCandidate(candidate).catch(function () {}); }
+        else callUi.queue.push(candidate);
+      }
+    } catch (e) {}
+  }
+
+  async function flushCallCandidates() {
+    var pc = callUi.pc;
+    if (!pc) return;
+    for (var i = 0; i < callUi.queue.length; i++) {
+      await pc.addIceCandidate(callUi.queue[i]).catch(function () {});
+    }
+    callUi.queue = [];
+  }
+
+  function leaveCall(tellRoom) {
+    var callId = callUi.callId || (incomingCall && incomingCall.id) || "";
+    if (tellRoom !== false && callId && user) {
+      try {
+        var lib = callLib();
+        lib.f.setDoc(lib.f.doc(lib.db, "calls", callId), { state: "ended", endedAt: Date.now() }, { merge: true });
+      } catch (e) {}
+    }
+    if (callUi.local) {
+      try { callUi.local.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    }
+    if (callUi.pc) { try { callUi.pc.close(); } catch (e) {} }
+    callUi.unsubs.forEach(function (offFn) { try { offFn(); } catch (e) {} });
+    callUi = { callId: "", peer: "", name: "", caller: false, pc: null, local: null, ready: false, queue: [], unsubs: [], muted: false };
+    incomingCall = null;
+    callEl("call-overlay").classList.remove("on");
+    callEl("call-local").srcObject = null;
+    callEl("call-remote").srcObject = null;
+    callEl("call-accept").style.display = "none";
+  }
+
+  callEl("call-accept").addEventListener("click", function () {
+    if (!incomingCall) return;
+    var call = incomingCall;
+    incomingCall = null;
+    joinCall(call.id, call.from, call.name, false);
+  });
+  callEl("call-hang").addEventListener("click", function () { leaveCall(true); });
+  callEl("call-mute").addEventListener("click", function () {
+    callUi.muted = !callUi.muted;
+    if (callUi.local) callUi.local.getAudioTracks().forEach(function (t) { t.enabled = !callUi.muted; });
+    this.textContent = callUi.muted ? "Unmute" : "Mute";
+  });
 
   function convButton(id, name, last, at, extra) {
     var b = document.createElement("button");

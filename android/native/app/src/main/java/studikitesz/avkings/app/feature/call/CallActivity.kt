@@ -69,6 +69,7 @@ class CallActivity : ComponentActivity() {
     private var callId: String = ""
     private var peerUid: String = ""
     private var peerName: String = ""
+    private var peers: List<String> = emptyList()
     private var video: Boolean = true
     private var incoming: Boolean = false
     private var started = false
@@ -90,6 +91,7 @@ class CallActivity : ComponentActivity() {
         callId = intent.getStringExtra(EXTRA_CALL_ID).orEmpty()
         peerUid = intent.getStringExtra(EXTRA_PEER_UID).orEmpty()
         peerName = intent.getStringExtra(EXTRA_PEER_NAME).orEmpty()
+        peers = intent.getStringArrayListExtra(EXTRA_PEERS)?.filter { it.isNotBlank() }.orEmpty()
         video = intent.getBooleanExtra(EXTRA_VIDEO, true)
         incoming = intent.getBooleanExtra(EXTRA_INCOMING, false)
 
@@ -171,6 +173,7 @@ class CallActivity : ComponentActivity() {
                 myUid = uid,
                 video = video,
                 isCaller = !incoming,
+                peers = peers.ifEmpty { listOf(peerUid).filter { it.isNotBlank() } },
                 iceServers = ice,
                 onStatus = { },
                 onEnded = { runOnUiThread { finish() } },
@@ -194,6 +197,7 @@ class CallActivity : ComponentActivity() {
         const val EXTRA_PEER_NAME = "peer"
         const val EXTRA_VIDEO = "video"
         const val EXTRA_INCOMING = "incoming"
+        const val EXTRA_PEERS = "peers"
 
         fun intent(
             context: Context,
@@ -202,6 +206,7 @@ class CallActivity : ComponentActivity() {
             peerName: String,
             video: Boolean,
             incoming: Boolean,
+            peers: List<String>? = null,
         ): android.content.Intent {
             val intent = android.content.Intent(context, CallActivity::class.java)
             intent.putExtra(EXTRA_CALL_ID, callId)
@@ -209,6 +214,7 @@ class CallActivity : ComponentActivity() {
             intent.putExtra(EXTRA_PEER_NAME, peerName)
             intent.putExtra(EXTRA_VIDEO, video)
             intent.putExtra(EXTRA_INCOMING, incoming)
+            if (peers != null) intent.putStringArrayListExtra(EXTRA_PEERS, ArrayList(peers))
             intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             return intent
         }

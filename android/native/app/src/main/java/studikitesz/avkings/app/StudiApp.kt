@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** Deep link payload from /app-auth. */
 data class AuthLink(val code: String, val state: String)
 
+/** Result of a screen-capture attempt, reported by MainActivity. */
+data class SecurityAlert(val strikes: Int, val banned: Boolean, val reason: String)
+
 class Container(context: Context) {
     val prefs = UiPrefs(context)
     val sessions = SessionStore(context)
@@ -19,6 +22,7 @@ class Container(context: Context) {
 
     val authLink = MutableStateFlow<AuthLink?>(null)
     val banner = MutableStateFlow<String?>(null)
+    val securityAlert = MutableStateFlow<SecurityAlert?>(null)
 }
 
 class StudiApp : Application() {

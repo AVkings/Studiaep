@@ -21,10 +21,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,7 +35,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.json.JSONObject
 import studikitesz.avkings.app.core.Themes
+import studikitesz.avkings.app.model.NameEffect
 import studikitesz.avkings.app.model.User
 import studikitesz.avkings.app.ui.components.Pill
 import studikitesz.avkings.app.ui.components.SectionHeader
@@ -43,6 +47,7 @@ import studikitesz.avkings.app.ui.theme.Radii
 import studikitesz.avkings.app.ui.theme.Spacing
 import studikitesz.avkings.app.ui.theme.Studio
 import studikitesz.avkings.app.studi
+import kotlinx.coroutines.launch
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -50,8 +55,46 @@ fun ProfileScreen(user: User?, onSignOut: () -> Unit) {
     val context = LocalContext.current
     val container = remember { context.studi }
     val colors = Studio.colors
+    val scope = rememberCoroutineScope()
     val themeId by container.prefs.themeId.collectAsState()
+    val pack by container.prefs.premiumPack.collectAsState()
     var showThemes by remember { mutableStateOf(false) }
+    var edit by remember { mutableStateOf(false) }
+    var effects by remember { mutableStateOf<List<NameEffect>>(emptyList()) }
+    var showEffects by remember { mutableStateOf(false) }
+    var showRanks by remember { mutableStateOf(false) }
+    var showNotices by remember { mutableStateOf(false) }
+    var showDownloads by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        runCatching { NameEffect.list(container.api.design()) }.onSuccess { effects = it }
+    }
+
+    if (showRanks) {
+        LeaderboardScreen(user = user, onBack = { showRanks = false })
+        return
+    }
+    if (showNotices) {
+        NotificationsScreen(onBack = { showNotices = false })
+        return
+    }
+    if (showDownloads) {
+        DownloadsScreen(onBack = { showDownloads = false })
+        return
+    }
+    if (edit) {
+        EditProfileDialog(
+            user = user,
+            onDismiss = { edit = false },
+            onSaved = onSignOut,
+        )
+    }
+
+    val premium = user?.premium == true || user?.isAdmin == true
+    val activeEffect = effects.firstOrNull { it.id == user?.profileEffect }
+    val nameColor = runCatching {
+        if (activeEffect?.startColor?.startsWith("#") == true) Color(android.graphics.Color.parseColor(activeEffect.startColor)) else colors.ink
+    }.getOrDefault(colors.ink)
 
     Column(
         Modifier
@@ -63,34 +106,159 @@ fun ProfileScreen(user: User?, onSignOut: () -> Unit) {
     ) {
         Spacer(Modifier.height(Spacing.x3))
         Text("Profile", style = MaterialTheme.typography.headlineMedium, color = colors.ink)
-        Spacer(Modifier.height(Spacing.x4))
+        Spacer(Modifier.height(Spacing.x3))
+
+        if (pack == "manga") {
+            MangaBanner(height = 84)
+            Spacer(Modifier.height(Spacing.x3))
+        }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             AvatarBubble(user = user, size = 72.dp)
-            Column(Modifier.padding(start = Spacing.x4)) {
+            Column(Modifier.padding(start = Spacing.x4).weight(1f)) {
                 Text(
                     user?.name?.ifBlank { "Learner" } ?: "Learner",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    color = colors.ink,
+                    color = nameColor,
                 )
                 Text(
                     ("@" + (user?.username ?: "")).ifBlank { user?.email.orEmpty() },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted,
                 )
-                if (user?.premium == true || user?.isAdmin == true) {
+                if (premium) {
                     Spacer(Modifier.height(Spacing.x1))
                     Pill(text = if (user?.isAdmin == true) "Admin" else "Premium", selected = true)
                 }
             }
+            Text(
+                "Edit",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.ink,
+                modifier = Modifier.bounceClick { edit = true }.padding(Spacing.x2),
+            )
+        }
+
+        if (!user?.bio.isNullOrBlank()) {
+            Spacer(Modifier.height(Spacing.x2))
+            Text(
+                user?.bio.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+            )
         }
 
         Spacer(Modifier.height(Spacing.x4))
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.x2)) {
             StatTile("XP", (user?.xp ?: 0).toString(), Modifier.weight(1f))
             StatTile("Streak", "${user?.streak ?: 0}d", Modifier.weight(1f))
-            StatTile("Batches", (user?.batches?.size ?: 0).toString(), Modifier.weight(1f))
+            StatTile("Strikes", "${user?.strikes ?: 0}/3", Modifier.weight(1f))
+        }
+
+        Spacer(Modifier.height(Spacing.x4))
+        SectionHeader(
+            title = "Appearance packs",
+            trailing = if (premium) "All unlocked" else "3 free",
+        )
+        Spacer(Modifier.height(Spacing.x2))
+        StudioCard(Modifier.fillMaxWidth()) {
+            Text(
+                "The first three packs are free. Manga, 3D, Bubble and Pixar need Premium. " +
+                    "The main screens stay black and white.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+            )
+            Spacer(Modifier.height(Spacing.x3))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
+                verticalArrangement = Arrangement.spacedBy(Spacing.x2),
+            ) {
+                val packs = listOf(
+                    "mono" to "Mono",
+                    "paper" to "Paper",
+                    "noir" to "Noir",
+                    "manga" to "Manga",
+                    "3d" to "3D",
+                    "bubble" to "Bubble",
+                    "pixar" to "Pixar",
+                )
+                packs.forEachIndexed { index, entry ->
+                    val locked = index >= 3 && !premium
+                    Pill(
+                        text = entry.second + if (locked) " · premium" else "",
+                        selected = pack == entry.first,
+                        onClick = {
+                            if (locked) {
+                                container.banner.value = "This pack is for Premium members."
+                            } else {
+                                container.prefs.setPremiumPack(entry.first)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        if (effects.isNotEmpty()) {
+            Spacer(Modifier.height(Spacing.x4))
+            SectionHeader(
+                title = "Name effects",
+                trailing = if (showEffects) "Hide" else "Choose",
+                onTrailing = { showEffects = !showEffects },
+            )
+            Spacer(Modifier.height(Spacing.x2))
+            StudioCard(Modifier.fillMaxWidth()) {
+                Text(
+                    "The top 3 effects are free. The rest are for Premium members.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+                if (showEffects) {
+                    Spacer(Modifier.height(Spacing.x2))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.x2),
+                    ) {
+                        effects.forEachIndexed { index, effect ->
+                            val locked = index >= 3 && !premium
+                            val selected = user?.profileEffect == effect.id
+                            val tint = runCatching {
+                                Color(android.graphics.Color.parseColor(effect.startColor))
+                            }.getOrDefault(colors.ink)
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(Radii.pill))
+                                    .background(if (selected) colors.ink else colors.surface)
+                                    .border(1.dp, colors.divider, RoundedCornerShape(Radii.pill))
+                                    .bounceClick {
+                                        if (locked) {
+                                            container.banner.value = "This effect is for Premium members."
+                                        } else {
+                                            scope.launch {
+                                                runCatching {
+                                                    container.api.customize(
+                                                        JSONObject().put("profileEffect", effect.id)
+                                                    )
+                                                }.onSuccess { onSignOut() }
+                                                    .onFailure { container.banner.value = it.message ?: "Could not save." }
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(10.dp).clip(CircleShape).background(tint))
+                                Text(
+                                    "  ${effect.name}" + if (locked) " · premium" else "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) colors.inverse else colors.ink,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(Spacing.x4))
@@ -142,41 +310,55 @@ fun ProfileScreen(user: User?, onSignOut: () -> Unit) {
         }
 
         Spacer(Modifier.height(Spacing.x4))
-        SectionHeader(title = "Premium packs", trailing = if (user?.premium == true) "Unlocked" else "Locked")
+        SectionHeader(title = "Your account")
         Spacer(Modifier.height(Spacing.x2))
         StudioCard(Modifier.fillMaxWidth()) {
-            Text(
-                "Art packs change your profile banner, avatar frame, name effect and app icon. " +
-                    "The main screens stay monochrome.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.muted,
-            )
-            Spacer(Modifier.height(Spacing.x3))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
-                verticalArrangement = Arrangement.spacedBy(Spacing.x2),
-            ) {
-                listOf("3D", "Anime", "Manga", "Pixar", "Avengers").forEach { pack ->
-                    Pill(
-                        text = if (user?.premium == true) pack else "$pack · premium",
-                        selected = false,
-                        onClick = {},
-                    )
+            LinkRow("Leaderboard", "See your rank") { showRanks = true }
+            LinkRow("Notifications", "Admin and system messages") { showNotices = true }
+            LinkRow("Downloads", "Saved inside the app") { showDownloads = true }
+            LinkRow("Join Telegram", "Get updates from the bot") { openTelegram(context) }
+            if (user?.isAdmin == true) {
+                LinkRow("Admin panel", "Open on the website") {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("${container.api.siteBase}/admin.html"),
+                            )
+                        )
+                    }
                 }
             }
-        }
-
-        Spacer(Modifier.height(Spacing.x4))
-        SectionHeader(title = "Account")
-        Spacer(Modifier.height(Spacing.x2))
-        StudioCard(Modifier.fillMaxWidth()) {
+            Spacer(Modifier.height(Spacing.x2))
             InfoRow("Strikes", "${user?.strikes ?: 0} of 3")
             InfoRow("Sign-in", user?.email?.ifBlank { user?.mobile.orEmpty() } ?: "—")
             InfoRow("Role", user?.role?.replaceFirstChar { it.uppercase() } ?: "Learner")
-            if (user?.isAdmin == true) {
-                InfoRow("Admin panel", "Open on the website")
+            InfoRow("Downloads", "Only in the app")
+        }
+
+        Spacer(Modifier.height(Spacing.x4))
+        StudioCard(Modifier.fillMaxWidth()) {
+            Text(
+                "Join the Telegram bot for lesson alerts, updates and support.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+            )
+            Spacer(Modifier.height(Spacing.x2))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Radii.button))
+                    .background(colors.ink)
+                    .bounceClick { openTelegram(context) }
+                    .padding(vertical = Spacing.x3),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Open @Studikitesbot",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.inverse,
+                )
             }
-            InfoRow("Downloads", "Manage in the player")
         }
 
         Spacer(Modifier.height(Spacing.x4))
@@ -198,6 +380,26 @@ fun ProfileScreen(user: User?, onSignOut: () -> Unit) {
 
         Spacer(Modifier.height(Spacing.x8))
     }
+}
+
+@Composable
+private fun LinkRow(label: String, hint: String, onClick: () -> Unit) {
+    val colors = Studio.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radii.button))
+            .bounceClick(onClick = onClick)
+            .padding(vertical = Spacing.x2, horizontal = Spacing.x1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.titleSmall, color = colors.ink)
+            Text(hint, style = MaterialTheme.typography.labelSmall, color = colors.muted)
+        }
+        Text("Open", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+    }
+    Spacer(Modifier.height(Spacing.x1))
 }
 
 @Composable

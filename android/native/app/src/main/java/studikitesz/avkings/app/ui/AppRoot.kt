@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,14 +34,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import studikitesz.avkings.app.BuildConfig
+import studikitesz.avkings.app.feature.call.CallActivity
 import studikitesz.avkings.app.model.User
 import studikitesz.avkings.app.ui.components.PrimaryButton
 import studikitesz.avkings.app.ui.theme.Spacing
 import studikitesz.avkings.app.ui.theme.Studio
 import studikitesz.avkings.app.studi
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Query
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+
+private data class RequiredUpdate(
+    val versionName: String,
+    val versionCode: Int,
+    val url: String,
+    val notes: String,
+)
 
 private enum class Phase { Splash, Auth, Onboarding, Main, Blocked }
+
+private const val TOUR_VERSION = 2
 
 @Composable
 fun AppRoot() {
@@ -48,11 +65,15 @@ fun AppRoot() {
     val container = remember { context.studi }
     val scope = rememberCoroutineScope()
     val usbOn by container.prefs.usbFlag.collectAsState()
+    val securityAlert by container.securityAlert.collectAsState()
 
     var phase by remember { mutableStateOf(Phase.Splash) }
     var user by remember { mutableStateOf<User?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var showUsb by remember { mutableStateOf(false) }
+    var showTour by remember { mutableStateOf(false) }
+    var showTelegram by remember { mutableStateOf(false) }
+    var requiredUpdate by remember { mutableStateOf<RequiredUpdate?>(null) }
 
     suspend fun loadUser(): User? {
         val response = runCatching { container.api.me() }
@@ -106,6 +127,57 @@ fun AppRoot() {
         showUsb = usbOn && phase == Phase.Main
     }
 
+    // A live heartbeat keeps the admin "active now" list correct.
+    LaunchedEffect(phase, user?.uid) {
+        if (phase != Phase.Main || user == null) return@LaunchedEffect
+        while (true) {
+            runCatching { container.api.presence() }
+            delay(60_000)
+        }
+    }
+
+    // A published higher version blocks the app until the user updates.
+    LaunchedEffect(phase) {
+        if (phase != Phase.Main) return@LaunchedEffect
+        runCatching {
+            val snap = FirebaseFirestore.getInstance()
+                .collection("app")
+                .orderBy("versionCode", Query.Direction.DESCENDING)
+                .limit(1)
+                .get()
+                .await()
+            val doc = snap.documents.firstOrNull() ?: return@runCatching null
+            val data = doc.data ?: return@runCatching null
+            val code = (data["versionCode"] as? Number)?.toInt() ?: 0
+            if (code <= BuildConfig.VERSION_CODE) return@runCatching null
+            RequiredUpdate(
+                versionName = (data["version"] as? String).orEmpty().ifBlank { "v$code" },
+                versionCode = code,
+                url = (data["url"] as? String).orEmpty(),
+                notes = (data["notes"] as? String).orEmpty(),
+            )
+        }.onSuccess { requiredUpdate = it }
+    }
+
+    // First main screen: explain every new feature, then invite to Telegram.
+    LaunchedEffect(phase, user?.uid) {
+        if (phase == Phase.Main && !container.prefs.tourSeen(TOUR_VERSION)) {
+            showTour = true
+        }
+    }
+
+    // A screenshot was attempted. Show the strike count; a ban locks the app.
+    LaunchedEffect(securityAlert) {
+        val alert = securityAlert ?: return@LaunchedEffect
+        if (alert.banned) {
+            val next = user?.copy(banned = true, strikes = alert.strikes)
+            user = next
+            phase = Phase.Blocked
+        } else {
+            scope.launch { loadUser()?.let { user = it } }
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(Studio.colors.background)) {
         AnimatedContent(
             targetState = phase,
@@ -147,6 +219,109 @@ fun AppRoot() {
                     },
                 )
             }
+        }
+
+        if (phase == Phase.Main) {
+            val uid = user?.uid.orEmpty()
+            ForceLockWatcher(uid = uid)
+            IncomingCallWatcher(uid = uid)
+        }
+
+        if (requiredUpdate != null) {
+            val update = requiredUpdate!!
+            AlertDialog(
+                onDismissRequest = { /* Compulsory: the app stays blocked. */ },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (update.url.isNotBlank()) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, android.net.Uri.parse(update.url))
+                                )
+                            }
+                        }
+                    }) { Text("Update now") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        if (update.url.isNotBlank()) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, android.net.Uri.parse(update.url))
+                                )
+                            }
+                        }
+                    }) { Text("Download") }
+                },
+                title = { Text("Update required") },
+                text = {
+                    Column {
+                        Text(
+                            "A new version ${update.versionName} is available. You must update the app to continue.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Studio.colors.ink,
+                        )
+                        if (update.notes.isNotBlank()) {
+                            Spacer(Modifier.height(Spacing.x2))
+                            Text(
+                                update.notes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Studio.colors.muted,
+                            )
+                        }
+                        Spacer(Modifier.height(Spacing.x2))
+                        Text(
+                            "Installed version: ${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Studio.colors.muted,
+                        )
+                    }
+                },
+                containerColor = Studio.colors.surface,
+                titleContentColor = Studio.colors.ink,
+                textContentColor = Studio.colors.ink,
+            )
+        }
+
+        if (showTour && requiredUpdate == null) {
+            FeatureTourDialog {
+                container.prefs.markTourSeen(TOUR_VERSION)
+                showTour = false
+                if (!container.prefs.telegramAsked()) {
+                    showTelegram = true
+                }
+            }
+        }
+
+        if (showTelegram) {
+            TelegramJoinDialog {
+                container.prefs.markTelegramAsked()
+                showTelegram = false
+            }
+        }
+
+        if (securityAlert != null) {
+            val alert = securityAlert!!
+            AlertDialog(
+                onDismissRequest = { container.securityAlert.value = null },
+                confirmButton = {
+                    TextButton(onClick = { container.securityAlert.value = null }) { Text("OK") }
+                },
+                title = { Text(if (alert.banned) "Screenshot blocked" else "Screenshot blocked") },
+                text = {
+                    Text(
+                        if (alert.banned) {
+                            "This was strike ${alert.strikes} of 3. Your account is now banned."
+                        } else {
+                            "A screenshot attempt was recorded. This is strike ${alert.strikes} of 3. " +
+                                "At 3 strikes the account is banned."
+                        }
+                    )
+                },
+                containerColor = Studio.colors.surface,
+                titleContentColor = Studio.colors.ink,
+                textContentColor = Studio.colors.ink,
+            )
         }
 
         if (message != null) {
@@ -192,6 +367,69 @@ fun AppRoot() {
     }
 }
 
+/** Watches calls addressed to this user and opens the call screen. */
+@Composable
+private fun IncomingCallWatcher(uid: String) {
+    if (uid.isBlank()) return
+    val context = LocalContext.current
+    val handled = remember { mutableSetOf<String>() }
+
+    DisposableEffect(uid) {
+        val db = FirebaseFirestore.getInstance()
+
+        fun tryOpen(id: String, data: Map<String, Any>) {
+            if (id in handled) return
+            val state = (data["state"] as? String).orEmpty()
+            if (state != "ringing") return
+            val createdAt = (data["createdAt"] as? Number)?.toLong() ?: 0L
+            if (createdAt > 0 && System.currentTimeMillis() - createdAt > 60_000) return
+            val from = (data["from"] as? String).orEmpty()
+            if (from.isBlank() || from == uid) return
+            val peers = (data["toUids"] as? List<*>)
+                ?.mapNotNull { it as? String }
+                ?.filter { it.isNotBlank() && it != uid }
+                .orEmpty()
+            handled.add(id)
+            runCatching {
+                context.startActivity(
+                    CallActivity.intent(
+                        context = context,
+                        callId = id,
+                        peerUid = from,
+                        peerName = (data["fromName"] as? String).orEmpty()
+                            .ifBlank { (data["title"] as? String).orEmpty() }
+                            .ifBlank { "Incoming call" },
+                        video = data["video"] != false,
+                        incoming = true,
+                        peers = peers,
+                    )
+                )
+            }
+        }
+
+        val direct: ListenerRegistration = db.collection("calls")
+            .whereEqualTo("to", uid)
+            .limit(10)
+            .addSnapshotListener { snap, _ ->
+                snap?.documents?.forEach { doc ->
+                    tryOpen(doc.id, doc.data.orEmpty())
+                }
+            }
+        val group: ListenerRegistration = db.collection("calls")
+            .whereArrayContains("toUids", uid)
+            .limit(10)
+            .addSnapshotListener { snap, _ ->
+                snap?.documents?.forEach { doc ->
+                    tryOpen(doc.id, doc.data.orEmpty())
+                }
+            }
+        onDispose {
+            direct.remove()
+            group.remove()
+        }
+    }
+}
+
 @Composable
 private fun BlockedScreen(user: User?, onSignOut: () -> Unit) {
     val colors = Studio.colors
@@ -221,6 +459,14 @@ private fun BlockedScreen(user: User?, onSignOut: () -> Unit) {
             color = colors.muted,
             textAlign = TextAlign.Center,
         )
+        if ((user?.strikes ?: 0) > 0) {
+            Spacer(Modifier.height(Spacing.x2))
+            Text(
+                "Strikes: ${user?.strikes} of 3",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.ink,
+            )
+        }
         Spacer(Modifier.height(Spacing.x6))
         PrimaryButton("Sign out", modifier = Modifier.fillMaxWidth(), onClick = onSignOut)
     }

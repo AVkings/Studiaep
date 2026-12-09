@@ -231,7 +231,38 @@ class Api(private val sessions: SessionStore) {
     suspend fun content(batchId: String, folder: String = "0"): JSONObject =
         call("/api/courses/content?content=$batchId&folder=$folder")
 
+    /** Admin-published folders and lessons for one course. */
+    suspend fun customContent(courseId: String, parent: String = "0"): JSONObject =
+        call("/api/courses/custom?course=$courseId&parent=$parent")
+
     suspend fun callConfig(): JSONObject = call("/api/calls/turn")
+
+    // --------------------------------------------------------------- extras
+
+    suspend fun leaderboard(limit: Int = 30): JSONObject =
+        call("/api/auth/app-leaderboard?limit=$limit")
+
+    suspend fun design(): JSONObject = call("/api/app/design")
+
+    suspend fun profileEffects(): JSONObject = call("/api/auth/profile-effects")
+
+    suspend fun notifications(): JSONObject = call("/api/notifications")
+
+    suspend fun markNotificationRead(id: String = "", all: Boolean = false): JSONObject =
+        call(
+            "/api/notifications",
+            "POST",
+            JSONObject().put("all", if (all) 1 else 0).put("id", id),
+        )
+
+    suspend fun customize(payload: JSONObject): JSONObject =
+        call("/api/auth/customize", "POST", payload)
+
+    suspend fun telegramLink(): JSONObject = call(
+        "/api/telegram/link",
+        "POST",
+        JSONObject().put("action", "create"),
+    )
 
     // ------------------------------------------------------------ playback
 

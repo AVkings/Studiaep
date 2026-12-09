@@ -121,6 +121,26 @@
       </div>
     </section>
 
+    <section data-sec="comms" class="panel span-6 anim-rise" aria-label="Send app notification">
+      <span class="kicker">Send notification to app users</span>
+      <p class="sub" style="margin:.45rem 0 .6rem">Push a message to phones with the StudiKitEZ app. "All users" and "Batch" use FCM topics. One user, premium and role sends write an in-app notice too.</p>
+      <input class="input" id="push-title" maxlength="120" placeholder="Notification title" style="font-size:.85rem;margin-bottom:.5rem" />
+      <textarea class="input" id="push-body" rows="2" maxlength="700" placeholder="Message…" style="font-size:.85rem;margin-bottom:.5rem"></textarea>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem">
+        <select class="input" id="push-audience" style="font-size:.84rem">
+          <option value="all">All app users</option>
+          <option value="user">One user (UID)</option>
+          <option value="premium">Premium members</option>
+          <option value="batch">One batch</option>
+          <option value="role">One role</option>
+        </select>
+        <input class="input" id="push-target" placeholder="UID / batch / role" style="font-size:.84rem;display:none" />
+      </div>
+      <label style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;margin:.55rem 0"><input type="checkbox" id="push-super" /> Show as a full-screen alert</label>
+      <button class="btn btn-primary btn-sm" id="push-send" style="margin-top:.45rem">Send notification</button>
+      <p class="mono muted" id="push-status" style="font-size:.65rem;margin:.5rem 0 0"></p>
+    </section>
+
     <section data-sec="content" class="panel span-6 anim-rise" aria-label="Course content">
       <span class="kicker">Course content</span>
       <p class="muted" style="font-size:.78rem;margin:.2rem 0 .6rem">Add a lesson to any batch. YouTube is embedded using its supported player; HTTPS MP4, WebM and HLS links play in the StudiKitEZ player.</p>
@@ -553,6 +573,44 @@
     });
   }
   document.getElementById("app-user-reload").addEventListener("click", loadAppUsers);
+
+  /* ---------- push a notification to the app ---------- */
+  function pushAudience() {
+    var value = document.getElementById("push-audience").value;
+    var target = document.getElementById("push-target");
+    target.style.display = (value === "all" || value === "premium") ? "none" : "block";
+    target.placeholder = value === "user" ? "UID (from App users list)" : value === "batch" ? "Batch / course id" : "Role — admin, user, partner";
+  }
+  document.getElementById("push-audience").addEventListener("change", pushAudience);
+  pushAudience();
+  document.getElementById("push-send").addEventListener("click", async function () {
+    var button = this;
+    var title = document.getElementById("push-title").value.trim();
+    var body = document.getElementById("push-body").value.trim();
+    var audience = document.getElementById("push-audience").value;
+    var target = document.getElementById("push-target").value.trim();
+    var status = document.getElementById("push-status");
+    if (!title) return ui.toast("Empty", "Add a title first");
+    if (audience !== "all" && audience !== "premium" && !target) return ui.toast("Missing target", "Add a UID, batch or role");
+    var payload = { title: title, body: body, kind: "general", super: document.getElementById("push-super").checked, audience: audience };
+    if (audience === "user") payload.uid = target;
+    if (audience === "batch") payload.batchId = target;
+    if (audience === "role") payload.role = target;
+    button.disabled = true;
+    status.textContent = "Sending…";
+    try {
+      var headers = await adminHeaders();
+      var result = await SK.api.request("POST", "/api/notifications/send", { headers: headers, body: payload, timeout: 30000 });
+      status.textContent = result && result.immediate ? "Sent. " + JSON.stringify(result.result || result.push || {}) : "Queued.";
+      ui.toast("Notification sent", audience === "all" ? "FCM topic: all" : title);
+      document.getElementById("push-title").value = "";
+      document.getElementById("push-body").value = "";
+    } catch (error) {
+      status.textContent = "Failed: " + (error && error.message ? error.message : "request failed");
+      ui.toast("Notification failed", error && error.message ? error.message : "Could not send");
+    }
+    button.disabled = false;
+  });
 
   /* ---------- message a user: general vs force ---------- */
   function selectTarget(uid, name) {

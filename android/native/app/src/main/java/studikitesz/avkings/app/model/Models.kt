@@ -134,11 +134,21 @@ data class Batch(
     }
 }
 
+/**
+ * One row in the course browser. Provider lessons and admin-published lessons
+ * share this model; [custom] marks the second kind.
+ */
 data class Lesson(
     val id: String,
     val title: String,
     val isFolder: Boolean,
     val vdcId: String = "",
+    val custom: Boolean = false,
+    val url: String = "",
+    val fileType: Int = 0,
+    val thumbnail: String = "",
+    val subtitle: String = "",
+    val isLive: Boolean = false,
 ) {
     companion object {
         fun list(root: JSONObject): List<Lesson> {
@@ -156,6 +166,61 @@ data class Lesson(
                         title = title,
                         isFolder = type == "folder",
                         vdcId = item.str("vdc_id"),
+                        thumbnail = item.str("thumbnail").ifBlank { item.str("image") },
+                        subtitle = item.str("subtitle").ifBlank { item.str("description") },
+                        fileType = item.optInt("file_type", 0),
+                    )
+                )
+            }
+            return out
+        }
+
+        /** Admin-published /api/courses/custom payload. */
+        fun customList(root: JSONObject): List<Lesson> {
+            val data = root.optJSONArray("lessons") ?: JSONArray()
+            val out = mutableListOf<Lesson>()
+            for (i in 0 until data.length()) {
+                val item = data.optJSONObject(i) ?: continue
+                val id = item.str("id")
+                if (id.isBlank()) continue
+                val kind = item.str("kind").ifBlank { item.str("contentType", "video") }
+                val isFolder = kind == "folder"
+                val contentUrl = item.str("contentUrl")
+                    .ifBlank { item.str("pdfUrl") }
+                    .ifBlank { item.str("videoUrl") }
+                    .ifBlank { item.str("fallbackUrl") }
+                val fileType = when {
+                    item.optInt("fileType", 0) > 0 -> item.optInt("fileType", 0)
+                    kind == "pdf" || contentUrl.contains(".pdf", true) -> 1
+                    else -> 2
+                }
+                val title = item.str("title").ifBlank { item.str("name") }.ifBlank { "Lesson" }
+                val counts = item.optJSONObject("content_counts")
+                val subtitle = if (isFolder && counts != null) {
+                    val video = counts.optInt("video", 0)
+                    val pdf = counts.optInt("pdf", 0)
+                    listOfNotNull(
+                        video.takeIf { it > 0 }?.let { "$it video" },
+                        pdf.takeIf { it > 0 }?.let { "$it PDF" },
+                    ).joinToString(" · ").ifBlank { "Folder" }
+                } else if (kind == "live") {
+                    "Live now"
+                } else if (kind == "pdf") {
+                    "PDF notes"
+                } else {
+                    "Video lesson"
+                }
+                out.add(
+                    Lesson(
+                        id = id,
+                        title = title,
+                        isFolder = isFolder,
+                        custom = true,
+                        url = contentUrl,
+                        fileType = fileType,
+                        thumbnail = item.str("thumbnail").ifBlank { item.str("image") },
+                        subtitle = subtitle,
+                        isLive = kind == "live" || item.optBoolean("isLive", false),
                     )
                 )
             }
@@ -179,7 +244,7 @@ data class ChatMessage(
             authorId = json.str("by").ifBlank { json.str("from") }.ifBlank { json.str("uid") },
             authorName = json.str("fromName").ifBlank { json.str("name") },
             at = json.optLong("at", 0L).let { if (it in 1..9_999_999_999L) it * 1000 else it },
-            mine = json.str("by").ifBlank { json.str("from") } == myUid,
+            mine = json.str("by").ifBlank { json.str("from") }.ifBlank { json.str("uid") } == myUid,
         )
     }
 }
@@ -190,21 +255,36 @@ data class ThreadRow(
     val lastText: String,
     val lastAt: Long,
     val lastBy: String = "",
+    val lastByName: String = "",
     val kind: String = "dm",
     val unread: Int = 0,
+    val members: List<String> = emptyList(),
 ) {
     companion object {
-        fun from(id: String, json: JSONObject): ThreadRow = ThreadRow(
-            id = id,
-            title = json.str("title"),
-            lastText = json.str("lastText"),
-            lastAt = json.optLong("lastAt", 0L).let { if (it in 1..9_999_999_999L) it * 1000 else it },
-            lastBy = json.str("lastBy"),
-            kind = json.str("kind", "dm"),
-            unread = json.optInt("unreadCount", 0),
-        )
+        fun from(id: String, json: JSONObject): ThreadRow {
+            val members = mutableListOf<String>()
+            json.optJSONArray("members")?.let { array ->
+                for (i in 0 until array.length()) {
+                    val value = array.optString(i)
+                    if (value.isNotBlank()) members.add(value)
+                }
+            }
+            return ThreadRow(
+                id = id,
+                title = json.str("title"),
+                lastText = json.str("lastText"),
+                lastAt = json.optLong("lastAt", 0L).let { if (it in 1..9_999_999_999L) it * 1000 else it },
+                lastBy = json.str("lastBy"),
+                lastByName = json.str("lastByName"),
+                kind = json.str("kind", "dm"),
+                unread = json.optInt("unreadCount", 0),
+                members = members,
+            )
+        }
     }
 }
+
+data class PollOption(val id: String, val text: String)
 
 data class PostItem(
     val id: String,
@@ -215,18 +295,127 @@ data class PostItem(
     val at: Long = 0L,
     val likes: Int = 0,
     val comments: Int = 0,
+    val pollQuestion: String = "",
+    val pollOptions: List<PollOption> = emptyList(),
+) {
+    val hasPoll: Boolean get() = pollQuestion.isNotBlank() && pollOptions.isNotEmpty()
+
+    companion object {
+        fun from(id: String, json: JSONObject): PostItem {
+            val options = mutableListOf<PollOption>()
+            json.optJSONObject("poll")?.optJSONArray("options")?.let { array ->
+                for (i in 0 until array.length()) {
+                    val option = array.optJSONObject(i) ?: continue
+                    val text = option.str("text")
+                    if (text.isBlank()) continue
+                    options.add(PollOption(option.str("id").ifBlank { "o$i" }, text))
+                }
+            }
+            return PostItem(
+                id = id,
+                text = json.str("text").ifBlank { json.str("body") },
+                image = json.str("image").ifBlank { json.str("imageUrl") },
+                authorId = json.str("by").ifBlank { json.str("uid") },
+                authorName = json.str("name").ifBlank { json.str("fromName") },
+                at = json.optLong("at", 0L).let { if (it in 1..9_999_999_999L) it * 1000 else it },
+                likes = json.optInt("likes", 0),
+                comments = json.optInt("comments", 0),
+                pollQuestion = json.optJSONObject("poll")?.str("question", "").orEmpty(),
+                pollOptions = options,
+            )
+        }
+    }
+}
+
+data class LeaderRow(
+    val uid: String,
+    val name: String,
+    val xp: Int,
+    val streak: Int,
+    val role: String = "user",
+) {
+    val isAdmin: Boolean get() = role.equals("admin", true) || role.equals("owner", true)
+
+    companion object {
+        fun list(root: JSONObject): List<LeaderRow> {
+            val array = root.optJSONArray("rows") ?: JSONArray()
+            val out = mutableListOf<LeaderRow>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                out.add(
+                    LeaderRow(
+                        uid = item.str("uid"),
+                        name = item.str("name", "Learner"),
+                        xp = item.optInt("xp", 0),
+                        streak = item.optInt("streak", 0),
+                        role = item.str("role", "user"),
+                    )
+                )
+            }
+            return out
+        }
+    }
+}
+
+data class NoticeItem(
+    val id: String,
+    val title: String,
+    val body: String,
+    val kind: String = "general",
+    val at: Long = 0L,
+    val read: Boolean = false,
 ) {
     companion object {
-        fun from(id: String, json: JSONObject): PostItem = PostItem(
-            id = id,
-            text = json.str("text").ifBlank { json.str("body") },
-            image = json.str("image").ifBlank { json.str("imageUrl") },
-            authorId = json.str("by").ifBlank { json.str("uid") },
-            authorName = json.str("name").ifBlank { json.str("fromName") },
-            at = json.optLong("at", 0L).let { if (it in 1..9_999_999_999L) it * 1000 else it },
-            likes = json.optInt("likes", 0),
-            comments = json.optInt("comments", 0),
-        )
+        fun list(root: JSONObject): List<NoticeItem> {
+            val array = root.optJSONArray("notifications") ?: JSONArray()
+            val out = mutableListOf<NoticeItem>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                out.add(
+                    NoticeItem(
+                        id = item.str("id"),
+                        title = item.str("title"),
+                        body = item.str("body"),
+                        kind = item.str("kind", "general"),
+                        at = item.optLong("at", 0L).let { if (it in 1..9_999_999_999L) it * 1000 else it },
+                        read = item.optBoolean("read", false),
+                    )
+                )
+            }
+            return out.sortedByDescending { it.at }
+        }
+    }
+}
+
+data class NameEffect(
+    val id: String,
+    val name: String,
+    val startColor: String = "",
+    val highlightColor: String = "",
+    val endColor: String = "",
+    val animation: String = "shimmer",
+) {
+    companion object {
+        fun list(root: JSONObject): List<NameEffect> {
+            val array = root.optJSONArray("effects") ?: JSONArray()
+            val out = mutableListOf<NameEffect>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.str("id")
+                if (id.isBlank()) continue
+                out.add(
+                    NameEffect(
+                        id = id,
+                        name = item.str("name", "Effect"),
+                        startColor = item.str("startColor"),
+                        highlightColor = item.str("highlightColor"),
+                        endColor = item.str("endColor"),
+                        animation = item.str("animation", "shimmer"),
+                    )
+                )
+            }
+            return out
+        }
     }
 }
 

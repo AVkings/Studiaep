@@ -83,10 +83,74 @@ class UiPrefs(context: Context) {
         prefs.edit().putLong("resume_$contentId", positionMs).apply()
     }
 
+    // ------------------------------------------------------- tour and nudges
+
+    fun tourSeen(version: Int): Boolean = prefs.getInt(KEY_TOUR, 0) >= version
+
+    fun markTourSeen(version: Int) {
+        prefs.edit().putInt(KEY_TOUR, version).apply()
+    }
+
+    fun telegramAsked(): Boolean = prefs.getBoolean(KEY_TELEGRAM, false)
+
+    fun markTelegramAsked() {
+        prefs.edit().putBoolean(KEY_TELEGRAM, true).apply()
+    }
+
+    // ------------------------------------------------------- activity track
+
+    /** Records today as an active day and adds study minutes. */
+    fun markActive(minutes: Int = 0) {
+        val today = dayKey()
+        val days = activityDays().toMutableSet()
+        days.add(today)
+        val ordered = days.sorted().takeLast(60)
+        prefs.edit()
+            .putStringSet(KEY_ACTIVE_DAYS, ordered.toSet())
+            .putLong("minutes_$today", prefs.getLong("minutes_$today", 0L) + minutes)
+            .apply()
+    }
+
+    fun activityDays(): Set<String> = prefs.getStringSet(KEY_ACTIVE_DAYS, emptySet()).orEmpty()
+
+    fun minutesOn(day: String): Long = prefs.getLong("minutes_$day", 0L)
+
+    fun dayKey(offsetDays: Int = 0): String {
+        val cal = java.util.Calendar.getInstance()
+        cal.add(java.util.Calendar.DAY_OF_YEAR, offsetDays)
+        return "%04d-%02d-%02d".format(
+            cal.get(java.util.Calendar.YEAR),
+            cal.get(java.util.Calendar.MONTH) + 1,
+            cal.get(java.util.Calendar.DAY_OF_MONTH),
+        )
+    }
+
+    // ------------------------------------------------------------ widget cache
+
+    fun saveWidgetSnapshot(name: String, xp: Int, streak: Int) {
+        prefs.edit()
+            .putString(KEY_WIDGET_NAME, name)
+            .putInt(KEY_WIDGET_XP, xp)
+            .putInt(KEY_WIDGET_STREAK, streak)
+            .apply()
+    }
+
+    fun widgetSnapshot(): Triple<String, Int, Int> = Triple(
+        prefs.getString(KEY_WIDGET_NAME, "Learner").orEmpty(),
+        prefs.getInt(KEY_WIDGET_XP, 0),
+        prefs.getInt(KEY_WIDGET_STREAK, 0),
+    )
+
     private companion object {
         const val KEY_THEME = "theme_id"
         const val KEY_PACK = "premium_pack"
         const val KEY_ONBOARDING = "onboarding_done"
         const val KEY_USB = "usb_debug_on"
+        const val KEY_TOUR = "tour_version"
+        const val KEY_TELEGRAM = "telegram_asked"
+        const val KEY_ACTIVE_DAYS = "active_days"
+        const val KEY_WIDGET_NAME = "widget_name"
+        const val KEY_WIDGET_XP = "widget_xp"
+        const val KEY_WIDGET_STREAK = "widget_streak"
     }
 }

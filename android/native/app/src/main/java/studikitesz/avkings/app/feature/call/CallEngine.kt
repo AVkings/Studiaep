@@ -16,7 +16,6 @@ import org.webrtc.EglBase
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
-import org.webrtc.MediaStreamTrack
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpReceiver
@@ -30,13 +29,14 @@ import org.webrtc.VideoTrack
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * One peer-to-peer call.
+ * One call room with one peer connection per other member.
  *
  * Signalling uses the Firestore layout the rules already allow:
- *   calls/{callId}                  -> from, to, video, state
- *   calls/{callId}/signals/{id}     -> type (offer|answer|candidate), payload, from, at
+ *   calls/{callId}                  -> from, to, toUids, video, state
+ *   calls/{callId}/signals/{id}     -> type, payload, from, to, at
  *
- * ICE servers come from GET /api/calls/turn (STUN always, TURN when configured).
+ * A 1:1 call has one peer. A group call passes every member in [peers], so the
+ * caller opens one connection per member and the same room carries all of them.
  */
 class CallEngine(
     private val context: Context,
@@ -44,6 +44,7 @@ class CallEngine(
     private val myUid: String,
     private val video: Boolean,
     private val isCaller: Boolean,
+    private val peers: List<String>,
     private val iceServers: List<PeerConnection.IceServer>,
     private val onStatus: (String) -> Unit,
     private val onEnded: () -> Unit,
@@ -52,7 +53,7 @@ class CallEngine(
     private val db = FirebaseFirestore.getInstance()
     private var eglBase: EglBase? = null
     private var factory: PeerConnectionFactory? = null
-    private var pc: PeerConnection? = null
+    private val connections = mutableMapOf<String, PeerConnection>()
     private var localRenderer: SurfaceViewRenderer? = null
     private var remoteRenderer: SurfaceViewRenderer? = null
     private var capturer: VideoCapturer? = null
@@ -66,11 +67,11 @@ class CallEngine(
     private var signalListener: ListenerRegistration? = null
     private var stateListener: ListenerRegistration? = null
     private val seenSignals = mutableSetOf<String>()
-    private val pendingCandidates = mutableListOf<IceCandidate>()
-    private var remoteDescriptionSet = false
+    private val pendingCandidates = mutableMapOf<String, MutableList<IceCandidate>>()
+    private val remoteDescriptionSet = mutableSetOf<String>()
     private val closed = AtomicBoolean(false)
 
-    private val peer: PeerConnection.Observer = object : PeerConnection.Observer {
+    private fun peerObserver(peer: String): PeerConnection.Observer = object : PeerConnection.Observer {
         override fun onSignalingChange(state: PeerConnection.SignalingState?) = Unit
 
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
@@ -87,7 +88,7 @@ class CallEngine(
         override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) = Unit
 
         override fun onIceCandidate(candidate: IceCandidate?) {
-            if (candidate != null) sendSignal("candidate", candidate.sdp)
+            if (candidate != null) sendSignal("candidate", candidate.sdp, peer)
         }
 
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) = Unit
@@ -137,24 +138,10 @@ class CallEngine(
             audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
 
-            val config = PeerConnection.RTCConfiguration(iceServers).apply {
-                sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
-                bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
-                continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
-            }
-            val connection = peerFactory.createPeerConnection(config, peer)
-            pc = connection
-            if (connection == null) {
-                onStatus("Call engine unavailable")
-                return
-            }
-
-            val audioConstraints = MediaConstraints()
-            val source = peerFactory.createAudioSource(audioConstraints)
+            val source = peerFactory.createAudioSource(MediaConstraints())
             audioSource = source
-            val track = peerFactory.createAudioTrack("audio0", source)
-            audioTrack = track
-            connection.addTrack(track)
+            val aTrack = peerFactory.createAudioTrack("audio0", source)
+            audioTrack = aTrack
 
             if (video) {
                 val enumerator = Camera2Enumerator(context)
@@ -170,10 +157,9 @@ class CallEngine(
                     camera.initialize(helper, context, vSource.capturerObserver)
                     camera.startCapture(1280, 720, 30)
                     capturer = camera
-                    val vTrack = peerFactory.createVideoTrack("video0", vSource)
-                    videoTrack = vTrack
-                    vTrack.addSink(localRenderer)
-                    connection.addTrack(vTrack)
+                    val track = peerFactory.createVideoTrack("video0", vSource)
+                    videoTrack = track
+                    track.addSink(localRenderer)
                 }
             }
 
@@ -182,7 +168,7 @@ class CallEngine(
 
             if (isCaller) {
                 onStatus("Ringing…")
-                createOffer()
+                peers.forEach { peer -> connect(peer, offer = true) }
             } else {
                 onStatus("Answering…")
             }
@@ -190,6 +176,23 @@ class CallEngine(
             Log.w(TAG, "Call start failed", t)
             onStatus("Call failed: ${t.message}")
         }
+    }
+
+    private fun connect(peer: String, offer: Boolean): PeerConnection? {
+        if (peer.isBlank()) return null
+        connections[peer]?.let { return it }
+        val peerFactory = factory ?: return null
+        val config = PeerConnection.RTCConfiguration(iceServers).apply {
+            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+        }
+        val connection = peerFactory.createPeerConnection(config, peerObserver(peer)) ?: return null
+        connections[peer] = connection
+        audioTrack?.let { connection.addTrack(it) }
+        videoTrack?.let { connection.addTrack(it) }
+        if (offer) createOffer(peer)
+        return connection
     }
 
     fun setMuted(muted: Boolean) {
@@ -218,8 +221,11 @@ class CallEngine(
         runCatching { audioTrack?.dispose() }
         runCatching { videoSource?.dispose() }
         runCatching { audioSource?.dispose() }
-        runCatching { pc?.close() }
-        runCatching { pc?.dispose() }
+        connections.values.forEach { connection ->
+            runCatching { connection.close() }
+            runCatching { connection.dispose() }
+        }
+        connections.clear()
         runCatching { factory?.dispose() }
         runCatching { eglBase?.release() }
         runCatching { localRenderer?.release() }
@@ -235,13 +241,14 @@ class CallEngine(
 
     private fun signals() = db.collection("calls").document(callId).collection("signals")
 
-    private fun sendSignal(type: String, payload: String) {
+    private fun sendSignal(type: String, payload: String, to: String) {
         if (closed.get()) return
         signals().add(
             mapOf(
                 "type" to type,
                 "payload" to payload,
                 "from" to myUid,
+                "to" to to,
                 "at" to System.currentTimeMillis(),
             )
         )
@@ -256,13 +263,17 @@ class CallEngine(
                 }
                 snapshot?.documents?.forEach { doc ->
                     if (!seenSignals.add(doc.id)) return@forEach
-                    if (doc.getString("from") == myUid) return@forEach
+                    val from = doc.getString("from").orEmpty()
+                    if (from == myUid) return@forEach
+                    val to = doc.getString("to").orEmpty()
+                    if (to.isNotBlank() && to != myUid) return@forEach
                     val type = doc.getString("type").orEmpty()
                     val payload = doc.getString("payload").orEmpty()
+                    if (from.isBlank()) return@forEach
                     when (type) {
-                        "offer" -> acceptOffer(payload)
-                        "answer" -> applyRemote(payload)
-                        "candidate" -> addRemoteCandidate(payload)
+                        "offer" -> acceptOffer(from, payload)
+                        "answer" -> applyRemote(from, payload)
+                        "candidate" -> addRemoteCandidate(from, payload)
                     }
                 }
             }
@@ -280,61 +291,62 @@ class CallEngine(
             }
     }
 
-    private fun createOffer() {
+    private fun createOffer(peer: String) {
         val constraints = MediaConstraints().apply {
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", video.toString()))
         }
-        pc?.createOffer(object : SimpleSdpObserver() {
+        connections[peer]?.createOffer(object : SimpleSdpObserver() {
             override fun onCreateSuccess(sdp: SessionDescription?) {
                 if (sdp == null) return
-                pc?.setLocalDescription(SimpleSdpObserver(), sdp)
-                sendSignal("offer", sdp.description)
+                connections[peer]?.setLocalDescription(SimpleSdpObserver(), sdp)
+                sendSignal("offer", sdp.description, peer)
             }
         }, constraints)
     }
 
-    private fun acceptOffer(payload: String) {
+    private fun acceptOffer(peer: String, payload: String) {
+        val connection = connect(peer, offer = false) ?: return
         val offer = SessionDescription(SessionDescription.Type.OFFER, payload)
-        pc?.setRemoteDescription(object : SimpleSdpObserver() {
+        connection.setRemoteDescription(object : SimpleSdpObserver() {
             override fun onSetSuccess() {
-                remoteDescriptionSet = true
-                flushCandidates()
-                val constraints = MediaConstraints()
-                pc?.createAnswer(object : SimpleSdpObserver() {
+                remoteDescriptionSet.add(peer)
+                flushCandidates(peer)
+                connection.createAnswer(object : SimpleSdpObserver() {
                     override fun onCreateSuccess(sdp: SessionDescription?) {
                         if (sdp == null) return
-                        pc?.setLocalDescription(SimpleSdpObserver(), sdp)
-                        sendSignal("answer", sdp.description)
+                        connection.setLocalDescription(SimpleSdpObserver(), sdp)
+                        sendSignal("answer", sdp.description, peer)
                     }
-                }, constraints)
+                }, MediaConstraints())
             }
         }, offer)
     }
 
-    private fun applyRemote(payload: String) {
+    private fun applyRemote(peer: String, payload: String) {
+        val connection = connections[peer] ?: return
         val answer = SessionDescription(SessionDescription.Type.ANSWER, payload)
-        pc?.setRemoteDescription(object : SimpleSdpObserver() {
+        connection.setRemoteDescription(object : SimpleSdpObserver() {
             override fun onSetSuccess() {
-                remoteDescriptionSet = true
-                flushCandidates()
+                remoteDescriptionSet.add(peer)
+                flushCandidates(peer)
                 onStatus("Connected")
             }
         }, answer)
     }
 
-    private fun addRemoteCandidate(payload: String) {
+    private fun addRemoteCandidate(peer: String, payload: String) {
         val candidate = IceCandidate("0", 0, payload)
-        if (remoteDescriptionSet) {
-            pc?.addIceCandidate(candidate)
+        if (remoteDescriptionSet.contains(peer)) {
+            connections[peer]?.addIceCandidate(candidate)
         } else {
-            pendingCandidates.add(candidate)
+            pendingCandidates.getOrPut(peer) { mutableListOf() }.add(candidate)
         }
     }
 
-    private fun flushCandidates() {
-        pendingCandidates.forEach { pc?.addIceCandidate(it) }
-        pendingCandidates.clear()
+    private fun flushCandidates(peer: String) {
+        pendingCandidates[peer]?.forEach { connections[peer]?.addIceCandidate(it) }
+        pendingCandidates[peer]?.clear()
     }
 
     private companion object {
