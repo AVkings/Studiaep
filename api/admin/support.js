@@ -10,6 +10,8 @@ const { requireAdmin } = require('../../lib/verify');
 
 let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
+let sallie = null;
+try { sallie = require('../ai/sallie'); } catch { sallie = null; }
 
 function value(f, key) {
   const v = f && f[key];
@@ -65,6 +67,15 @@ module.exports = async function handler(req, res) {
         return sendJson(req, res, 200, { success: true, messageId: mid });
       }
 
+      if (action === 'summarize') {
+        if (!sallie || typeof sallie.summarizeSupport !== 'function') {
+          return sendJson(req, res, 503, { success: false, error: 'Summary service unavailable' });
+        }
+        const summary = await sallie.summarizeSupport(uid);
+        if (!summary) return sendJson(req, res, 400, { success: false, error: 'No support messages to summarise yet' });
+        return sendJson(req, res, 200, { success: true, summary });
+      }
+
       const patch = { updatedAt: { integerValue: String(Date.now()) } };
       if (body.status !== undefined) patch.status = { stringValue: sanitizeText(body.status, 20) };
       if (body.assignee !== undefined) patch.assignee = { stringValue: sanitizeText(body.assignee, 120) };
@@ -102,8 +113,12 @@ module.exports = async function handler(req, res) {
           priority: String(value(mf, 'priority') || 'normal'),
           notes: String(value(mf, 'notes') || ''),
           tags: String(value(mf, 'tags') || ''),
+          aiSummary: String(value(mf, 'aiSummary') || ''),
+          aiSummaryAt: Number(value(mf, 'aiSummaryAt') || 0),
+          aiPriority: String(value(mf, 'aiPriority') || ''),
+          aiStatus: String(value(mf, 'aiStatus') || ''),
         };
-      } catch { meta = { status: 'open', assignee: '', priority: 'normal', notes: '', tags: '' }; }
+      } catch { meta = { status: 'open', assignee: '', priority: 'normal', notes: '', tags: '', aiSummary: '', aiSummaryAt: 0, aiPriority: '', aiStatus: '' }; }
       rows.push({
         uid,
         name: name || (uid.startsWith('phone_') ? `+91 ${uid.slice(6)}` : uid),

@@ -197,7 +197,10 @@
     if (!text && !poll) return ui.toast("Write something", "Add a thought or a poll");
     var btn = this; btn.disabled = true; btn.textContent = "Posting…";
     try {
-      await fb.createPost({ title: title, body: text, poll: poll });
+      var created = await fb.createPost({ title: title, body: text, poll: poll });
+      if (created && created.id && mentionSallie(text + " " + title)) {
+        callSallieOnPost(created.id, text || title, "post_" + created.id);
+      }
       body.value = ""; document.getElementById("post-title").value = "";
       document.getElementById("poll-q").value = "";
       document.getElementById("poll-builder").style.display = "none";
@@ -328,6 +331,7 @@
           authorRole: isAdmin ? "admin" : "user", text: text, at: Date.now()
         });
         input.value = "";
+        if (mentionSallie(text)) callSallieOnPost(p.id, text, cid);
         loadComments(p.id, clist);
       } catch (e) { ui.toast("Couldn't comment", "Write denied"); }
     });
@@ -388,24 +392,52 @@
     }).catch(function () { totalEl.textContent = "Results unavailable"; });
   }
 
+  function mentionSallie(text) {
+    return /(^|[^A-Za-z0-9_])@sallie(?:\s+ai)?(?=$|[^A-Za-z0-9_])/i.test(String(text || ""));
+  }
+  function callSallieOnPost(postId, text, triggerId) {
+    var userName = String((me && (me.displayName || me.email)) || "Learner");
+    return fb.authHeaders().catch(function () { return {}; }).then(function (headers) {
+      return api.request("POST", "/api/ai/sallie", { headers: headers, body: { postId: postId, text: text, triggerId: triggerId, userName: userName }, timeout: 60000 });
+    }).catch(function () {});
+  }
+
+  function renderComments(clist, snap) {
+    clist.querySelectorAll(".bubble-row, .cm-empty").forEach(function (n) { n.remove(); });
+    if (snap.empty) {
+      var e = document.createElement("div"); e.className = "muted cm-empty"; e.style.fontSize = ".75rem"; e.textContent = "No comments yet."; clist.appendChild(e); return;
+    }
+    snap.forEach(function (d) {
+      var c = d.data() || {}, adminC = c.authorRole === "admin", sallie = c.uid === "sallie" || c.authorRole === "assistant";
+      var row = document.createElement("div");
+      row.className = "bubble-row" + (me && c.uid === me.uid ? " mine" : "") + (adminC ? " admin" : "") + (sallie ? " sallie" : "");
+      row.innerHTML = '<div class="bubble"><span class="who"></span><span class="ct"></span></div>';
+      row.querySelector(".who").textContent = sallie ? "Sallie" : adminC ? "Admin" : (c.name || "User");
+      if (!sallie && !adminC && c.uid && fb.profileStyle) {
+        fb.profileStyle(c.uid).then(function (style) { ui.applyProfileStyle(row.querySelector(".who"), style); }).catch(function () {});
+      }
+      row.querySelector(".ct").textContent = c.text || "";
+      clist.appendChild(row);
+    });
+  }
+
   function loadComments(postId, clist) {
     clist.innerHTML = '<div class="muted" style="font-size:.75rem">Loading…</div>';
-    F.getDocs(F.query(F.collection(db, "posts", postId, "comments"), F.orderBy("at", "asc"), F.limit(40))).then(function (snap) {
-      clist.innerHTML = "";
-      if (snap.empty) { clist.innerHTML = '<div class="muted" style="font-size:.75rem">No comments yet.</div>'; return; }
-      snap.forEach(function (d) {
-        var c = d.data() || {}, adminC = c.authorRole === "admin";
-        var row = document.createElement("div");
-        row.className = "bubble-row" + (me && c.uid === me.uid ? " mine" : "") + (adminC ? " admin" : "");
-        row.innerHTML = '<div class="bubble"><span class="who"></span><span class="ct"></span></div>';
-        row.querySelector(".who").textContent = adminC ? "Admin" : (c.name || "User");
-        if (!adminC && c.uid && fb.profileStyle) {
-          fb.profileStyle(c.uid).then(function (style) { ui.applyProfileStyle(row.querySelector(".who"), style); }).catch(function () {});
-        }
-        row.querySelector(".ct").textContent = c.text || "";
-        clist.appendChild(row);
+    if (clist._off) { try { clist._off(); } catch (e) {} clist._off = null; }
+    try {
+      var q = F.query(F.collection(db, "posts", postId, "comments"), F.orderBy("at", "asc"), F.limit(40));
+      clist._off = F.onSnapshot(q, function (snap) {
+        clist.innerHTML = "";
+        renderComments(clist, snap);
+      }, function () {
+        if (!clist.querySelector(".bubble-row")) clist.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load comments.</div>';
       });
-    }).catch(function () { clist.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load comments.</div>'; });
+    } catch (e) {
+      F.getDocs(F.query(F.collection(db, "posts", postId, "comments"), F.orderBy("at", "asc"), F.limit(40))).then(function (snap) {
+        clist.innerHTML = "";
+        renderComments(clist, snap);
+      }).catch(function () { clist.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load comments.</div>'; });
+    }
   }
 
   document.querySelectorAll("#feed-tabs [data-tab]").forEach(function (b) {

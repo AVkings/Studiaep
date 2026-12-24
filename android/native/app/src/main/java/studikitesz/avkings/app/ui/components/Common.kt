@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,11 +37,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import studikitesz.avkings.app.ui.motion.Motion
 import studikitesz.avkings.app.ui.theme.LocalPack
 import studikitesz.avkings.app.ui.theme.Radii
@@ -175,9 +179,10 @@ fun Pill(
 }
 
 /**
- * Name rendered with an admin-published effect (gradient brush whose
- * highlight sweeps across the text; "glow"/"pulse" breathe alpha instead).
- * Falls back to plain ink when the effect is missing/unknown.
+ * Name rendered with an admin-published effect (flat pure colours only — no
+ * gradients). Supports classic animated colours or safe declarative scripts
+ * (preset + palette + particles + speed/intensity). Falls back to plain ink
+ * when the effect is missing/unknown.
  */
 @Composable
 fun EffectText(
@@ -187,8 +192,8 @@ fun EffectText(
     modifier: Modifier = Modifier,
 ) {
     val colors = Studio.colors
-    fun parse(hex: String, fallback: androidx.compose.ui.graphics.Color) = runCatching {
-        androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(hex))
+    fun parse(hex: String, fallback: Color) = runCatching {
+        Color(android.graphics.Color.parseColor(hex))
     }.getOrDefault(fallback)
     if (effect == null) {
         Text(text, style = style, color = colors.ink, modifier = modifier)
@@ -197,24 +202,77 @@ fun EffectText(
     val start = parse(effect.startColor, colors.ink)
     val highlight = parse(effect.highlightColor, start)
     val end = parse(effect.endColor, start)
-    val transition = rememberInfiniteTransition(label = "effect-${effect.id}")
+    val isScript = effect.style == "script" || effect.script.isNotBlank()
+
+    if (!isScript) {
+        // Classic flat-colour effect: solid highlight sweep (no gradient).
+        val transition = rememberInfiniteTransition(label = "effect-${effect.id}")
+        val sweep by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(2200), RepeatMode.Restart),
+            label = "sweep",
+        )
+        val shift = sweep * 600f - 200f
+        val isMoving = shift > 0f
+        val baseColor = if (isMoving) highlight else start
+        Text(text, style = style.copy(color = baseColor), modifier = modifier)
+        return
+    }
+
+    // Scripted effect: flat base colour + optional particle badge.
+    val base = parse(
+        effect.startColor.takeIf { it.isNotBlank() }.orEmpty(),
+        highlight,
+    )
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = style.copy(color = base))
+        when (effect.animation) {
+            "wave" -> ParticleRow(particle = "~", color = highlight, count = 3, speed = effect.speed)
+            "flicker" -> ParticleRow(particle = "✦", color = end, count = 2, speed = effect.speed * 1.4f)
+            "drift" -> ParticleRow(particle = "•", color = highlight, count = 4, speed = effect.speed * 0.8f)
+            "glow" -> ParticleRow(particle = "◦", color = end, count = 3, speed = effect.speed)
+            "pulse" -> ParticleRow(particle = "●", color = highlight, count = 2, speed = effect.speed * 1.2f)
+            else -> ParticleRow(particle = "•", color = highlight, count = 2, speed = effect.speed)
+        }
+    }
+}
+
+/** Tiny flat-colour particle trail that drifts behind scripted name effects. */
+@Composable
+private fun ParticleRow(
+    particle: String,
+    color: Color,
+    count: Int,
+    speed: Double,
+) {
+    val transition = rememberInfiniteTransition(label = "particle-${particle.hashCode()}")
     val sweep by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2200), RepeatMode.Restart),
-        label = "sweep",
+        animationSpec = infiniteRepeatable(tween((2200.0 / speed.coerceIn(0.2, 4.0)).toInt()), RepeatMode.Restart),
+        label = "drift",
     )
-    val brush = if (effect.animation == "glow" || effect.animation == "pulse") {
-        Brush.linearGradient(listOf(start, highlight, end))
-    } else {
-        val shift = sweep * 600f - 200f
-        Brush.linearGradient(
-            colors = listOf(start, highlight, end),
-            start = Offset(shift, 0f),
-            end = Offset(shift + 260f, 0f),
-        )
+    val shift = sweep * 240f - 80f
+    Row(
+        modifier = Modifier
+            .width(IntrinsicSize.Min)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .graphicsLayer { translationX = shift },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(count) { i ->
+            Text(
+                text = particle,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                color = color.copy(alpha = 0.8f),
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+        }
     }
-    Text(text, style = style.copy(brush = brush), modifier = modifier)
 }
 
 @Composable

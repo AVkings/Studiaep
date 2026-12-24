@@ -8,9 +8,12 @@
   /* Sweep frequently so app-auth docs are deleted ~30 min after creation;
      keep the daily housekeeping too. */
   "triggers": { "crons": ["*/5 * * * *", "17 3 * * *"] },
+  "kv_namespaces": [
+    { "binding": "VENDOR_STATE", "id": "0a0111ec9a1e48f7b4b8fe3d78c48113" }
+  ],
   "vars": {
     "FIREBASE_STUDIKI_PROJECT_ID": "studiki",
     "SITE_URL": "https://studikitesz.pages.dev",
-    "ALLOWED_ORIGINS": "https://studikitesz.pages.dev,https://studikitesz.studikitesz.workers.dev,http://localhost:8090,http://localhost:8787"
+    "ALLOWED_ORIGINS": "https://studikitesz.pages.dev,https://api.studikitesz.workers.dev,https://studikitesz.studikitesz.workers.dev,http://localhost:8090,http://localhost:8787"
   }
 }

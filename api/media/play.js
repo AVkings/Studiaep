@@ -25,6 +25,8 @@ try {
   verify = null;
   console.error('[PLAY] Failed to load ../../lib/verify:', e.message);
 }
+let vendor = null;
+try { vendor = require('../../lib/vendor'); } catch (e) { vendor = null; }
 
 const BROWSER_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -35,6 +37,68 @@ const BROWSER_HEADERS = {
 
 const VIDEO_EXT = /\.(m3u8|mp4|mpd|webm|m4v|mov)(\?|#|$)/i;
 const PDF_EXT = /\.pdf(\?|#|$)/i;
+
+/* mjx.php returns { d: base64(iv + AES-CBC cipher) }. The key below matches the
+   vendor player (16 bytes -> AES-128-CBC) and is used only server-side. */
+const MJX_KEY = 'St#dyB33R3spK3y!';
+
+/* Current vendor player also requires an HMAC-signed X-Stream-Token header
+   (JWT-style, salt below) and then replies with plain JSON. Both paths are
+   supported server-side; the salt/key are never sent to the browser. */
+const STREAM_SALT = 'St#dyB33HdrS@lt!99';
+
+function b64urlEncode(bytes) {
+  let bin = '';
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  const std = typeof btoa === 'function' ? btoa(bin) : Buffer.from(bytes).toString('base64');
+  return std.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function buildStreamToken(courseId, contentId, salt) {
+  const enc = new TextEncoder();
+  const header = b64urlEncode(enc.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
+  const payload = b64urlEncode(enc.encode(JSON.stringify({
+    course_id: String(courseId),
+    content_id: String(contentId),
+    iat: Math.floor(Date.now() / 1000),
+  })));
+  const input = `${header}.${payload}`;
+  const webcrypto = (typeof crypto !== 'undefined' && crypto.subtle) ? crypto : globalThis.crypto;
+  const key = await webcrypto.subtle.importKey('raw', enc.encode(salt || STREAM_SALT), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await webcrypto.subtle.sign('HMAC', key, enc.encode(input));
+  return `${input}.${b64urlEncode(new Uint8Array(sig))}`;
+}
+
+function base64ToBytes(b64) {
+  const clean = String(b64 || '').replace(/\s+/g, '');
+  if (typeof atob === 'function') {
+    const bin = atob(clean);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  return Uint8Array.from(Buffer.from(clean, 'base64'));
+}
+
+async function decryptPayload(json, cfg) {
+  const keyField = (cfg && cfg.payloadKey) || 'd';
+  if (!json || typeof json[keyField] !== 'string') return json;
+  const packed = base64ToBytes(json[keyField]);
+  const ivLen = Number(cfg && cfg.ivLength) || 16;
+  if (packed.length <= ivLen) throw new Error('Invalid encrypted payload');
+  const iv = packed.slice(0, ivLen);
+  const cipher = packed.slice(ivLen);
+  const webcrypto = (typeof crypto !== 'undefined' && crypto.subtle) ? crypto : globalThis.crypto;
+  const key = await webcrypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode((cfg && cfg.aesKey) || MJX_KEY),
+    { name: (cfg && cfg.aesCipher) || 'AES-CBC' },
+    false,
+    ['decrypt']
+  );
+  const plain = await webcrypto.subtle.decrypt({ name: (cfg && cfg.aesCipher) || 'AES-CBC', iv }, key, cipher);
+  return JSON.parse(new TextDecoder().decode(plain));
+}
 
 // ---- safe wrappers for lib/http ----
 function sendJson(req, res, status, body) {
@@ -130,15 +194,72 @@ async function authorize(req, ctx) {
 }
 
 // ---- existing helpers (unchanged logic, with guards) ----
-async function tryUrl(url) {
+async function tryUrl(url, extraHeaders) {
   try {
-    const result = await fetchUpstream(url, { headers: BROWSER_HEADERS, timeout: 10000 });
+    const headers = Object.assign({}, BROWSER_HEADERS, extraHeaders || {});
+    const result = await fetchUpstream(url, { headers, timeout: 10000 });
     console.log(`[PLAY] ${url} -> status=${result.status} ok=${result.ok}`);
     return result;
   } catch (e) {
     console.log(`[PLAY] ${url} -> ERROR: ${e.message}`);
     return { ok: false, status: 0, json: null, text: '' };
   }
+}
+
+/* mjx.php is the vendor player's own endpoint: it hands back the signed HLS
+   (or PDF) URL as an AES-CBC encrypted `{d}` envelope. */
+async function playCfg() {
+  try {
+    if (vendor && typeof vendor.getPlayConfig === 'function') {
+      const cfg = await vendor.getPlayConfig();
+      if (cfg && cfg.origin) return cfg;
+    }
+  } catch (e) { console.warn('[PLAY] vendor play config unavailable:', e && e.message); }
+  return {
+    origin: 'https://nt.studybeepro.site', path: '/mjx.php', aesKey: MJX_KEY, aesCipher: 'AES-CBC',
+    ivLength: 16, payloadKey: 'd', streamHeader: 'X-Stream-Token', streamSalt: STREAM_SALT, playerPage: '/player.html',
+  };
+}
+async function streamTokenFor(cfg, courseId, contentId) {
+  try {
+    if (cfg && cfg.streamSalt) return await buildStreamToken(courseId, contentId, cfg.streamSalt);
+  } catch (e) { console.log(`[PLAY] stream token failed: ${e.message}`); }
+  return '';
+}
+function playHeaders(base, cfg, courseId, contentId, streamToken) {
+  return {
+    Accept: 'application/json, text/plain, */*',
+    Referer: `${base}${cfg.playerPage || '/player.html'}?course_id=${encodeURIComponent(courseId)}&content_id=${encodeURIComponent(contentId)}`,
+    Origin: base,
+    ...(streamToken ? { [cfg.streamHeader || 'X-Stream-Token']: streamToken } : {}),
+  };
+}
+async function tryMjx(contentId, courseId, title) {
+  const cfg = await playCfg();
+  const base = String(cfg.origin || 'https://nt.studybeepro.site').replace(/\/+$/, '');
+  const mirror = mirrorNig().replace(/\/$/, '');
+  const configuredPath = String(cfg.path || '/mj.php').startsWith('/') ? cfg.path : '/' + cfg.path;
+  // Vendor player currently uses mj.php with an X-Stream-Token header; older
+  // builds used the encrypted mjx.php. Try both, discovered path first.
+  const paths = [...new Set(['/mj.php', configuredPath, '/mjx.php'].filter(Boolean))];
+  const streamToken = await streamTokenFor(cfg, courseId, contentId);
+  const headers = playHeaders(base, cfg, courseId, contentId, streamToken);
+  const qs = `content_id=${encodeURIComponent(contentId)}&course_id=${encodeURIComponent(courseId)}`;
+  const urls = [];
+  for (const p of paths) { urls.push(`${base}${p}?${qs}`); }
+  for (const p of paths) { urls.push(`${mirror}${p}?${qs}`); }
+  for (const url of urls) {
+    const result = await tryUrl(url, headers);
+    if (!result.json) continue;
+    try {
+      const payload = (typeof result.json[cfg.payloadKey || 'd'] === 'string') ? await decryptPayload(result.json, cfg) : result.json;
+      const media = extractMedia(payload, title);
+      if (media) return { media, url, status: result.status };
+    } catch (e) {
+      console.log(`[PLAY] mj decrypt failed: ${e.message}`);
+    }
+  }
+  return null;
 }
 
 function findUrl(obj) {
@@ -228,7 +349,7 @@ module.exports = async function handler(req, res) {
     const deviceId = asId(q.device_id, 128);
     const vdcId = String(q.vdc_id || '').trim().slice(0, 120);
     const hintTitle = String(q.title || '').slice(0, 200).trim();
-    const debug = String(q.debug || '') === '1';
+    // Debug output (upstream routes/URLs) is admin-only; see below.
 
     if (!key || !deviceId || !validAppKey(key, deviceId)) {
       return sendJson(req, res, 400, { success: false, error: 'Missing playback parameters' });
@@ -249,6 +370,8 @@ module.exports = async function handler(req, res) {
 
     const candidates = [];
     if (courseId && contentId) {
+      // New vendor player shape: mj.php?content_id=&course_id= with X-Stream-Token.
+      candidates.push(`https://nt.studybeepro.site/mj.php?content_id=${contentId}&course_id=${courseId}&_t=${timestamp}`);
       const qs = `content_id=${contentId}&course_id=${courseId}&key=${encodeURIComponent(key)}&device_id=${encodeURIComponent(deviceId)}&_t=${timestamp}`;
       candidates.push(`https://nt.studybeepro.site/mj.php?${qs}`);
       candidates.push(`https://nt.studybeepro.site/vc/media?${qs}`);
@@ -261,9 +384,13 @@ module.exports = async function handler(req, res) {
     }
     candidates.push(`${routes.play}?${params}&_t=${timestamp}`);
     candidates.push(`${mirrorBase}/api/play?${params}&_t=${timestamp}`);
+    // (attempt URLs are logged server-side only; never returned to clients)
 
-    // Debug mode: show plan without hitting upstream
-    if (debug) {
+    // Debug mode: show plan without hitting upstream (admins only).
+    if (String(q.debug || '') === '1') {
+      let isAdmin = false;
+      try { await (verify && verify.requireAdmin)(req); isAdmin = true; } catch { isAdmin = false; }
+      if (!isAdmin) return sendJson(req, res, 403, { success: false, error: 'Debug requires admin' });
       return sendJson(req, res, 200, {
         success: true,
         debug: true,
@@ -279,12 +406,44 @@ module.exports = async function handler(req, res) {
     const attempts = [];
     let lastStatus = 0;
 
+    // Primary path: the vendor player media endpoint (mj.php + X-Stream-Token).
+    if (courseId && contentId) {
+      let quick = await tryMjx(contentId, courseId, hintTitle);
+      if (!quick && vendor && typeof vendor.watch === 'function') {
+        // Self-heal: vendor may have rotated its play path/key/salt. Rediscover,
+        // validate, promote, then retry once (bounded wait).
+        try {
+          await Promise.race([vendor.watch({ force: true }), new Promise((r) => setTimeout(r, 9000))]);
+          quick = await tryMjx(contentId, courseId, hintTitle);
+        } catch (e) { console.warn('[PLAY] self-heal failed:', e && e.message); }
+      }
+      if (quick) {
+        return sendJson(req, res, 200, {
+          success: true,
+          ...quick.media,
+          vdc_id: quick.media.vdc_id || vdcId || '',
+          via: auth && auth.preview ? 'preview' : 'verified',
+          issuedAt: Date.now()
+        });
+      }
+      attempts.push({ url: `mjx.php?content_id=${contentId}&course_id=${courseId}`, status: 'no-media' });
+      if (vendor && typeof vendor.noteDrift === 'function') vendor.noteDrift(req.ctx);
+    }
+
+    // Token headers for any vendor player candidate (mj.php / mjx.php).
+    let candCfg = null;
+    try { candCfg = await playCfg(); } catch (e) { candCfg = null; }
+    const candToken = await streamTokenFor(candCfg || {}, courseId, contentId);
+    const vendorBase = String((candCfg && candCfg.origin) || 'https://nt.studybeepro.site').replace(/\/+$/, '');
+    const vendorHeaders = playHeaders(vendorBase, candCfg || {}, courseId, contentId, candToken);
+
     for (const url of candidates) {
       if (Date.now() > deadline) {
         attempts.push({ url, status: 'skipped-deadline' });
         continue;
       }
-      const result = await tryUrl(url);
+      const tokenized = /\/(mjx?|mj)\.php(\?|$)/i.test(url);
+      const result = await tryUrl(url, tokenized ? vendorHeaders : undefined);
       lastStatus = result.status || lastStatus;
       attempts.push({
         url,
@@ -305,12 +464,10 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    console.error(`[PLAY] all candidates failed (last status ${lastStatus})`);
+    console.error(`[PLAY] all candidates failed (last status ${lastStatus}) attempts=${JSON.stringify(attempts)}`);
     return sendJson(req, res, 502, {
       success: false,
-      error: 'Lecture source is temporarily unavailable. Please retry in a moment.',
-      detail: `upstream_status=${lastStatus}`,
-      attempts
+      error: 'Lecture source is temporarily unavailable. Please retry in a moment.'
     });
   } catch (err) {
     console.error('[PLAY] handler error:', err && err.message, err && err.stack);

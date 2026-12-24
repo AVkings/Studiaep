@@ -17,6 +17,7 @@ const STATIC_URLS = [
   { loc: "/index.html", priority: "0.9", changefreq: "daily" },
   { loc: "/contact.html", priority: "0.5", changefreq: "monthly" },
   { loc: "/posts.html", priority: "0.6", changefreq: "hourly" },
+  { loc: "/tutorial.html", priority: "0.6", changefreq: "monthly" },
   { loc: "/app.html", priority: "0.4", changefreq: "monthly" },
   { loc: "/login.html", priority: "0.3", changefreq: "yearly" },
 ];

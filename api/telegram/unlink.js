@@ -22,10 +22,9 @@ module.exports = async function handler(req, res) {
   try {
     if (!rateLimit(req, res, 'tg-unlink', 30, 10 * 60_000)) return;
     const secret = String(process.env.TELEGRAM_BOT_SECRET || '');
-    if (secret) {
-      const provided = String((req.headers && (req.headers['x-sk-bot-secret'] || req.headers['x-telegram-bot-api-secret-token'])) || '');
-      if (!safeEqual(secret, provided)) return sendJson(req, res, 401, { success: false, error: 'Bot authorisation failed' });
-    }
+    if (!secret) return sendJson(req, res, 503, { success: false, error: 'Telegram verification is not configured' });
+    const provided = String((req.headers && (req.headers['x-sk-bot-secret'] || req.headers['x-telegram-bot-api-secret-token'])) || '');
+    if (!safeEqual(secret, provided)) return sendJson(req, res, 401, { success: false, error: 'Bot authorisation failed' });
     const body = await readJsonBody(req);
     const telegramUserId = sanitizeText(body.telegramUserId || body.telegram_id, 24);
     if (!/^\d{4,20}$/.test(telegramUserId)) return sendJson(req, res, 400, { success: false, error: 'Invalid Telegram account' });

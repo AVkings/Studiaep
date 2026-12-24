@@ -1,0 +1,16 @@
+{
+  // Worker name "api" under the account subdomain -> api.studikitesz.workers.dev
+  // Forwards to the main Worker through a service binding (workers.dev blocks
+  // same-zone Worker-to-Worker fetch with error 1042).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "api",
+  "main": "cloudflare/api-proxy.js",
+  "compatibility_date": "2025-01-01",
+  "workers_dev": true,
+  "vars": {
+    "ORIGIN": "https://studikitesz.studikitesz.workers.dev"
+  },
+  "services": [
+    { "binding": "MAIN", "service": "studikitesz" }
+  ]
+}

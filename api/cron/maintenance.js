@@ -35,14 +35,21 @@ function str(fields, key) {
   const f = fields && fields[key];
   return f && f.stringValue !== undefined ? String(f.stringValue) : '';
 }
+function safeEqual(a, b) {
+  const crypto = require('crypto');
+  const x = Buffer.from(String(a || ''));
+  const y = Buffer.from(String(b || ''));
+  if (!x.length || x.length !== y.length) return false;
+  try { return crypto.timingSafeEqual(x, y); } catch { return false; }
+}
 function authorized(req) {
   const secret = String(process.env.CRON_SECRET || '');
+  // Fail closed: with no CRON_SECRET configured this endpoint is disabled.
+  // (The previous fallback trusted a User-Agent header or an empty Bearer
+  // token, which let anyone trigger maintenance + scheduled notifications.)
+  if (!secret) return false;
   const auth = String((req.headers && req.headers.authorization) || '');
-  if (secret) return auth === `Bearer ${secret}`;
-  const cron = String((req.headers && req.headers['x-vercel-cron']) || '');
-  const ua = String((req.headers && req.headers['user-agent']) || '');
-  // Internal Cloudflare scheduled trigger (no secret configured) or Vercel cron.
-  return cron === '1' || /vercel-cron/i.test(ua) || auth === 'Bearer ';
+  return safeEqual(auth, `Bearer ${secret}`);
 }
 
 module.exports = async function handler(req, res) {
@@ -131,7 +138,7 @@ module.exports = async function handler(req, res) {
 
           if (audience === 'all' || audience === 'batch') {
             const batchId = str(f, 'batchId');
-            const broadcastId = `${now}_${Math.random().toString(36).slice(2, 8)}`;
+            const broadcastId = `${now}_${require('crypto').randomBytes(6).toString('hex')}`;
             const bFields = {
               title: notifFields.title, body: notifFields.body, kind: notifFields.kind,
               route: notifFields.route, image: notifFields.image,
@@ -162,7 +169,7 @@ module.exports = async function handler(req, res) {
             }
             uids = Array.from(new Set(uids.map(String).filter(Boolean))).slice(0, 500);
             for (const uid of uids) {
-              const nid = `${now}_${Math.random().toString(36).slice(2, 8)}`;
+              const nid = `${now}_${require('crypto').randomBytes(6).toString('hex')}`;
               await firestore.patchDocumentPath(`users/${uid}/notifications/${nid}`, notifFields).catch(() => {});
             }
             if (fcm && uids.length) await fcm.sendToUsers(uids, push);

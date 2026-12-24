@@ -752,6 +752,7 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
         draft = ""
         val now = System.currentTimeMillis()
         val authorName = user.name.ifBlank { "Learner" }
+        val mentionsSallie = text.contains("@sallie", ignoreCase = true)
         scope.launch {
             runCatching {
                 db().collection("threads").document(thread.id)
@@ -782,6 +783,15 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
                 ).await()
             }.onFailure {
                 container.banner.value = "Message did not send. Check your connection."
+            }
+            // Invite Sallie into the conversation when @sallie is mentioned.
+            if (mentionsSallie) {
+                val myUid = user.uid
+                runCatching {
+                    container.api.aiSallie(thread.id, text, authorName)
+                }.onFailure {
+                    container.banner.value = "Sallie could not join this conversation right now."
+                }
             }
         }
     }
@@ -979,6 +989,7 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
                     .orEmpty()
                     .ifBlank { message.authorName }
                     .ifBlank { if (message.mine) "You" else "Learner" }
+                val isSallie = message.authorId == "sallie" || message.authorName.equals("Sallie", ignoreCase = true)
                 val previous = messages.getOrNull(index - 1)
                 val newDay = previous == null || !sameDay(previous.at, message.at)
                 val grouped = previous != null &&

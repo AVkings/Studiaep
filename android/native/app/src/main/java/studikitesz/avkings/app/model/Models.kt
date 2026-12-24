@@ -447,6 +447,12 @@ data class NameEffect(
     val highlightColor: String = "",
     val endColor: String = "",
     val animation: String = "shimmer",
+    val style: String = "classic",
+    val preset: String = "",
+    val script: String = "",
+    val speed: Double = 1.0,
+    val intensity: Double = 1.0,
+    val layers: List<String> = emptyList(),
 ) {
     companion object {
         fun list(root: JSONObject): List<NameEffect> {
@@ -456,6 +462,9 @@ data class NameEffect(
                 val item = array.optJSONObject(i) ?: continue
                 val id = item.str("id")
                 if (id.isBlank()) continue
+                val layers = item.optJSONArray("layers")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { arr.optString(it, null) }.filter { it.isNotBlank() }
+                } ?: item.str("layers", "").let { if (it.isBlank()) emptyList() else it.split(",").map { it.trim() }.filter { it.isNotBlank() } }
                 out.add(
                     NameEffect(
                         id = id,
@@ -464,6 +473,12 @@ data class NameEffect(
                         highlightColor = item.str("highlightColor"),
                         endColor = item.str("endColor"),
                         animation = item.str("animation", "shimmer"),
+                        style = item.str("style", "classic"),
+                        preset = item.str("preset", ""),
+                        script = item.str("script", ""),
+                        speed = item.optDouble("speed", 1.0),
+                        intensity = item.optDouble("intensity", 1.0),
+                        layers = layers,
                     )
                 )
             }

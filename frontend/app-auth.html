@@ -57,7 +57,7 @@
       var st = "";
       try { st = localStorage.getItem("sk_site_token") || ""; } catch (e) { st = ""; }
       if (st) headers["X-SK-Site"] = st;
-      var backend = (window.__SK__ && window.__SK__.backendBaseUrl) || "https://studikitesz.studikitesz.workers.dev";
+      var backend = (window.__SK__ && window.__SK__.backendBaseUrl) || "https://api.studikitesz.workers.dev";
       var resp = await fetch(backend + "/api/auth/app-login", {
         method: "POST", headers: headers,
         body: JSON.stringify({ action: "create", app: appId, redirect: redirect, state: state }),

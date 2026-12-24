@@ -4,4 +4,15 @@ node_modules/
 *.log
 .wrangler/
 .env*
-/android/
+/android/.dart_tool/
+/android/.flutter-plugins-dependencies
+/android/.pub-cache/
+/android/.pub/
+/android/build/
+/android/android/.gradle/
+/android/android/app/build/
+/android/android/local.properties
+/android/android/debug.keystore
+/android/app/build/
+
+*.keystore

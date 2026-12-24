@@ -22,18 +22,32 @@ android {
         applicationId = "studikitesz.avkings.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 32
-        versionName = "v32"
+        versionCode = 34
+        versionName = "v34"
         buildConfigField("String", "APP_API_KEY", "\"$appApiKey\"")
         buildConfigField("String", "API_BASE", "\"https://api.studikitesz.workers.dev\"")
         buildConfigField("String", "SITE_BASE", "\"https://studikitesz.pages.dev\"")
         vectorDrawables { useSupportLibrary = true }
     }
 
+    // Fixed project keystore so every CI/local build shares one signature.
+    // Mixing signatures is what caused "conflicts with current package" on update.
+    signingConfigs {
+        create("stable") {
+            storeFile = file("studikitez-dev.keystore")
+            storePassword = "studikitez"
+            keyAlias = "studi"
+            keyPassword = "studikitez"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("stable")
+        }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("stable")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

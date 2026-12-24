@@ -237,7 +237,7 @@ async function loadVendorConfig(force) {
   if (vendor && typeof vendor.getContentConfig === 'function') {
     try {
       const vc = await vendor.getContentConfig({ force: force });
-      if (vc && vc.secret && vc.secret !== DEFAULT_SECRET) {
+      if (vc && vc.secret) {
         VENDOR_CONFIG = {
           origin: vc.origin || VENDOR_ORIGIN,
           apiPath: vc.apiPath || API_PATH,

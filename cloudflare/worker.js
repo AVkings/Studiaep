@@ -62,6 +62,7 @@ import mediaLive from '../api/media/live.js';
 import mediaPlay from '../api/media/play.js';
 import aiChat from '../api/ai/chat.js';
 import studio from '../api/ai/studio.js';
+import sallie from '../api/ai/sallie.js';
 import qr from '../api/qr.js';
 import cronMaintenance from '../api/cron/maintenance.js';
 
@@ -113,7 +114,7 @@ const routes = new Map([
   ['/api/tests/instructions', testInstructions], ['/api/tests/data', testData],
   ['/api/tests/submit', testSubmit], ['/api/tests/result', testResult],
   ['/api/tests/solution', testSolution],
-  ['/api/media/live', mediaLive], ['/api/media/play', mediaPlay], ['/api/ai/chat', aiChat], ['/api/ai/studio', studio],
+  ['/api/media/live', mediaLive], ['/api/media/play', mediaPlay], ['/api/ai/chat', aiChat], ['/api/ai/studio', studio], ['/api/ai/sallie', sallie],
   ['/api/qr', qr],
   ['/api/cron/maintenance', cronMaintenance],
   ['/api/vendor/status', vendorStatus],

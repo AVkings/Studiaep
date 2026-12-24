@@ -188,6 +188,19 @@
         <option value="glow">Glow</option>
         <option value="static">Static gradient</option>
       </select>
+      <div class="field" style="font-size:.72rem;margin-bottom:.35rem">Effect script (optional) — key=value lines or JSON. Example:<br><code class="mono" style="font-size:.66rem">preset=fire; colors=#f97316,#fde047,#dc2626; animation=flicker; layers=flames,sparks; speed=1.2</code></div>
+      <textarea class="input" id="effect-script" rows="3" maxlength="1200" placeholder="preset=water&#10;colors=#38bdf8,#e0f2fe,#0369a1&#10;animation=wave" style="font-size:.78rem;margin-bottom:.45rem"></textarea>
+      <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:.5rem">
+        <button class="btn btn-secondary btn-sm" id="effect-preview-btn" type="button">Preview</button>
+        <button class="btn btn-ghost btn-sm" id="effect-preset-fire" type="button">Fire</button>
+        <button class="btn btn-ghost btn-sm" id="effect-preset-water" type="button">Water</button>
+        <button class="btn btn-ghost btn-sm" id="effect-preset-sakura" type="button">Sakura</button>
+        <button class="btn btn-ghost btn-sm" id="effect-preset-lightning" type="button">Lightning</button>
+      </div>
+      <div id="effect-preview" style="border:1px dashed var(--line);border-radius:12px;padding:.8rem 1rem;margin-bottom:.55rem;text-align:center;background:var(--surface-2)">
+        <div style="font-size:.62rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:.25rem">Preview tab</div>
+        <span id="effect-preview-name" style="font:800 1.5rem var(--font-display);letter-spacing:-.02em">Sallie</span>
+      </div>
       <button class="btn btn-primary btn-sm" id="effect-create">Create effect</button>
       <div id="effect-list" style="display:flex;flex-direction:column;gap:.45rem;margin-top:.8rem"></div>
     </section>
@@ -356,6 +369,7 @@
 <script src="assets/js/api.js"></script>
 <script src="assets/js/firebase.js"></script>
 <script src="assets/js/ui.js"></script>
+<script src="assets/js/effects.js"></script>
 <script>
 (function () {
   var ui = SK.ui, fb = SK.fb, api = SK.api;
@@ -592,6 +606,18 @@
   }
   document.getElementById("push-audience").addEventListener("change", pushAudience);
   pushAudience();
+  /* AI-drafted notification handed over from AI Studio → AI Notify. */
+  try {
+    var aiDraft = JSON.parse(localStorage.getItem("sk_ai_notify_draft") || "null");
+    if (aiDraft && aiDraft.title) {
+      document.getElementById("push-title").value = String(aiDraft.title).slice(0, 120);
+      document.getElementById("push-body").value = String(aiDraft.body || "").slice(0, 700);
+      var aiStatus = document.getElementById("push-status");
+      if (aiStatus) aiStatus.textContent = "AI draft loaded" + (aiDraft.route ? " · suggested route: " + aiDraft.route : "");
+      localStorage.removeItem("sk_ai_notify_draft");
+      if (ui && ui.toast) ui.toast("AI draft ready", "Review and send when happy");
+    }
+  } catch (e) {}
   document.getElementById("push-kind").addEventListener("change", function () {
     var isCall = this.value === "call";
     document.getElementById("push-callid").style.display = isCall ? "block" : "none";
@@ -1067,6 +1093,9 @@
         row.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem"><b></b><button class="btn btn-ghost btn-sm"></button></div><div class="mono muted" style="font-size:.65rem"></div>';
         row.querySelector("b").textContent = effect.name || "Untitled effect";
         row.querySelector("button").textContent = effect.active === false ? "Enable" : "Disable";
+        var useBtn = document.createElement("button"); useBtn.className = "btn btn-ghost btn-sm"; useBtn.textContent = "Use for Sallie";
+        useBtn.addEventListener("click", function () { try { localStorage.setItem("sk_sallie_fx", effect.id); ui.toast("Saved", (effect.name || "Effect") + " is now Sallie's name effect"); } catch (e) {} });
+        row.firstElementChild.appendChild(useBtn);
         row.querySelectorAll("div")[1].textContent = colors + " · " + (effect.animation || "shimmer");
         row.querySelector("button").addEventListener("click", async function () {
           try {
@@ -1083,19 +1112,84 @@
       host.innerHTML = '<div class="muted" style="font-size:.75rem">Could not load effects: ' + ui.esc(error.message || "request failed") + '</div>';
     }
   }
+  /* ---- live name-effect script preview (admin) ---- */
+  var FX_PRESETS = {
+    fire: { colors: ["#f97316", "#fde047", "#dc2626"], animation: "flicker", cls: "fx-fire" },
+    water: { colors: ["#38bdf8", "#e0f2fe", "#0369a1"], animation: "wave", cls: "fx-water" },
+    sakura: { colors: ["#fb7185", "#ffe4e6", "#9f1239"], animation: "drift", cls: "fx-sakura" },
+    lightning: { colors: ["#facc15", "#fef9c3", "#7c3aed"], animation: "flicker", cls: "fx-lightning" }
+  };
+  function ensureFxStyle() {
+    if (document.getElementById("fx-admin-style")) return;
+    var st = document.createElement("style"); st.id = "fx-admin-style";
+    st.textContent = ".fx{background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:fxpan 4s linear infinite}" +
+      "@keyframes fxpan{0%{background-position:0% 50%}100%{background-position:240% 50%}}" +
+      "@keyframes fxflick{50%{filter:drop-shadow(0 0 10px rgba(249,115,22,.85)) brightness(1.12)}}" +
+      "@keyframes fxwave{50%{transform:translateY(-1.5px) skewX(-2deg)}}" +
+      ".fx-fire{animation:fxpan 1.6s linear infinite,fxflick 2.1s ease-in-out infinite;filter:drop-shadow(0 0 6px rgba(249,115,22,.55))}" +
+      ".fx-water{animation:fxpan 3s linear infinite,fxwave 2.8s ease-in-out infinite;filter:drop-shadow(0 0 6px rgba(56,189,248,.5))}" +
+      ".fx-sakura{animation:fxpan 4.5s linear infinite}" +
+      ".fx-lightning{animation:fxpan 1.2s linear infinite,fxflick 1.9s steps(2) infinite}";
+    document.head.appendChild(st);
+  }
+  function parseFxScript() {
+    var raw = (document.getElementById("effect-script").value || "").trim();
+    var spec = {};
+    if (!raw) return spec;
+    if (raw.charAt(0) === "{") { try { spec = JSON.parse(raw); } catch (e) { spec = {}; } }
+    else raw.split(/[;\n]+/).forEach(function (part) {
+      var m = part.match(/^\s*([A-Za-z][A-Za-z0-9_]*)\s*[:=]\s*(.+?)\s*$/);
+      if (m) spec[m[1].toLowerCase()] = m[2]; else if (part.trim()) spec.preset = part.trim().toLowerCase();
+    });
+    return spec;
+  }
+  function currentFx() {
+    var spec = parseFxScript();
+    var preset = String(spec.preset || "").toLowerCase();
+    var base = FX_PRESETS[preset] || null;
+    var colors = String(spec.colors || spec.color || "").split(/[,\s]+/).filter(function (c) { return /^#[0-9a-f]{6}$/i.test(c); });
+    if (colors.length < 3) colors = (base && base.colors) || [document.getElementById("effect-start").value, document.getElementById("effect-highlight").value, document.getElementById("effect-end").value];
+    var anim = String(spec.animation || (base && base.animation) || document.getElementById("effect-animation").value || "shimmer").toLowerCase();
+    return { colors: colors, animation: anim, cls: (base && base.cls) || (anim === "flicker" ? "fx-fire" : anim === "wave" ? "fx-water" : "fx") };
+  }
+  window.skPreviewEffect = function () {
+    var el = document.getElementById("effect-preview-name"); if (!el) return;
+    var fx = currentFx();
+    var spec = parseFxScript();
+    var layers = String(spec.layers || "").split(/[,\s]+/).map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
+    if (!layers.length) layers = (fx.animation === "flicker" ? ["sparks", "glow"] : fx.animation === "wave" ? ["waves", "bubbles"] : ["shimmer", "stars"]);
+    if (window.SK && window.SK.effects) {
+      window.SK.effects.apply(el, { colors: fx.colors, animation: fx.animation, layers: layers, speed: Number(spec.speed) || 1, intensity: Number(spec.intensity) || 1 });
+    }
+  };
+  document.getElementById("effect-preview-btn").addEventListener("click", function () { window.skPreviewEffect(); });
+  ["fire", "water", "sakura", "lightning"].forEach(function (key) {
+    var b = document.getElementById("effect-preset-" + key);
+    if (b) b.addEventListener("click", function () {
+      document.getElementById("effect-script").value = "preset=" + key + "\ncolors=" + FX_PRESETS[key].colors.join(",") + "\nanimation=" + FX_PRESETS[key].animation;
+      window.skPreviewEffect();
+    });
+  });
+  var fxScriptEl = document.getElementById("effect-script");
+  if (fxScriptEl) fxScriptEl.addEventListener("change", function () { window.skPreviewEffect(); });
+
   document.getElementById("effect-create").addEventListener("click", async function () {
     var name = document.getElementById("effect-name").value.trim();
     if (name.length < 2) return ui.toast("Name required", "Enter an effect name");
+    var fx = currentFx();
+    var script = (document.getElementById("effect-script").value || "").trim();
     try {
       await api.manageProfileEffect({
         action: "create",
         name: name,
-        startColor: document.getElementById("effect-start").value,
-        highlightColor: document.getElementById("effect-highlight").value,
-        endColor: document.getElementById("effect-end").value,
-        animation: document.getElementById("effect-animation").value
+        script: script || undefined,
+        startColor: fx.colors[0],
+        highlightColor: fx.colors[1],
+        endColor: fx.colors[2],
+        animation: ["shimmer", "glow", "static"].indexOf(fx.animation) >= 0 ? fx.animation : "shimmer"
       });
       document.getElementById("effect-name").value = "";
+      document.getElementById("effect-script").value = "";
       ui.toast("Effect created", "Premium members can select it on their profile");
       loadProfileEffects();
     } catch (error) {

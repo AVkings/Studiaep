@@ -33,6 +33,23 @@ window.SK.ui = (function () {
     if (expiry > 0 && expiry < 1e10) expiry *= 1000;
     return !expiry || expiry > Date.now();
   }
+  function applyEffectRenderer(el, effect) {
+    if (!el || !effect) return;
+    if (window.SK && window.SK.effects) { window.SK.effects.apply(el, effect); return; }
+    // Load the shared renderer once, then apply.
+    if (!window.__skFxLoading) {
+      window.__skFxLoading = new Promise(function (resolve) {
+        var s = document.createElement("script");
+        s.src = "assets/js/effects.js";
+        s.onload = function () { resolve(true); };
+        s.onerror = function () { resolve(false); };
+        document.head.appendChild(s);
+      });
+    }
+    window.__skFxLoading.then(function () {
+      if (window.SK && window.SK.effects && document.contains(el)) window.SK.effects.apply(el, effect);
+    });
+  }
   function applyProfileStyle(el, profile) {
     if (!el) return;
     profile = profile || {};
@@ -58,21 +75,13 @@ window.SK.ui = (function () {
     if (effect) {
       el.classList.add("profile-effect-" + effect);
     } else if (customEffect) {
-      el.style.setProperty("--profile-effect-start", customEffect.startColor);
-      el.style.setProperty("--profile-effect-highlight", customEffect.highlightColor);
-      el.style.setProperty("--profile-effect-end", customEffect.endColor);
-      el.classList.add("profile-effect-custom", "profile-effect-" + customEffect.animation);
+      applyEffectRenderer(el, customEffect);
     } else if (effectId !== "none" && !profileEffectMap && window.SK.api && window.SK.api.profileEffects) {
       if (!profileEffectLoad) {
         profileEffectLoad = window.SK.api.profileEffects().then(function (effects) {
           profileEffectMap = {};
-          effects.forEach(function (item) {
-            if (item && item.id && /^#[0-9a-f]{6}$/i.test(item.startColor || "") &&
-                /^#[0-9a-f]{6}$/i.test(item.highlightColor || "") &&
-                /^#[0-9a-f]{6}$/i.test(item.endColor || "") &&
-                ["shimmer", "glow", "static"].indexOf(item.animation) >= 0) {
-              profileEffectMap[item.id] = item;
-            }
+          (effects || []).forEach(function (item) {
+            if (item && item.id) profileEffectMap[item.id] = item;
           });
         }).catch(function (error) {
           console.error("Could not load premium name effects", error);
@@ -331,28 +340,36 @@ window.SK.ui = (function () {
     } catch (e) { }
   }
 
-  /* ---------------- nav links ---------------- */
+  /* ---------------- nav links (single source of truth) ----------------
+     Every page gets the same ordered menu: Learn, then your study space,
+     then Sallie · Messages · Focus, then Community · Profile. Member
+     items are hidden by gateNav() when signed out. */
+  var NAV_ITEMS = [
+    { href: "index.html", label: "Catalog" },
+    { href: "dashboard.html", label: "Dashboard", member: true },
+    { href: "ai.html", label: "Sallie AI", member: true },
+    { href: "msgs.html", label: "Messages", member: true },
+    { href: "focus.html", label: "Focus Rooms", member: true },
+    { href: "posts.html", label: "Community" },
+    { href: "profile.html", label: "Profile", member: true }
+  ];
   function injectLinks() {
+    var page = String(PAGE || "").replace(/\.html$/i, "") || "index";
     [".nav-links", "#mobile-menu"].forEach(function (sel) {
       var host = $(sel);
       if (!host) return;
-      if (!host.querySelector('a[href="posts.html"]')) {
-        var anchor = host.querySelector('a[href="index.html"]');
-        var posts = document.createElement("a"); posts.href = "posts.html"; posts.textContent = "Community";
-        var msgs = document.createElement("a"); msgs.href = "msgs.html"; msgs.textContent = "Messages";
-        if (anchor) { host.insertBefore(posts, anchor.nextSibling); host.insertBefore(msgs, posts.nextSibling); }
-        else { host.appendChild(posts); host.appendChild(msgs); }
-      }
-      if (!host.querySelector('a[href="dashboard.html"]') && host.classList.contains("nav-links")) {
-        var d = document.createElement("a"); d.href = "dashboard.html"; d.textContent = "Dashboard"; host.appendChild(d);
-      }
-      if (!host.querySelector('a[href="profile.html"]')) {
-        var pr = document.createElement("a"); pr.href = "profile.html"; pr.textContent = "Profile"; host.appendChild(pr);
-      }
+      host.innerHTML = "";
+      NAV_ITEMS.forEach(function (it) {
+        var a = document.createElement("a");
+        a.href = it.href;
+        a.textContent = it.label;
+        if (it.href.replace(/\.html$/i, "") === page) a.className = "on";
+        host.appendChild(a);
+      });
     });
   }
   function gateNav() {
-    var memberLinks = $$('.nav-links a[href="dashboard.html"], .nav-links a[href="focus.html"], .nav-links a[href="msgs.html"], #mobile-menu a[href="dashboard.html"], #mobile-menu a[href="focus.html"], #mobile-menu a[href="msgs.html"], #mobile-menu a[href="onboarding.html"]');
+    var memberLinks = $$('.nav-links a[href="dashboard.html"], .nav-links a[href="ai.html"], .nav-links a[href="focus.html"], .nav-links a[href="msgs.html"], #mobile-menu a[href="dashboard.html"], #mobile-menu a[href="ai.html"], #mobile-menu a[href="focus.html"], #mobile-menu a[href="msgs.html"], #mobile-menu a[href="onboarding.html"]');
     memberLinks.forEach(function (a) { a.hidden = true; });
     window.SK.fb.currentUser().then(function (u) {
       rewriteTelegramLinks();
@@ -587,19 +604,22 @@ window.SK.ui = (function () {
   function mountDock() {
     if (document.getElementById("sk-dock") || isAuthPage()) return;
     var items = [
-      { href: "index.html", label: "Catalog" },
-      { href: "dashboard.html", label: "Home" },
+      { href: "index.html", label: "Home" },
+      { href: "dashboard.html", label: "Dashboard" },
+      { href: "ai.html", label: "Sallie", avatar: true },
       { href: "msgs.html", label: "Messages", badge: true },
-      { href: "focus.html", label: "Focus" },
       { href: "profile.html", label: "Profile" }
     ];
     var nav = document.createElement("nav");
     nav.className = "dock"; nav.id = "sk-dock"; nav.setAttribute("aria-label", "App navigation");
     nav.hidden = true;
+    var curPage = String(PAGE || "").replace(/\.html$/i, "") || "index";
     nav.innerHTML = items.map(function (it) {
-      var on = it.href.split("#")[0] === PAGE ? " on" : "";
-      return '<a href="' + it.href + '" class="dock-link' + on + '">' + it.label +
-        (it.badge ? '<span class="d-badge" id="dock-badge" hidden></span>' : "") + '</a>';
+      var target = it.href.split("#")[0].split("?")[0].replace(/\.html$/i, "") || "index";
+      var on = target === curPage ? " on" : "";
+      return '<a href="' + it.href + '" class="dock-link' + on + '"' + (it.avatar ? ' aria-label="Sallie — StudiKitEZ study companion"' : '') + '>' +
+        (it.avatar ? '<img class="d-av" src="assets/img/sallie.svg" alt="" width="24" height="24" />' : '') +
+        it.label + (it.badge ? '<span class="d-badge" id="dock-badge" hidden></span>' : "") + '</a>';
     }).join("");
     document.body.appendChild(nav);
   }
@@ -1091,8 +1111,8 @@ window.SK.ui = (function () {
   function aiWidget() {
     if (document.getElementById("ai-bubble") || isAuthPage()) return;
     var b = document.createElement("button");
-    b.id = "ai-bubble"; b.setAttribute("aria-label", "Ask StudiKitEZ AI");
-    b.textContent = "AI";
+    b.id = "ai-bubble"; b.setAttribute("aria-label", "Ask Sallie"); b.title = "Ask Sallie";
+    b.innerHTML = '<img class="ai-face" src="assets/img/sallie.svg" alt="" /><span class="ai-name">Sallie</span>';
     b.addEventListener("click", function () { toggleAiPanel(); });
     document.body.appendChild(b);
     b.hidden = true;
@@ -1101,24 +1121,44 @@ window.SK.ui = (function () {
   function aiContext() {
     var page = "";
     try { page = location.pathname.split("/").pop() + location.search; } catch (e) { }
-    return { page: page.slice(0, 80), title: String(document.title || "").slice(0, 120) };
+    var ctx = { page: page.slice(0, 80), title: String(document.title || "").slice(0, 120) };
+    try {
+      var saved = JSON.parse(sessionStorage.getItem("sk_sallie_ctx") || "null");
+      if (saved && saved.text) {
+        ctx.kind = String(saved.kind || "").slice(0, 32);
+        if (saved.title) ctx.title = String(saved.title).slice(0, 120);
+        if (saved.page) ctx.page = String(saved.page).slice(0, 80);
+        ctx.text = String(saved.text).replace(/\s+/g, " ").trim().slice(0, 5000);
+        return ctx;
+      }
+    } catch (e) { }
+    try {
+      var host = document.querySelector("main") || document.body;
+      var text = host ? String(host.innerText || "").replace(/\s+/g, " ").trim().slice(0, 3500) : "";
+      if (text.length > 120) ctx.text = text;
+    } catch (e) { }
+    return ctx;
+  }
+  function aiFmt(text) {
+    return esc(String(text || "")).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\n/g, "<br>");
   }
   function toggleAiPanel(force) {
     var p = document.getElementById("ai-panel");
     if (!p) {
       p = document.createElement("div");
       p.id = "ai-panel"; p.className = "panel";
-      p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "StudiKitEZ AI");
+      p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Ask Sallie");
       p.innerHTML =
         '<div class="row-head" style="justify-content:space-between;margin-bottom:.5rem">' +
-        '<span class="kicker" style="margin:0"> Ask AI</span><button class="btn btn-ghost btn-sm" id="ai-x" aria-label="Close">×</button></div>' +
+        '<span class="kicker" style="margin:0;display:inline-flex;align-items:center;gap:.4rem"><img src="assets/img/sallie.svg" alt="" style="width:1.4rem;height:1.4rem;border-radius:50%" />Sallie</span><button class="btn btn-ghost btn-sm" id="ai-x" aria-label="Close">×</button></div>' +
         '<div class="seg" id="ai-modes" style="flex-wrap:wrap">' +
         '<button data-m="doubt" class="on">Doubt</button><button data-m="explain">Explain</button>' +
         '<button data-m="notes">Notes</button><button data-m="summarize">Summarize</button></div>' +
+        '<div id="ai-ctx" class="mono muted" style="display:none;margin-top:.5rem;font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>' +
         '<div id="ai-thread" style="margin-top:.6rem"></div>' +
-        '<div id="ai-guest" style="display:none;margin-top:.6rem"><p class="muted" style="font-size:.82rem;margin:0 0 .6rem">Sign in to ask the AI anything.</p><a class="btn btn-primary btn-sm" id="ai-login">Sign in →</a></div>' +
+        '<div id="ai-guest" style="display:none;margin-top:.6rem"><p class="muted" style="font-size:.82rem;margin:0 0 .6rem">Sign in to talk to Sallie.</p><a class="btn btn-primary btn-sm" id="ai-login">Sign in →</a></div>' +
         '<div id="ai-box" style="margin-top:.6rem"><button class="btn btn-secondary btn-sm btn-block" id="ai-sum" style="margin-bottom:.45rem"> Summarize this page</button>' +
-        '<div style="display:flex;gap:.4rem"><input class="input" id="ai-in" maxlength="2000" placeholder="Ask anything…" aria-label="Ask AI" style="flex:1;font-size:.85rem" />' +
+        '<div style="display:flex;gap:.4rem"><input class="input" id="ai-in" maxlength="2000" placeholder="Ask Sallie anything…" aria-label="Ask Sallie" style="flex:1;font-size:.85rem" />' +
         '<button class="btn btn-primary btn-sm" id="ai-send" aria-label="Send">➤</button></div></div>';
       document.body.appendChild(p);
       p.querySelector("#ai-x").addEventListener("click", function () { p.classList.remove("open"); });
@@ -1146,6 +1186,12 @@ window.SK.ui = (function () {
           if (aiS.user) { p.querySelector("#ai-guest").style.display = "none"; p.querySelector("#ai-box").style.display = "block"; }
         }).catch(function () { });
       }
+      var ctxEl = p.querySelector("#ai-ctx");
+      if (ctxEl) {
+        var cnow = aiContext();
+        if (cnow.text) { ctxEl.textContent = "📄 " + (cnow.title || "This page") + " — Sallie can see this page"; ctxEl.style.display = "block"; }
+        else ctxEl.style.display = "none";
+      }
       var inp = p.querySelector("#ai-in");
       if (inp && has) inp.focus();
     }
@@ -1156,7 +1202,8 @@ window.SK.ui = (function () {
     var el = document.createElement("div");
     el.className = "chat-row" + (who === "you" ? " mine" : "");
     el.innerHTML = '<div class="bubble"><span></span></div>';
-    el.querySelector("span").textContent = text;
+    if (who === "ai") el.querySelector(".bubble").innerHTML = aiFmt(text);
+    else el.querySelector("span").textContent = text;
     host.appendChild(el);
     host.scrollTop = host.scrollHeight;
   }
@@ -1167,7 +1214,8 @@ window.SK.ui = (function () {
       if (!aiS.user) { toggleAiPanel(true); toast("Sign in required", "Sign in to use the AI"); return; }
     }
     var inp = document.getElementById("ai-in");
-    var text = summarize ? ("Summarize this for me: " + (document.title || location.pathname)) : (inp ? inp.value.trim() : "");
+    var cctx = aiContext();
+    var text = summarize ? ("Summarize what I'm viewing: " + (cctx.title || document.title || location.pathname) + (cctx.text ? " — use the page content I have open." : "")) : (inp ? inp.value.trim() : "");
     if (!text) return;
     if (Date.now() - aiS.lastAsk < 6000) { toast("Slow down", "One question every 6 seconds"); return; }
     aiS.lastAsk = Date.now();
@@ -1266,7 +1314,7 @@ window.SK.ui = (function () {
     skeleton: skeleton, load: load, countUp: countUp, confetti: confetti, initShell: initShell,
     courseSlug: courseSlug, courseUrl: courseUrl,
     refreshBell: refreshBell, openNoticePanel: openNoticePanel, timeAgo: timeAgo,
-    page: PAGE, isAuthPage: isAuthPage,
+    page: PAGE, isAuthPage: isAuthPage, aiPanel: toggleAiPanel, aiContext: aiContext,
     currentTheme: currentTheme, setTheme: setTheme, toggleTheme: toggleTheme
   };
 })();

@@ -5,7 +5,7 @@
 
    Security layers:
    - the token itself is 256-bit, single-use and expires in 15 minutes;
-   - an optional shared bot secret (TELEGRAM_BOT_SECRET) is enforced when set;
+   - the shared bot secret (TELEGRAM_BOT_SECRET) is REQUIRED (fail-closed);
    - IP rate limiting.
    The bot never sends a StudiKitEZ uid; the uid comes from the stored token. */
 'use strict';
@@ -27,11 +27,13 @@ module.exports = async function handler(req, res) {
   try {
     if (!rateLimit(req, res, 'tg-verify', 30, 10 * 60_000)) return;
     const secret = String(process.env.TELEGRAM_BOT_SECRET || '');
-    if (secret) {
-      const provided = String((req.headers && (req.headers['x-sk-bot-secret'] || req.headers['x-telegram-bot-api-secret-token'])) || '');
-      if (!safeEqual(secret, provided)) {
-        return sendJson(req, res, 401, { success: false, error: 'Bot authorisation failed' });
-      }
+    // Fail closed: a missing secret must not turn the bot endpoints public.
+    // (Redeem/unlink/me previously skipped auth entirely when unset, letting
+    // anyone link/unlink arbitrary Telegram ids with a stolen token.)
+    if (!secret) return sendJson(req, res, 503, { success: false, verified: false, error: 'Telegram verification is not configured' });
+    const provided = String((req.headers && (req.headers['x-sk-bot-secret'] || req.headers['x-telegram-bot-api-secret-token'])) || '');
+    if (!safeEqual(secret, provided)) {
+      return sendJson(req, res, 401, { success: false, error: 'Bot authorisation failed' });
     }
     const body = await readJsonBody(req);
     const token = sanitizeText(body.token, 64).replace(/^skv1_/, '');

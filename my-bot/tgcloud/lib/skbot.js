@@ -5,7 +5,7 @@ import { api, fetch } from "sdk";
 
 export const GROUP_ID = "@studikitesz";
 export const GROUP_INVITE = "https://t.me/studikitesz";
-const API_BASE = "https://studikitesz.studikitesz.workers.dev";
+const API_BASE = "https://api.studikitesz.workers.dev";
 export const VERIFY_URL = API_BASE + "/api/telegram/verify";
 export const UNLINK_URL = API_BASE + "/api/telegram/unlink";
 export const ME_URL = API_BASE + "/api/telegram/me";

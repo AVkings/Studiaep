@@ -7,6 +7,7 @@ import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,8 +38,10 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -57,6 +60,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import studikitesz.avkings.app.model.AiNote
 import studikitesz.avkings.app.ui.components.Pill
@@ -68,7 +75,7 @@ import studikitesz.avkings.app.studi
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-/** Speech-to-text intent shared by the AI tutor and chat composer. */
+/** Speech-to-text intent shared by Sallie and the chat composer. */
 internal fun speechIntent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
     putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
@@ -77,38 +84,71 @@ internal fun speechIntent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_S
 
 private data class AiMessage(val role: String, val text: String)
 
+private fun describeAndroidAction(a: org.json.JSONObject): String {
+    val topic = a.optString("topic").ifBlank { a.optString("title") }
+    val suffix = if (topic.isNotBlank()) " - \"" + topic + "\"" else ""
+    return when (a.optString("kind").lowercase()) {
+        "reminder" -> "set a reminder$suffix"
+        "flashcards" -> "make flashcards$suffix"
+        "notes" -> "write exam notes$suffix"
+        "quiz" -> "create a quiz$suffix"
+        "routine" -> "build a study routine$suffix"
+        "workspace" -> "build a study page"
+        else -> "create that"
+    }
+}
+
+/** Light markdown for Sallie bubbles: **bold** segments only (server already cleans maths). */
+private fun mdLite(text: String): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    while (i < text.length) {
+        val start = text.indexOf("**", i)
+        if (start < 0) { append(text.substring(i)); break }
+        val end = text.indexOf("**", start + 2)
+        if (end < 0) { append(text.substring(i)); break }
+        append(text.substring(i, start))
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(text.substring(start + 2, end)) }
+        i = end + 2
+    }
+}
+
 private val AI_MODES = listOf(
-    "solver" to "Solver",
+    "chat" to "Chat",
     "notes" to "Notes",
-    "explain" to "Explain",
-    "quiz" to "Quiz",
-    "flashcards" to "Flashcards",
+    "solver" to "Solver",
     "summarize" to "Summary",
+    "flashcards" to "Flashcards",
     "call-summary" to "Call summary",
     "talker" to "Voice talker",
+    "routine" to "Study plan",
+    "reminders" to "Reminders",
 )
 
 private fun aiPlaceholder(mode: String): String = when (mode) {
-    "solver" -> "Type or speak a problem… e.g. Solve 2x² + 5x − 3 = 0"
+    "chat" -> "Ask anything about your studies…"
     "notes" -> "Topic or paste text to turn into notes…"
+    "solver" -> "Type or speak a problem… e.g. Solve 2x² + 5x − 3 = 0"
     "call-summary" -> "Paste call notes or a transcript to summarise…"
     "summarize" -> "Lecture, PDF or chapter to summarise…"
-    "talker" -> "Talk to your voice tutor…"
+    "talker" -> "Talk to Sallie out loud…"
+    "routine" -> "Goal, e.g. Finish Class 10 Physics in 4 weeks…"
+    "reminders" -> "Reminder title, e.g. Revise quadratic equations…"
     else -> "Ask anything…"
 }
 
 /**
- * AI study companion: problem solver, notes generator, explainer, quiz,
- * flashcards, video/PDF/course summaries, call-transcript summaries and a
- * spoken voice tutor (speech-in + text-to-speech out). Replies can be saved
- * as notes on-device, and a personal reminder can be drafted + scheduled.
+ * StudiKitEZ Sallie — your study companion. Solves problems, writes notes,
+ * summarises lectures / PDFs / courses, plans study routines, sets reminders,
+ * drafts notifications (admin), and talks back by voice. Replies can be saved
+ * for revision. Developed by Avnish.
  */
 @Composable
 fun AiTutorScreen(
     onBack: () -> Unit,
-    initialMode: String = "solver",
+    initialMode: String = "chat",
     initialPrompt: String = "",
     contextTitle: String = "",
+    contextText: String = "",
     summaryKind: String = "",
     autoSend: Boolean = false,
 ) {
@@ -128,6 +168,8 @@ fun AiTutorScreen(
     var reminderTitle by remember { mutableStateOf("") }
     var reminderBody by remember { mutableStateOf("") }
     var reminderBusy by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var pendingPrompt by remember { mutableStateOf("") }
     val savedNotes by container.prefs.aiNotes.collectAsState()
     val tasks by container.prefs.tasks.collectAsState()
 
@@ -150,7 +192,7 @@ fun AiTutorScreen(
             container.banner.value = "Voice output is not ready on this device yet."
             return
         }
-        engine.speak(text.take(2500), TextToSpeech.QUEUE_FLUSH, null, "ai-${text.hashCode()}")
+        engine.speak(text.take(2500), TextToSpeech.QUEUE_FLUSH, null, "sallie-${text.hashCode()}")
     }
 
     val speechLauncher = rememberLauncherForActivityResult(
@@ -176,22 +218,28 @@ fun AiTutorScreen(
         if (text.isBlank() || busy) return
         draft = ""
         val history = messages.takeLast(6).map { it.role to it.text }
-        messages = messages + AiMessage("user", text)
+        messages = messages + AiMessage("you", text)
         busy = true
         val chosenMode = mode
         scope.launch {
             runCatching {
                 when (chosenMode) {
+                    "chat" -> container.api.aiChat(
+                        mode = "doubt",
+                        prompt = text,
+                        contextTitle = contextTitle, contextText = contextText,
+                        history = history,
+                    )
                     "explain", "quiz" -> container.api.aiChat(
                         mode = chosenMode,
                         prompt = text,
-                        contextTitle = contextTitle,
+                        contextTitle = contextTitle, contextText = contextText,
                         history = history,
                     )
                     "summarize" -> container.api.aiStudio(
                         action = "summarize",
                         title = contextTitle.ifBlank { text },
-                        text = if (contextTitle.isBlank()) text else "",
+                        text = contextText.ifBlank { if (contextTitle.isBlank()) text else "" },
                         kind = summaryKind.ifBlank { "video" },
                         contextTitle = contextTitle,
                     )
@@ -205,41 +253,88 @@ fun AiTutorScreen(
                         action = chosenMode,
                         title = contextTitle.ifBlank { text.take(120) },
                         text = text,
-                        contextTitle = contextTitle,
+                        contextTitle = contextTitle, contextText = contextText,
                         history = history,
+                    )
+                    "routine" -> container.api.aiStudio(
+                        action = "routine",
+                        title = contextTitle.ifBlank { text.take(120) },
+                        text = text,
+                        goal = contextTitle.ifBlank { text.take(300) },
+                        contextTitle = contextTitle,
                     )
                     else -> container.api.aiChat(
                         mode = "doubt",
                         prompt = text,
-                        contextTitle = contextTitle,
+                        contextTitle = contextTitle, contextText = contextText,
                         history = history,
                     )
                 }
             }.onSuccess { json ->
                 val reply = json.optString("reply").trim()
                 if (reply.isBlank()) {
-                    container.banner.value = "AI gave an empty answer. Try again."
+                    container.banner.value = "Sallie gave an empty answer. Try again."
                 } else {
-                    messages = messages + AiMessage("assistant", reply)
+                    messages = messages + AiMessage("sallie", reply)
                     if (autoSpeak || chosenMode == "talker") speak(reply)
+                    val act = json.optJSONObject("action")
+                    if (act != null && act.optString("kind").isNotBlank()) {
+                        pendingAction = act
+                        pendingPrompt = text
+                    }
                 }
             }.onFailure {
-                container.banner.value = it.message ?: "AI is unavailable right now. Try again."
+                container.banner.value = it.message ?: "Sallie is unavailable right now. Try again."
             }
             busy = false
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (autoSend && (initialPrompt.isNotBlank() || contextTitle.isNotBlank())) {
-            sendAi(initialPrompt.ifBlank { contextTitle })
+    /** Execute a Sallie action the student just allowed (mirrors the web permit card). */
+    fun runPendingAction() {
+        val a = pendingAction ?: return
+        val kind = a.optString("kind").lowercase()
+        val topic = a.optString("topic").ifBlank { a.optString("title") }
+        val title = a.optString("title").ifBlank { a.optString("topic").ifBlank { "Study" } }
+        val source = pendingPrompt
+        pendingAction = null
+        if (busy || kind.isBlank()) return
+        busy = true
+        scope.launch {
+            runCatching {
+                when (kind) {
+                    "reminder" -> {
+                        val atMs = runCatching { java.time.Instant.parse(a.optString("at")).toEpochMilli() }.getOrDefault(0L)
+                        container.api.aiStudio(action = "reminder-create", title = title, text = source, at = atMs)
+                        if (atMs > System.currentTimeMillis()) "Done \u2014 reminder set: **$title** for " + java.util.Date(atMs).toString() + "."
+                        else "Done \u2014 reminder \u201c**$title**\u201d saved. Open Reminders to pick the exact time."
+                    }
+                    "quiz" -> {
+                        val q = container.api.aiChat(mode = "quiz", prompt = source, contextTitle = contextTitle, contextText = contextText)
+                        q.optString("reply").trim().ifBlank { "Quiz ready." }
+                    }
+                    "workspace" -> "Opened in the workspace."
+                    else -> {
+                        val res = container.api.aiStudio(
+                            action = kind, title = title, text = source, save = true,
+                            contextTitle = contextTitle,
+                            goal = if (kind == "routine") topic else "",
+                            details = if (kind == "routine") source else "",
+                        )
+                        val body = res.optString("reply").trim()
+                        if (body.isNotBlank()) container.prefs.saveAiNote(title.take(80), body, kind)
+                        "Done! Your **$kind** is ready \u2014 open Saved (bookmark) to revise it."
+                    }
+                }
+            }.onSuccess { done ->
+                messages = messages + AiMessage("sallie", done)
+            }.onFailure {
+                container.banner.value = it.message ?: "Could not finish that. Try again."
+            }
+            busy = false
         }
     }
-
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
-    }
-
+    /** Draft a personal study reminder using Sallie, then schedule it. */
     fun draftReminder() {
         if (reminderBusy) return
         reminderBusy = true
@@ -267,6 +362,40 @@ fun AiTutorScreen(
         }
     }
 
+    /** Schedule a reminder (minutes from now). */
+    fun scheduleReminder(minutes: Int) {
+        if (reminderTitle.isBlank()) return
+        runCatching {
+            studikitesz.avkings.app.feature.push.Reminders.schedule(context, minutes, reminderTitle, reminderBody)
+            container.banner.value = if (minutes >= 24 * 60) "Reminder set for tomorrow morning."
+            else "Reminder set for $minutes minutes from now."
+            reminderTitle = ""; reminderBody = ""
+        }.onFailure {
+            container.banner.value = "Could not set the reminder on this device."
+        }
+    }
+
+    fun tomorrowMorningMinutes(): Int {
+        val now = java.util.Calendar.getInstance()
+        val next = java.util.Calendar.getInstance().apply {
+            add(java.util.Calendar.DAY_OF_YEAR, 1)
+            set(java.util.Calendar.HOUR_OF_DAY, 9)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+        }
+        return (((next.timeInMillis - now.timeInMillis) / 60000L).toInt()).coerceAtLeast(1)
+    }
+
+    LaunchedEffect(Unit) {
+        if (autoSend && (initialPrompt.isNotBlank() || contextTitle.isNotBlank())) {
+            sendAi(initialPrompt.ifBlank { contextTitle })
+        }
+    }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -284,10 +413,21 @@ fun AiTutorScreen(
                 color = colors.muted,
                 modifier = Modifier.bounceClick { onBack() }.padding(end = Spacing.x4),
             )
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(colors.ink),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("S", style = MaterialTheme.typography.titleMedium, color = colors.inverse)
+            }
+            Spacer(Modifier.size(Spacing.x2))
             Column(Modifier.weight(1f)) {
-                Text("AI Tutor", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Text("Sallie", style = MaterialTheme.typography.titleLarge, color = colors.ink)
                 Text(
-                    if (contextTitle.isNotBlank()) contextTitle.take(60) else "Solver · Notes · Summaries · Voice",
+                    if (contextTitle.isNotBlank()) contextTitle.take(60)
+                    else "Your study companion · by Avnish",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.muted,
                     maxLines = 1,
@@ -309,7 +449,7 @@ fun AiTutorScreen(
             ) {
                 Icon(
                     if (autoSpeak) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
-                    contentDescription = "Auto speak answers",
+                    contentDescription = "Auto speak replies",
                     tint = if (autoSpeak) colors.inverse else colors.ink,
                     modifier = Modifier.size(20.dp),
                 )
@@ -327,7 +467,7 @@ fun AiTutorScreen(
             }
             Spacer(Modifier.height(Spacing.x2))
 
-            // Personal AI reminder composer.
+            // Personal study reminder composer.
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -339,9 +479,9 @@ fun AiTutorScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Notifications, contentDescription = null, tint = colors.ink, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(Spacing.x2))
-                    Text("Smart reminder", style = MaterialTheme.typography.titleSmall, color = colors.ink, modifier = Modifier.weight(1f))
+                    Text("Reminder", style = MaterialTheme.typography.titleSmall, color = colors.ink, modifier = Modifier.weight(1f))
                     Pill(
-                        text = if (reminderBusy) "Drafting…" else "Draft with AI",
+                        text = if (reminderBusy) "Drafting…" else "Draft reminder",
                         selected = false,
                         onClick = { draftReminder() },
                     )
@@ -353,18 +493,12 @@ fun AiTutorScreen(
                         Modifier.padding(top = Spacing.x2),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
                     ) {
-                        Pill(text = "In 30 min", onClick = {
-                            studikitesz.avkings.app.feature.push.Reminders.schedule(context, 30, reminderTitle, reminderBody)
-                            container.banner.value = "Reminder set for 30 minutes from now."
-                        })
-                        Pill(text = "In 1 hour", onClick = {
-                            studikitesz.avkings.app.feature.push.Reminders.schedule(context, 60, reminderTitle, reminderBody)
-                            container.banner.value = "Reminder set for 1 hour from now."
-                        })
-                        Pill(text = "Tonight", onClick = {
-                            studikitesz.avkings.app.feature.push.Reminders.schedule(context, 6 * 60, reminderTitle, reminderBody)
-                            container.banner.value = "Reminder set for later today."
-                        })
+                        Pill(text = "5 min", onClick = { scheduleReminder(5) })
+                        Pill(text = "15 min", onClick = { scheduleReminder(15) })
+                        Pill(text = "30 min", onClick = { scheduleReminder(30) })
+                        Pill(text = "1 hour", onClick = { scheduleReminder(60) })
+                        Pill(text = "Tonight", onClick = { scheduleReminder(6 * 60) })
+                        Pill(text = "Tomorrow 9 AM", onClick = { scheduleReminder(tomorrowMorningMinutes()) })
                     }
                 }
             }
@@ -395,9 +529,9 @@ fun AiTutorScreen(
                                 .background(colors.surface)
                                 .padding(Spacing.x4),
                         ) {
-                            Text("Ask me anything", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                            Text("Ask Sallie anything", style = MaterialTheme.typography.titleMedium, color = colors.ink)
                             Text(
-                                "Solve a problem step by step, generate exam notes, summarise a lecture or PDF by title, turn call notes into action points, or talk out loud with the Voice talker mode.",
+                                "Solve a problem step by step, write exam notes, summarise a lecture, PDF or chapter by title, turn call notes into action points, plan a study routine, or talk out loud with Voice talker.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.muted,
                                 modifier = Modifier.padding(top = Spacing.x1),
@@ -406,7 +540,7 @@ fun AiTutorScreen(
                     }
                 }
                 itemsIndexed(messages, key = { index, message -> "$index-${message.role}-${message.text.hashCode()}" }) { _, message ->
-                    val mine = message.role == "user"
+                    val mine = message.role == "you"
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -426,7 +560,7 @@ fun AiTutorScreen(
                                 .padding(Spacing.x3),
                         ) {
                             Text(
-                                message.text,
+                                if (mine) AnnotatedString(message.text) else mdLite(message.text),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (mine) colors.inverse else colors.ink,
                             )
@@ -458,13 +592,47 @@ fun AiTutorScreen(
                                             tint = colors.ink,
                                             modifier = Modifier.size(18.dp).bounceClick {
                                                 val title = message.text.lineSequence().firstOrNull { it.isNotBlank() }?.take(80)
-                                                    ?: "AI ${mode.replace("-", " ")}"
+                                                    ?: "Sallie ${mode.replace("-", " ")}"
                                                 container.prefs.saveAiNote(title, message.text, mode)
-                                                container.banner.value = "Saved to your AI notes."
+                                                container.banner.value = "Saved to your notes."
                                             },
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+                pendingAction?.let { pa ->
+                    item(key = "permit-" + pa.optString("kind") + "-" + pendingPrompt.hashCode()) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(Radii.card))
+                                .background(colors.surface)
+                                .border(1.dp, colors.divider, RoundedCornerShape(Radii.card))
+                                .padding(Spacing.x3),
+                        ) {
+                            Text(
+                                "May I " + describeAndroidAction(pa) + "?",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.ink,
+                            )
+                            Text(
+                                "Sallie always asks before she creates, saves or opens something for you.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.muted,
+                                modifier = Modifier.padding(top = Spacing.x1),
+                            )
+                            Row(
+                                Modifier.padding(top = Spacing.x2),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
+                            ) {
+                                Button(onClick = { runPendingAction() }) { Text("Allow") }
+                                OutlinedButton(onClick = {
+                                    pendingAction = null
+                                    messages = messages + AiMessage("sallie", "No problem. I did not create anything. Ask me again whenever you want.")
+                                }) { Text("Not now") }
                             }
                         }
                     }
@@ -478,7 +646,7 @@ fun AiTutorScreen(
                                 .padding(horizontal = Spacing.x3, vertical = Spacing.x2),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("AI is thinking…", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                            Text("Sallie is typing…", style = MaterialTheme.typography.labelMedium, color = colors.muted)
                         }
                     }
                 }
@@ -556,9 +724,9 @@ private fun SavedNotesList(
                 .background(colors.surface)
                 .padding(Spacing.x4),
         ) {
-            Text("No saved AI notes yet", style = MaterialTheme.typography.titleSmall, color = colors.ink)
+            Text("No saved notes yet", style = MaterialTheme.typography.titleSmall, color = colors.ink)
             Text(
-                "Tap the bookmark on any AI answer to keep it here for revision, even offline.",
+                "Tap the bookmark on any Sallie reply to keep it here for revision, even offline.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,
                 modifier = Modifier.padding(top = Spacing.x1),

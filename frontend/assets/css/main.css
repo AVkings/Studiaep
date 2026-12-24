@@ -122,22 +122,22 @@ h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -.03em; line-
   transition: box-shadow .2s ease, background .2s ease;
 }
 .site-header.scrolled { box-shadow: var(--shadow); }
-.nav-inner { max-width: 1180px; margin: 0 auto; padding: 0 1rem; min-height: 4.1rem; display: flex; align-items: center; gap: .75rem; }
+.nav-inner { max-width: 1180px; margin: 0 auto; padding: 0 1rem; min-height: 3.35rem; display: flex; align-items: center; gap: .5rem; }
 @media (min-width: 640px) { .nav-inner { padding: 0 1.5rem; } }
-.brand { display: flex; align-items: center; gap: .6rem; font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; letter-spacing: -.035em; color: var(--ink); flex: none; }
+.brand { display: flex; align-items: center; gap: .5rem; font-family: var(--font-display); font-weight: 800; font-size: .96rem; letter-spacing: -.035em; color: var(--ink); flex: none; }
 .brand-mark {
-  width: 2.25rem; height: 2.25rem; border-radius: 13px; flex: none;
+  width: 1.85rem; height: 1.85rem; border-radius: 11px; flex: none;
   background: var(--primary);
-  color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 1rem;
+  color: #fff; display: grid; place-items: center; font-weight: 800; font-size: .82rem;
   box-shadow: 0 6px 16px -6px rgba(109, 94, 248, .7);
   transition: transform .25s cubic-bezier(.34,1.56,.64,1);
 }
 .brand:hover .brand-mark { transform: rotate(-8deg) scale(1.06); }
-.nav-links { display: none; gap: .15rem; align-items: center; margin-left: .4rem; }
+.nav-links { display: none; gap: .1rem; align-items: center; margin-left: .25rem; }
 .nav-links a {
-  padding: .55rem .85rem; border-radius: 999px; color: var(--muted);
-  font-weight: 600; font-size: .9rem; transition: background .16s, color .16s, transform .16s;
-  display: inline-flex; align-items: center; gap: .35rem;
+  padding: .38rem .65rem; border-radius: 999px; color: var(--muted);
+  font-weight: 600; font-size: .82rem; transition: background .16s, color .16s, transform .16s;
+  display: inline-flex; align-items: center; gap: .3rem;
 }
 .nav-links a:hover { color: var(--ink); background: var(--surface-2); }
 .nav-links a.on { color: var(--primary-dark); background: var(--primary-soft); box-shadow: none; }
@@ -608,8 +608,10 @@ body.booting main > *:not(#boot-splash) { display: none !important; }
   position: relative; transition: color .16s, background .16s; max-width: 5.5rem;
 }
 .dock a .d-ico { font-size: 1.25rem; line-height: 1.1; transition: transform .25s cubic-bezier(.34,1.56,.64,1); }
+.dock a .d-av { width: 24px; height: 24px; border-radius: 50%; display: block; flex: none; object-fit: cover; background: var(--surface-2); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--primary) 28%, transparent); transition: transform .25s cubic-bezier(.34,1.56,.64,1), box-shadow .2s; }
 .dock a.on { color: var(--primary-dark); background: var(--primary-soft); }
 .dock a.on .d-ico { transform: translateY(-2px) scale(1.1); }
+.dock a.on .d-av { transform: translateY(-2px) scale(1.06); box-shadow: 0 0 0 2px var(--primary); }
 .dock a:active .d-ico { transform: scale(.9); }
 .dock .d-badge { position: absolute; top: .15rem; right: 50%; margin-right: -1.1rem; min-width: 15px; height: 15px; border-radius: 999px; background: var(--pink); color: #fff; font-size: .55rem; display: grid; place-items: center; padding: 0 4px; font-weight: 800; }
 @media (min-width: 960px) { body { padding-bottom: 0; } }
@@ -870,9 +872,9 @@ body.booting > #boot-splash { position: fixed; inset: 0; z-index: 500; display: 
 @media (max-width: 700px) {
   body { font-size: 14px; }
   .wrap, .nav-inner { padding-left: .72rem; padding-right: .72rem; }
-  .nav-inner { min-height: 3.55rem; gap: .45rem; }
-  .brand { gap: .45rem; font-size: .92rem; }
-  .brand-mark { width: 2rem; height: 2rem; }
+  .nav-inner { min-height: 3rem; gap: .4rem; }
+  .brand { gap: .4rem; font-size: .86rem; }
+  .brand-mark { width: 1.7rem; height: 1.7rem; border-radius: 10px; font-size: .76rem; }
   .nav-actions { gap: .25rem; }
   .av-name { display: none; }
   .page { padding-top: .8rem; }
@@ -1448,3 +1450,42 @@ body { background: var(--bg); color: var(--ink); }
   .admin-side-foot { display: none; }
 }
 
+
+/* Sallie floating bubble */
+#ai-bubble { background: transparent !important; border: 0; border-radius: 0; width: 3.6rem; height: 3.6rem; box-shadow: none; overflow: visible; animation: aibob 3.4s ease-in-out infinite; display: grid; place-items: center; }
+#ai-bubble .ai-face { width: 3.2rem; height: 3.2rem; border-radius: 50%; display: block; box-shadow: 0 12px 28px -12px rgba(109, 94, 248, .9), 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent); transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
+#ai-bubble:hover { transform: none; }
+#ai-bubble:hover .ai-face { transform: scale(1.09) rotate(-4deg); }
+#ai-bubble .ai-name { position: absolute; right: 0; bottom: -.25rem; background: var(--ink); color: var(--bg); font: 800 .58rem var(--font); padding: .1rem .4rem; border-radius: 999px; letter-spacing: .01em; box-shadow: var(--shadow); pointer-events: none; }
+@media (min-width: 960px) { #ai-bubble { bottom: 4.8rem; } }
+
+/* keep primary button links readable (header Sign in, guest cards) */
+a.btn-primary, a.btn-primary:hover, a.btn-primary:visited { color: var(--primary-ink); }
+
+/* ---------- motion polish (same palette) ---------- */
+main.page, main#main { animation: pagein .3s ease both; }
+/* cards/rows animate in with a gentle stagger whenever a grid (re)renders */
+.cards > *, .grid > * { animation: rise .45s cubic-bezier(.16,1,.3,1) both; }
+.cards > *:nth-child(2), .grid > *:nth-child(2) { animation-delay: .04s; }
+.cards > *:nth-child(3), .grid > *:nth-child(3) { animation-delay: .08s; }
+.cards > *:nth-child(4), .grid > *:nth-child(4) { animation-delay: .12s; }
+.cards > *:nth-child(5), .grid > *:nth-child(5) { animation-delay: .16s; }
+.cards > *:nth-child(6), .grid > *:nth-child(6) { animation-delay: .2s; }
+.cards > *:nth-child(n+7), .grid > *:nth-child(n+7) { animation-delay: .24s; }
+/* nav: sliding underline matches the active pill */
+.nav-links a { position: relative; }
+.nav-links a::after { content: ""; position: absolute; left: .8rem; right: .8rem; bottom: .32rem; height: 2px; border-radius: 2px; background: var(--primary); transform: scaleX(0); transform-origin: left; transition: transform .22s cubic-bezier(.16,1,.3,1); }
+.nav-links a:hover::after { transform: scaleX(.55); }
+.nav-links a.on::after { transform: scaleX(1); }
+/* dock slides up on mount */
+@keyframes dockin { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.dock { animation: dockin .3s cubic-bezier(.16,1,.3,1) both; }
+/* panels lift softly on hover (desktop pointers only) */
+@media (hover: hover) and (pointer: fine) {
+  .panel { transition: border-color .18s, box-shadow .18s, transform .18s; }
+  .panel:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+}
+@media (prefers-reduced-motion: reduce) {
+  main.page, main#main, .cards > *, .grid > *, .dock { animation: none !important; }
+  .nav-links a::after { transition: none; }
+}

@@ -35,9 +35,13 @@
   <div style="display:flex;gap:.5rem;margin:1rem 0;flex-wrap:wrap">
     <button class="btn btn-secondary btn-sm" id="pdf-open">Open ↗</button>
     <button class="btn btn-secondary btn-sm" id="pdf-dl">Download</button>
+    <button class="btn btn-secondary btn-sm" id="pdf-ai">✨ AI summary</button>
+    <button class="btn btn-primary btn-sm" id="pdf-sallie">✦ Study with Sallie</button>
+    <a class="btn btn-ghost btn-sm" href="ai.html" target="_blank" rel="noopener">AI Studio ↗</a>
     <span style="flex:1"></span>
     <span class="mono muted" style="font-size:.75rem;align-self:center" id="pdf-meta">— pages</span>
   </div>
+  <div id="ai-out" style="display:none;white-space:pre-wrap;line-height:1.5;font-size:.85rem;border:1px solid var(--line);border-radius:12px;padding:.8rem;margin:.8rem 0 0"></div>
 
   <div class="ctl pdf-bar" id="pdf-bar">
     <button class="iconbtn" id="pg-prev" aria-label="Previous page">‹</button>
@@ -292,6 +296,56 @@
     ui.load(false);
   }
   document.getElementById("pdf-open").addEventListener("click", function () { if (pdfUrl) window.open(pdfUrl, "_blank", "noopener"); });
+  document.getElementById("pdf-ai").addEventListener("click", async function () {
+    var btn = this, old = btn.textContent;
+    if (!user) { ui.toast("Sign in required", "AI summary needs an account"); return; }
+    var out = document.getElementById("ai-out");
+    btn.disabled = true; btn.textContent = "Summarizing…";
+    out.style.display = "block"; out.textContent = "AI is summarizing this PDF…";
+    try {
+      var headers = await fb.authHeaders().catch(function () { return {}; });
+      var r = await api.request("POST", "/api/ai/studio", {
+        headers: headers,
+        body: { action: "summarize", kind: "pdf", title: String(pdfTitle || hintedTitle || "PDF notes").trim(), text: "", save: true },
+        timeout: 50000
+      });
+      out.textContent = r.reply || r.error || "No answer";
+    } catch (e) {
+      out.textContent = "⚠ " + (e.message || "AI failed. Please retry.");
+    }
+    btn.disabled = false; btn.textContent = old;
+  });
+  document.getElementById("pdf-sallie").addEventListener("click", async function () {
+    if (!user) { ui.toast("Sign in required", "Sallie needs an account"); return; }
+    var btn = this, old = btn.textContent;
+    btn.disabled = true; btn.textContent = "Reading pages…";
+    try {
+      var text = "";
+      if (pdf && pdf.numPages) {
+        var from = Math.max(1, (page || 1) - 1), to = Math.min(pdf.numPages, from + 5);
+        for (var i = from; i <= to && text.length < 7000; i++) {
+          try {
+            var pg = await pdf.getPage(i);
+            var tc = await pg.getTextContent();
+            text += "[Page " + i + "] " + (tc.items || []).map(function (x) { return x.str; }).join(" ") + "\n";
+          } catch (e) {}
+        }
+      }
+      var title = String(pdfTitle || hintedTitle || (document.getElementById("doc-title") && document.getElementById("doc-title").textContent) || "PDF notes").trim();
+      try {
+        sessionStorage.setItem("sk_sallie_ctx", JSON.stringify({
+          kind: "pdf", title: title, page: (page || 1) + "/" + ((pdf && pdf.numPages) || "?"),
+          text: text.replace(/\s+/g, " ").slice(0, 9000)
+        }));
+      } catch (e) {}
+      btn.disabled = false; btn.textContent = old;
+      if (window.SK && SK.ui && SK.ui.aiPanel) { SK.ui.aiPanel(true); return; }
+      location.href = "ai.html?ctx=1";
+    } catch (e) {
+      btn.disabled = false; btn.textContent = old;
+      ui.toast("Could not open Sallie", (e && e.message) || "Please try again");
+    }
+  });
   document.getElementById("pdf-dl").addEventListener("click", async function () {
     if (!pdfUrl) return;
     var btn = this, old = btn.textContent;

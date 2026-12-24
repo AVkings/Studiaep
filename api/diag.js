@@ -1,10 +1,17 @@
-/* GET /api/diag — deployment health WITHOUT secrets.
-   Reports only booleans, hosts and latencies. Paste this output when reporting bugs. */
+/* GET /api/diag — deployment health WITHOUT secrets. ADMIN-ONLY.
+   Reports only booleans, hosts and latencies. Paste this output when reporting bugs.
+   (Previously public: it fingerprinted configured API keys and probed
+   upstreams for anyone who could reach it.) */
 const { sendJson, sendOptions, requireMethod, mediaRoutes, fetchUpstream, otpBase, otpHeaders, mirrorNig } = require("../lib/http");
+const { requireAdmin } = require("../lib/verify");
 
 module.exports = async function handler(req, res) {
   if (req.method === "OPTIONS") return sendOptions(req, res);
   if (!requireMethod(req, res, ["GET"])) return;
+  try { await requireAdmin(req); } catch (e) {
+    const status = (e && e.status) || 401;
+    return sendJson(req, res, status, { success: false, error: status < 500 ? (e.message || 'Admin access required') : 'Diagnostics unavailable' });
+  }
   const out = {
     ok: true,
     time: new Date().toISOString(),
@@ -25,11 +32,12 @@ module.exports = async function handler(req, res) {
   function keyInfo(name, fallbackPrefix) {
     const env = process.env[name] || "";
     return env
-      ? { source: "env", len: env.length, head: env.slice(0, 6), tail: env.slice(-4), matchesDefault: env.startsWith(fallbackPrefix) }
-      : { source: "code-default", matchesDefault: true };
+      ? { source: "env", len: env.length, matchesDefault: env.startsWith(fallbackPrefix) }
+      : { source: "unset", matchesDefault: false };
   }
   out.keyCheck.studiki = keyInfo("FIREBASE_STUDIKI_API_KEY", "AIzaSy");
   out.keyCheck.smexgod = keyInfo("FIREBASE_SMEXGOD_API_KEY", "AIzaSy");
+  // Never echo key material, even to an admin diagnostic: boolean + length only.
   async function check(name, fn) {
     const t0 = Date.now();
     try {
@@ -42,7 +50,7 @@ module.exports = async function handler(req, res) {
   try { routes = mediaRoutes(); } catch (e) { routes = null; }
   await Promise.all([
     check("studikiKeyLive", async () => {
-      const key = process.env.FIREBASE_STUDIKI_API_KEY || "AIzaSyCG2zFEsE5Fr8Vx-5of_PL0xQeP773MNFM";
+      const key = process.env.FIREBASE_STUDIKI_API_KEY || "";
       const r = await fetchUpstream(
         `https://firestore.googleapis.com/v1/projects/studiki/databases/(default)/documents/users?pageSize=1&key=${encodeURIComponent(key)}`,
         { timeout: 4000 }

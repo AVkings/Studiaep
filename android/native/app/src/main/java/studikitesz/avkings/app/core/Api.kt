@@ -267,6 +267,7 @@ class Api(private val sessions: SessionStore) {
         mode: String,
         prompt: String,
         contextTitle: String = "",
+        contextText: String = "",
         history: List<Pair<String, String>> = emptyList(),
     ): JSONObject {
         val hist = JSONArray()
@@ -277,16 +278,32 @@ class Api(private val sessions: SessionStore) {
             .put("mode", mode)
             .put("prompt", prompt.take(4000))
             .put("history", hist)
-        if (contextTitle.isNotBlank()) {
-            payload.put("context", JSONObject().put("title", contextTitle.take(200)))
+        if (contextTitle.isNotBlank() || contextText.isNotBlank()) {
+            val ctx = JSONObject().put("title", contextTitle.take(200))
+            if (contextText.isNotBlank()) ctx.put("text", contextText.take(5000))
+            payload.put("context", ctx)
         }
         return call("/api/ai/chat", "POST", payload)
     }
 
+    /** Invite Sallie into a conversation thread (chat / DM / group / support). */
+    suspend fun aiSallie(
+        threadId: String,
+        text: String,
+        userName: String = "",
+    ): JSONObject {
+        val payload = JSONObject()
+            .put("threadId", threadId.take(120))
+            .put("text", text.take(1000))
+            .put("userName", userName.take(60))
+        return call("/api/ai/sallie", "POST", payload)
+    }
+
     /**
      * AI Studio actions: notes | solver | summarize | flashcards |
-     * call-summary | talker | list. `kind` selects video/pdf/course summary.
-     * Saves server-side too when [save] is true (returned id in savedId).
+     * call-summary | talker | routine | reminders | reminder-create |
+     * reminder-delete | notify-send | list | get | delete.
+     * `kind` selects video/pdf/course summary. Saves server-side too when [save] is true.
      */
     suspend fun aiStudio(
         action: String,
@@ -295,22 +312,49 @@ class Api(private val sessions: SessionStore) {
         kind: String = "",
         save: Boolean = false,
         contextTitle: String = "",
+        contextText: String = "",
         history: List<Pair<String, String>> = emptyList(),
+        goal: String = "",
+        hoursPerDay: String = "",
+        days: String = "",
+        subjects: String = "",
+        details: String = "",
+        at: Long = 0,
+        id: String = "",
+        audience: String = "",
+        uids: List<String> = emptyList(),
+        batchId: String = "",
+        role: String = "",
+        scheduleAt: Long = 0,
     ): JSONObject {
         val hist = JSONArray()
         history.takeLast(6).forEach { (role, content) ->
             hist.put(JSONObject().put("role", role).put("content", content.take(1500)))
         }
         val payload = JSONObject()
-            .put("action", action)
+            .put("action", action.take(40))
             .put("title", title.take(300))
             .put("text", text.take(12000))
             .put("kind", kind)
             .put("save", save)
             .put("history", hist)
-        if (contextTitle.isNotBlank()) {
-            payload.put("context", JSONObject().put("title", contextTitle.take(200)))
+        if (contextTitle.isNotBlank() || contextText.isNotBlank()) {
+            val ctx = JSONObject().put("title", contextTitle.take(200))
+            if (contextText.isNotBlank()) ctx.put("text", contextText.take(5000))
+            payload.put("context", ctx)
         }
+        if (goal.isNotBlank()) payload.put("goal", goal.take(300))
+        if (hoursPerDay.isNotBlank()) payload.put("hoursPerDay", hoursPerDay.take(20))
+        if (days.isNotBlank()) payload.put("days", days.take(20))
+        if (subjects.isNotBlank()) payload.put("subjects", subjects.take(300))
+        if (details.isNotBlank()) payload.put("details", details.take(500))
+        if (at > 0) payload.put("at", at)
+        if (id.isNotBlank()) payload.put("id", id.take(80))
+        if (audience.isNotBlank()) payload.put("audience", audience.take(20))
+        if (uids.isNotEmpty()) payload.put("uids", JSONArray(uids))
+        if (batchId.isNotBlank()) payload.put("batchId", batchId.take(160))
+        if (role.isNotBlank()) payload.put("role", role.take(40))
+        if (scheduleAt > 0) payload.put("scheduleAt", scheduleAt)
         return call("/api/ai/studio", "POST", payload)
     }
 
@@ -381,7 +425,7 @@ class Api(private val sessions: SessionStore) {
     }
 
     companion object {
-        const val APP_VERSION = "32"
+        const val APP_VERSION = "33"
         private const val TAG = "StudiKitEZ"
     }
 }

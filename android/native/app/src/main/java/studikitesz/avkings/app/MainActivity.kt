@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
         // (the player used to clear it on dispose, unprotecting every screen).
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         requestNotificationPermission()
+        askCallPermissionOnce()
         registerPushToken()
         readDeepLink(intent)
         setContent {
@@ -66,6 +67,15 @@ class MainActivity : ComponentActivity() {
      * Android 13+ needs POST_NOTIFICATIONS granted at runtime or incoming
      * call notifications are silently dropped. Ask once per cold start.
      */
+    /** Ask once for full-screen incoming call UI on Android 14+. */
+    private fun askCallPermissionOnce() {
+        if (Build.VERSION.SDK_INT < 34) return
+        val prefs = getSharedPreferences("sk_ui", MODE_PRIVATE)
+        if (prefs.getBoolean("fullscreen_asked", false)) return
+        prefs.edit().putBoolean("fullscreen_asked", true).apply()
+        Channels.ensureCallPermission(this)
+    }
+
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT < 33) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=

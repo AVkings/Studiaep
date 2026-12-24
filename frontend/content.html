@@ -34,6 +34,18 @@
   .crumbs { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; font-size: 0.85rem; margin-top: 1rem; }
   .crumbs a { color: var(--muted); text-decoration: none; } .crumbs a:hover { color: var(--primary-dark); }
   .liverow { display: flex; gap: 0.9rem; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.9rem 1rem; }
+  .tt-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:.8rem; margin-top:.85rem; }
+  .tt-shot { border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--surface-2); padding:0; cursor:zoom-in; position:relative; }
+  .tt-shot img { display:block; width:100%; height:100%; max-height:280px; object-fit:cover; }
+  .tt-shot span { position:absolute; left:.55rem; bottom:.55rem; background:rgba(9,9,9,.72); color:#fff; font-size:.65rem; font-weight:700; letter-spacing:.04em; padding:.2rem .5rem; border-radius:999px; }
+  .ov-rich { font-size:.9rem; line-height:1.65; color:var(--text); }
+  .ov-rich img { max-width:100%; border-radius:12px; }
+  .ov-rich p { margin:.5rem 0; }
+  .tt-lightbox { position:fixed; inset:0; z-index:200; background:rgba(0,0,0,.9); display:none; place-items:center; padding:1rem; }
+  .tt-lightbox.on { display:grid; }
+  .tt-lightbox img { max-width:min(96vw,1100px); max-height:92vh; border-radius:14px; box-shadow:0 20px 60px rgba(0,0,0,.55); }
+  .tt-lightbox button { position:absolute; top:1rem; right:1rem; background:#fff; color:#111; border:0; border-radius:999px; width:2.6rem; height:2.6rem; font-size:1.1rem; cursor:pointer; }
+  .test-pill { background:var(--primary-softer); color:var(--primary-dark); }
 </style>
 <script src="assets/js/seo.js"></script>
 </head>
@@ -71,6 +83,8 @@
     <div style="display:flex;gap:.5rem;margin-top:.9rem;flex-wrap:wrap">
       <button class="btn btn-primary btn-sm" id="continue-btn">Continue ↓</button>
       <button class="btn btn-secondary btn-sm" id="enroll-btn">+ Enroll</button>
+      <button class="btn btn-secondary btn-sm" id="ai-course-btn">✨ AI course summary</button>
+      <button class="btn btn-secondary btn-sm" id="ask-sallie-course">✦ Ask Sallie about this course</button>
     </div>
   </div>
 </div>
@@ -81,14 +95,24 @@
     <span id="back-slot"></span>
   </div>
 
+  <section id="ai-course-panel" class="panel" hidden style="margin-top:1rem">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap">
+      <b style="font-size:.95rem">✨ AI course summary</b>
+      <a class="btn btn-ghost btn-sm" href="ai.html" target="_blank" rel="noopener">Open AI Studio ↗</a>
+    </div>
+    <div id="ai-course-out" style="white-space:pre-wrap;line-height:1.55;font-size:.87rem;margin-top:.5rem">Preparing…</div>
+  </section>
+
   <div class="tabs" role="tablist" aria-label="Course sections">
     <button data-tab="overview" role="tab">Overview</button>
     <button data-tab="content" role="tab" class="on" aria-selected="true">Content</button>
     <button data-tab="live" role="tab">Live Classes</button>
+    <button data-tab="timetable" role="tab">Time Table</button>
   </div>
 
   <section id="panel-overview" hidden><div class="bento" id="ov-grid" style="margin-top:1.25rem"></div></section>
   <section id="panel-content"><div class="cards" id="grid" style="margin-top:1.25rem" aria-live="polite"></div></section>
+  <section id="panel-timetable" hidden><div class="bento" id="tt-grid-host" style="margin-top:1.25rem"></div></section>
   <section id="panel-live" hidden>
     <div class="seg" id="live-tabs" style="margin-top:1.25rem" role="tablist" aria-label="Live filters">
       <button data-lt="1" class="on">Live</button>
@@ -106,6 +130,7 @@
 </div></footer>
 
 <div id="toast-root" aria-live="polite"></div>
+<div class="tt-lightbox" id="tt-lightbox" role="dialog" aria-modal="true" aria-label="Timetable image"><button type="button" id="tt-lightbox-x" aria-label="Close">✕</button><img alt="Timetable" /></div>
 <script src="assets/js/config.js"></script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/firebase.js"></script>
@@ -120,6 +145,7 @@
   var pathIds = (qp("path") || "").split("/").filter(Boolean);
   var customPathIds = (qp("customPath") || "").split("/").filter(Boolean);
   var items = [], titles = new Map(), liveTab = "1", user = null, info = { title: "Course " + courseId, thumbnail: "" };
+  var stats = { folders: 0, videos: 0, pdfs: 0 }, ovData = null, ovOnce = false;
   var customTitles = new Map();
   ui.boot({ status: "Opening course…" }).catch(function () {});
   ui.nav(); ui.telegram(); ui.telegramNag();
@@ -176,6 +202,28 @@
   });
   document.getElementById("continue-btn").addEventListener("click", function () {
     document.getElementById("grid").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  document.getElementById("ai-course-btn").addEventListener("click", async function () {
+    var btn = this, old = btn.textContent;
+    if (!user) { ui.toast("Sign in required", "AI summary needs an account"); return; }
+    var panel = document.getElementById("ai-course-panel");
+    var out = document.getElementById("ai-course-out");
+    panel.hidden = false; out.textContent = "AI is building your study roadmap…";
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    btn.disabled = true; btn.textContent = "Thinking…";
+    try {
+      var headers = await fb.authHeaders().catch(function () { return {}; });
+      var meta = document.getElementById("course-meta").textContent || "";
+      var r = await api.request("POST", "/api/ai/studio", {
+        headers: headers,
+        body: { action: "summarize", kind: "course", title: info.title || ("Course " + courseId), text: meta, save: true },
+        timeout: 50000
+      });
+      out.textContent = r.reply || r.error || "No answer";
+    } catch (e) {
+      out.textContent = "⚠ " + (e.message || "AI failed. Please retry.");
+    }
+    btn.disabled = false; btn.textContent = old;
   });
 
   function crumbs() {
@@ -237,7 +285,25 @@
     el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
     return el;
   }
+  function testCard(it, i) {
+    var el = document.createElement("article");
+    el.className = "bcard anim-rise"; el.style.setProperty("--d", Math.min(i * 0.04, 0.4) + "s");
+    el.style.cursor = "pointer"; el.tabIndex = 0;
+    el.innerHTML = '<div class="thumb" style="display:grid;place-items:center;min-height:120px;font-size:1rem;font-weight:800;letter-spacing:.08em;color:var(--primary-dark)" aria-hidden="true">TEST</div>' +
+      '<div class="body"><div class="meta">ONLINE TEST' + (it.data && it.data.is_submitted ? ' · ATTEMPTED' : '') + '</div><h3></h3>' +
+      '<div><span class="mono" style="font-size:.75rem;color:var(--primary-dark)">Start test →</span></div></div>';
+    el.querySelector("h3").textContent = it.title || "Test";
+    function go() {
+      var testId = String(it.entity_id || (it.data && it.data.id) || "");
+      if (!testId) { ui.toast("Unavailable", "Test id missing"); return; }
+      location.href = "test.html?course=" + encodeURIComponent(courseId) + "&test=" + encodeURIComponent(testId) + "&title=" + encodeURIComponent(it.title || "");
+    }
+    el.addEventListener("click", go);
+    el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+    return el;
+  }
   function fileCard(it, i) {
+    if (it.type === "test" || Number(it.data && it.data.file_type) === 5) return testCard(it, i);
     var isPdf = Number(it.data && it.data.file_type) === 1;
     var th = it.data && typeof it.data.thumbnail === "string" && it.data.thumbnail.indexOf("http") === 0 ? it.data.thumbnail : "";
     var dur = api.fmtDur(it.data && it.data.duration);
@@ -290,17 +356,122 @@
       if (slot) slot.innerHTML = '<span class="badge-free">FREE</span>';
     }).catch(function () {});
   }
+  /* ---------- Overview tab: course details + timetable ---------- */
+  var RICH_TAGS = { P:1, BR:1, STRONG:1, B:1, EM:1, I:1, U:1, SPAN:1, DIV:1, UL:1, OL:1, LI:1,
+    H1:1, H2:1, H3:1, H4:1, H5:1, H6:1, TABLE:1, THEAD:1, TBODY:1, TR:1, TD:1, TH:1,
+    A:1, IMG:1, BLOCKQUOTE:1, HR:1, SECTION:1, ARTICLE:1, FIGURE:1, FIGCAPTION:1 };
+  function sanitizeRich(html) {
+    var doc;
+    try { doc = new DOMParser().parseFromString('<div id="rich-root">' + String(html || "") + "</div>", "text/html"); }
+    catch (e) { return ""; }
+    var root = doc.getElementById("rich-root");
+    if (!root) return "";
+    (function clean(node) {
+      Array.prototype.slice.call(node.childNodes).forEach(function (child) {
+        if (child.nodeType === 3) return;
+        if (child.nodeType !== 1) { child.remove(); return; }
+        if (!RICH_TAGS[child.tagName]) {
+          clean(child);
+          while (child.firstChild) node.insertBefore(child.firstChild, child);
+          child.remove();
+          return;
+        }
+        Array.prototype.slice.call(child.attributes).forEach(function (attr) {
+          var n = attr.name.toLowerCase(), v = String(attr.value || "");
+          var keep = n === "alt" ||
+            (n === "href" && child.tagName === "A" && /^https?:\/\//i.test(v)) ||
+            (n === "src" && child.tagName === "IMG" && /^https?:\/\//i.test(v));
+          if (!keep) child.removeAttribute(attr.name);
+        });
+        if (child.tagName === "A") { child.setAttribute("target", "_blank"); child.setAttribute("rel", "noopener noreferrer"); }
+        if (child.tagName === "IMG") { child.setAttribute("loading", "lazy"); child.setAttribute("decoding", "async"); }
+        clean(child);
+      });
+    })(root);
+    return root.innerHTML;
+  }
+  function hasImage(html) { return /<img\b/i.test(String(html || "")); }
+  function timetableBlock() {
+    var tt = (ovData && ovData.timetable) || null;
+    if (!tt) return null;
+    var ttBody = tt.description ? sanitizeRich(tt.description) : "";
+    if (!hasImage(ttBody) && tt.images && tt.images.length) {
+      ttBody += '<div class="tt-grid">' + tt.images.map(function (src) {
+        return '<button type="button" class="tt-shot" data-zoom="' + ui.esc(src) + '"><img src="' + ui.esc(src) + '" alt="Timetable" loading="lazy" /><span>View</span></button>';
+      }).join("") + "</div>";
+    }
+    if (!ttBody) return null;
+    return { title: tt.title || "Time Table", body: ttBody };
+  }
+  function paintOverview() {
+    var host = document.getElementById("ov-grid");
+    if (!host) return;
+    var html = [["Folders", stats.folders], ["Videos", stats.videos], ["PDFs", stats.pdfs]].map(function (s) {
+      return '<div class="panel span-4"><div class="stat-label">' + s[0] + '</div><div class="stat-num">' + s[1] + "</div></div>";
+    }).join("");
+    var course = (ovData && ovData.course) || null;
+    var about = course && course.description ? sanitizeRich(course.description) : "";
+    if (about) {
+      html += '<div class="panel span-12"><h3>About this batch</h3><div class="ov-rich">' + about + "</div></div>";
+    } else if (course === null) {
+      html += '<div class="panel span-12"><h3>About this batch</h3><p class="muted" style="margin:0">Concepts first, then problem solving. Lectures and notes open in a calm, distraction-free player.</p></div>';
+    }
+    var tblk = timetableBlock();
+    if (tblk) {
+      html += '<div class="panel span-12" id="tt-panel"><h3>' + ui.esc(tblk.title) + '</h3><div class="ov-rich">' + tblk.body + "</div></div>";
+    }
+    host.innerHTML = html;
+    paintTimetable();
+  }
+  function paintTimetable() {
+    var host = document.getElementById("tt-grid-host");
+    if (!host) return;
+    var tblk = timetableBlock();
+    if (!tblk) {
+      host.innerHTML = '<div class="panel span-12"><h3>Time Table</h3><p class="muted" style="margin:0">The timetable will appear here once the batch schedule is published.</p></div>';
+      bindOverviewMedia();
+      return;
+    }
+    host.innerHTML = '<div class="panel span-12"><h3>' + ui.esc(tblk.title) + '</h3><div class="ov-rich">' + tblk.body + "</div></div>";
+    bindOverviewMedia();
+  }
+  function bindOverviewMedia() {
+    var lb = document.getElementById("tt-lightbox");
+    if (!lb) return;
+    var img = lb.querySelector("img");
+    function open(src) { if (!src) return; img.src = src; lb.classList.add("on"); }
+    Array.prototype.slice.call(document.querySelectorAll("#ov-grid [data-zoom], #tt-grid-host [data-zoom]")).forEach(function (btn) {
+      btn.addEventListener("click", function () { open(btn.getAttribute("data-zoom")); });
+    });
+    Array.prototype.slice.call(document.querySelectorAll("#ov-grid .ov-rich img, #tt-grid-host .ov-rich img")).forEach(function (im) {
+      im.style.cursor = "zoom-in";
+      im.addEventListener("click", function () { open(im.currentSrc || im.src); });
+    });
+    if (!lb.getAttribute("data-bound")) {
+      lb.setAttribute("data-bound", "1");
+      document.getElementById("tt-lightbox-x").addEventListener("click", function () { lb.classList.remove("on"); img.removeAttribute("src"); });
+      lb.addEventListener("click", function (e) { if (e.target === lb) { lb.classList.remove("on"); img.removeAttribute("src"); } });
+      document.addEventListener("keydown", function (e) { if (e.key === "Escape") { lb.classList.remove("on"); img.removeAttribute("src"); } });
+    }
+  }
+  async function loadOverview(force) {
+    if (!courseId || (ovOnce && !force)) return;
+    ovOnce = true;
+    try {
+      ovData = await api.overview(courseId, !!force);
+      paintOverview();
+    } catch (e) {
+      console.warn("Course overview unavailable", e);
+    }
+  }
   async function renderGrid() {
     var folders = items.filter(function (x) { return x.type === "folder"; });
     var files = items.filter(function (x) { return x.type === "file"; });
     var vids = files.filter(function (f) { return !(f.data && Number(f.data.file_type) === 1); }).length;
     var pdfs = files.length - vids;
+    stats = { folders: folders.length, videos: vids, pdfs: pdfs };
     document.getElementById("course-meta").textContent = folders.length + " folders · " + vids + " videos · " + pdfs + " pdfs";
-    document.getElementById("ov-grid").innerHTML =
-      [["Folders", folders.length], ["Videos", vids], ["PDFs", pdfs]].map(function (s) {
-        return '<div class="panel span-4"><div class="stat-label">' + s[0] + '</div><div class="stat-num">' + s[1] + "</div></div>";
-      }).join("") +
-      '<div class="panel span-12"><h3>About this batch</h3><p class="muted" style="margin:0">Concepts first, then problem solving. Lectures and notes open in a calm, distraction-free player.</p></div>';
+    paintOverview();
     var grid = document.getElementById("grid"); grid.innerHTML = "";
     items.forEach(function (it, i) { grid.appendChild(it.type === "folder" ? folderCard(it, i) : fileCard(it, i)); });
     if (!pathIds.length || customPathIds.length) await customCards(grid);
@@ -365,6 +536,9 @@
     document.getElementById("panel-overview").hidden = t !== "overview";
     document.getElementById("panel-content").hidden = t !== "content";
     document.getElementById("panel-live").hidden = t !== "live"; if (t === "live") startLivePolling(); else stopLivePolling();
+    document.getElementById("panel-timetable").hidden = t !== "timetable";
+    if (t === "overview") loadOverview();
+    if (t === "timetable") { paintTimetable(); loadOverview(); }
   }
   document.querySelectorAll("#live-tabs button").forEach(function (b) {
     b.addEventListener("click", function () {
@@ -475,6 +649,7 @@
   ui.load(true);
   batchReady.then(async function () {
     crumbs();
+    loadOverview();
     if (customPathIds.length) {
       await Promise.all(customPathIds.map(function (id) {
         return api.customLesson(id).then(function (result) {
@@ -497,6 +672,23 @@
     ui.load(false);
     document.getElementById("grid").innerHTML = '<div class="empty" style="grid-column:1/-1"><h3>Couldn\'t reach the server</h3><p>' + ui.esc(e.message || e) + '</p><button class="btn btn-primary btn-sm" id="retry" style="margin-top:.75rem">Retry</button></div>';
     document.getElementById("retry").addEventListener("click", function () { location.reload(); });
+  });
+})();
+</script>
+<script>
+(function () {
+  var b = document.getElementById("ask-sallie-course");
+  if (!b) return;
+  b.addEventListener("click", function () {
+    var titleEl = document.getElementById("course-title");
+    var metaEl = document.getElementById("course-meta");
+    var grid = document.getElementById("grid");
+    var text = [titleEl && titleEl.textContent, metaEl && metaEl.textContent, grid && grid.innerText].filter(Boolean).join(" ").replace(/\s+/g, " ").slice(0, 3500);
+    try {
+      sessionStorage.setItem("sk_sallie_ctx", JSON.stringify({ kind: "course", title: (titleEl && titleEl.textContent) || document.title, text: text }));
+    } catch (e) {}
+    if (window.SK && SK.ui && SK.ui.aiPanel) { SK.ui.aiPanel(true); return; }
+    location.href = "ai.html?ctx=1";
   });
 })();
 </script>

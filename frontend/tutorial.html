@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Profile tutorial — how to change your name, username &amp; style — StudiKitEZ</title>
+<meta name="description" content="Step-by-step guide to changing your StudiKitEZ display name, username, bio, avatar colour and premium profile styles. Learn how the 7-day free premium trial works." />
+<meta name="sk-backend" content="" />
+<meta name="theme-color" content="#090909" />
+<script src="assets/js/theme.js"></script>
+<link rel="stylesheet" href="assets/css/main.css" />
+<script src="assets/js/seo.js"></script>
+<style>
+  .tut-hero { background:linear-gradient(135deg,var(--primary-softer),var(--surface)); border:1px solid color-mix(in srgb,var(--primary) 35%,var(--line)); border-radius:22px; padding:1.3rem 1.35rem; }
+  .tut-hero h1 { margin:.25rem 0 .45rem; font-size:clamp(1.5rem,4vw,2.1rem); }
+  .tut-hero p { margin:0; max-width:46rem; color:var(--muted); line-height:1.6; }
+  .tut-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:.75rem; margin-top:1rem; }
+  .tut-card { border:1px solid var(--line); border-radius:16px; background:var(--surface); padding:1rem; transition:transform .15s,border-color .15s; }
+  .tut-card:hover { transform:translateY(-2px); border-color:var(--primary); }
+  .tut-card b { display:block; font-size:.95rem; margin:.35rem 0 .25rem; }
+  .tut-card span { font-size:.8rem; color:var(--muted); line-height:1.5; display:block; }
+  .tut-ico { width:2.2rem; height:2.2rem; border-radius:12px; display:grid; place-items:center; font-size:1.05rem; background:var(--primary-softer); color:var(--primary-dark); }
+  .tut-step { display:grid; grid-template-columns:2rem 1fr; gap:.85rem; padding:1rem 0; border-bottom:1px dashed var(--line); }
+  .tut-step:last-child { border-bottom:0; }
+  .tut-num { width:2rem; height:2rem; border-radius:50%; display:grid; place-items:center; background:var(--primary); color:#fff; font-weight:900; font-size:.9rem; }
+  .tut-step h3 { margin:.1rem 0 .3rem; font-size:1rem; }
+  .tut-step p { margin:0; font-size:.88rem; line-height:1.6; color:var(--muted); }
+  .tut-step code { background:var(--surface-2); border:1px solid var(--line); border-radius:6px; padding:.05rem .3rem; font-size:.8rem; }
+  .tut-tip { border-left:4px solid var(--primary); background:var(--primary-softer); border-radius:0 12px 12px 0; padding:.7rem .85rem; font-size:.83rem; line-height:1.55; margin-top:.8rem; }
+  .tut-toc { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:1rem; }
+  .tut-toc a { font-size:.76rem; font-weight:800; border:1px solid var(--line); border-radius:999px; padding:.3rem .7rem; background:var(--surface); }
+  .tut-toc a:hover { border-color:var(--primary); color:var(--primary-dark); }
+  .swatch-demo { display:inline-block; width:.85rem; height:.85rem; border-radius:50%; vertical-align:-2px; margin-right:.3rem; border:1px solid var(--line); }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="nav-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">S</span><span>StudiKitEZ</span></a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="index.html?browse=1">Catalog</a><a href="dashboard.html">Dashboard</a>
+      <a href="posts.html">Community</a><a href="msgs.html">Messages</a><a href="profile.html">Profile</a>
+    </nav>
+    <span class="nav-spacer"></span>
+    <span class="nav-actions" id="auth-area"></span>
+    <button class="iconbtn menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false">☰</button>
+  </div>
+  <nav class="mobile-menu" id="mobile-menu" aria-label="Mobile">
+    <a href="index.html?browse=1">Catalog</a><a href="dashboard.html">Dashboard</a>
+    <a href="posts.html">Community</a><a href="msgs.html">Messages</a><a href="profile.html">Profile</a>
+  </nav>
+</header>
+
+<main class="page" id="main"><div class="wrap" style="max-width:56rem">
+  <section class="tut-hero anim-rise">
+    <span class="section-kicker">Profile tutorial</span>
+    <h1>Change your name, username and style</h1>
+    <p>Everything about your identity on StudiKitEZ lives on one page. This guide walks through display name, username, avatar colour, bio, and the premium styles unlocked by the 7-day free trial.</p>
+    <div class="tut-toc">
+      <a href="#name">Display name</a>
+      <a href="#username">Username</a>
+      <a href="#bio">Bio &amp; avatar</a>
+      <a href="#style">Premium styles</a>
+      <a href="#trial">7-day free trial</a>
+      <a href="#fix">Not updating?</a>
+    </div>
+    <div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:1rem">
+      <a class="btn btn-primary btn-sm" href="profile.html">Open my profile →</a>
+      <a class="btn btn-secondary btn-sm" href="dashboard.html">Start free trial</a>
+    </div>
+  </section>
+
+  <div class="tut-grid anim-rise">
+    <a class="tut-card" href="#name"><span class="tut-ico">Aa</span><b>Display name</b><span>The name friends see in chat, posts and the leaderboard.</span></a>
+    <a class="tut-card" href="#username"><span class="tut-ico">@</span><b>Username</b><span>Your unique handle used in profile and referral links.</span></a>
+    <a class="tut-card" href="#style"><span class="tut-ico">🎨</span><b>Colours &amp; fonts</b><span>Avatar colour for everyone, plus premium name effects.</span></a>
+    <a class="tut-card" href="#trial"><span class="tut-ico">✦</span><b>Free 7-day trial</b><span>Try every premium style free — no card needed.</span></a>
+  </div>
+
+  <section class="dash-section anim-rise" style="margin-top:1rem" id="name">
+    <span class="section-kicker">Step by step</span>
+    <h2>Change your display name</h2>
+    <div class="tut-step">
+      <div class="tut-num">1</div>
+      <div><h3>Open your profile</h3><p>Tap <a href="profile.html">Profile</a> in the top navigation (or the mobile menu). On your own profile you will see a <b>Customize profile</b> section.</p></div>
+    </div>
+    <div class="tut-step">
+      <div class="tut-num">2</div>
+      <div><h3>Edit “Display name”</h3><p>Type the name you want people to see. Keep it kind and respectful — abusive names can lead to suspension. Up to 40 characters.</p></div>
+    </div>
+    <div class="tut-step">
+      <div class="tut-num">3</div>
+      <div><h3>Press “Save profile”</h3><p>The button sits below the colour swatches. Wait for the <code>Saved ✓</code> message. New messages, posts and leaderboard entries will use the new name immediately.</p></div>
+    </div>
+    <div class="tut-tip"><b>Why two names?</b> Your Google account name stays private. StudiKitEZ shows the display name you set here, so you can use a study nickname instead of your real name.</div>
+  </section>
+
+  <section class="dash-section anim-rise" style="margin-top:1rem" id="username">
+    <span class="section-kicker">Unique handle</span>
+    <h2>Change your username</h2>
+    <div class="tut-step">
+      <div class="tut-num">1</div>
+      <div><h3>Go to the Username field</h3><p>It sits directly below Display name on your <a href="profile.html">profile page</a>. It is shown as <code>@your-handle</code>.</p></div>
+    </div>
+    <div class="tut-step">
+      <div class="tut-num">2</div>
+      <div><h3>Pick something memorable</h3><p>Use letters, numbers and dashes. Avoid spaces. A good handle is short, easy to spell and does not impersonate someone else.</p></div>
+    </div>
+    <div class="tut-step">
+      <div class="tut-num">3</div>
+      <div><h3>Save again</h3><p>Press <b>Save profile</b>. Your profile link becomes <code>profile.html?u=your-handle</code>, and your referral links use it too.</p></div>
+    </div>
+  </section>
+
+  <section class="dash-section anim-rise" style="margin-top:1rem" id="bio">
+    <span class="section-kicker">Make it yours</span>
+    <h2>Bio and avatar colour</h2>
+    <div class="tut-step">
+      <div class="tut-num">1</div>
+      <div><h3>Write a short bio</h3><p>Up to 160 characters. Share your goal, your favourite subject, or a study quote. It appears under your name on your public profile.</p></div>
+    </div>
+    <div class="tut-step">
+      <div class="tut-num">2</div>
+      <div><h3>Pick an avatar colour</h3><p>Your avatar is your initial on a coloured circle. Choose from <span class="swatch-demo" style="background:#6d5ef8"></span><span class="swatch-demo" style="background:#ff5c8a"></span><span class="swatch-demo" style="background:#111827"></span><span class="swatch-demo" style="background:#22c55e"></span><span class="swatch-demo" style="background:#f59e0b"></span><span class="swatch-demo" style="background:#0ea5e9"></span> on the profile page.</p></div>
+    </div>
+    <div class="tut-step">
+      <div class="tut-num">3</div>
+      <div><h3>Save and preview</h3><p>Press <b>Save profile</b>, then reload your public profile link to see exactly what others see.</p></div>
+    </div>
+  </section>
+
+  <section class="dash-section anim-rise" style="margin-top:1rem" id="style">
+    <span class="section-kicker">Premium</span>
+    <h2>Premium fonts, name colours and effects</h2>
+    <p class="muted" style="font-size:.88rem;line-height:1.6;margin:.2rem 0 .4rem">Premium members get extra profile controls. They appear on the same profile page, below the avatar colour swatches.</p>
+    <div class="tut-step">
+      <div class="tut-num">1</div>
+      <div><h3>Activate the free trial first</h3><p>If you are not premium yet, the page shows a locked card. Use <b>Start free trial</b> on your <a href="dashboard.html">dashboard</a> to unlock premium for 7 days.</p></div>
+    </div>
+    <div class="tut-step">
+      <div class="tut-num">2</div>
+      <div><h3>Choose font, name colour and tick colour</h3><p>Pick a font from the dropdown, choose a name colour, and recolour your verified tick if you have one.</p></div>
+    </div>
+    <div class="tut-step">
+      <div class="tut-num">3</div>
+      <div><h3>Add an animated name effect</h3><p>Gold shimmer, ice glow, rose shimmer, or a custom effect from the team. Press <b>Save profile</b> to apply it everywhere your name appears in chat.</p></div>
+    </div>
+    <div class="tut-tip">Your premium styling is visible to other learners in Messages, Community posts and the leaderboard, not just on your own profile.</div>
+  </section>
+
+  <section class="dash-section anim-rise" style="margin-top:1rem" id="trial">
+    <span class="section-kicker">Limited offer</span>
+    <h2>How the 7-day free premium trial works</h2>
+    <div class="tut-step">
+      <div class="tut-num">1</div>
+      <div><h3>Find the offer</h3><p>A banner appears on your <a href="dashboard.html">dashboard</a> and a friendly prompt appears once when you sign in. Look for <b>Premium is free for 7 days</b>.</p></div>
+    </div>
+    <div class="tut-step">
+      <div class="tut-num">2</div>
+      <div><h3>Tap “Start free trial”</h3><p>Premium unlocks instantly for 7 days. No card details and no automatic charge. The trial is opt-in — it is never silently added.</p></div>
+    </div>
+    <div class="tut-step">
+      <div class="tut-num">3</div>
+      <div><h3>Use everything, then decide</h3><p>During the trial you can use focus rooms, premium fonts, colours, tick colours and animated name effects. When it ends, your profile keeps working with free styling.</p></div>
+    </div>
+    <div class="tut-tip"><b>One trial per account.</b> If the button says the trial is already used, the offer was claimed earlier on this account.</div>
+  </section>
+
+  <section class="dash-section anim-rise" style="margin-top:1rem" id="fix">
+    <span class="section-kicker">Troubleshooting</span>
+    <h2>Name or style not updating?</h2>
+    <div class="tut-step">
+      <div class="tut-num">1</div>
+      <div><h3>Wait for “Saved ✓”</h3><p>If you leave the page too early the save can be cancelled. Stay until the green status line appears under the button.</p></div>
+    </div>
+    <div class="tut-step">
+      <div class="tut-num">2</div>
+      <div><h3>Refresh the other tab</h3><p>Other open tabs refresh names on a short delay. Reload the page if a chat still shows your old name.</p></div>
+    </div>
+    <div class="tut-step">
+      <div class="tut-num">3</div>
+      <div><h3>Still stuck? Ask the team</h3><p>Open <a href="msgs.html">Messages → Admin support</a> and tell us what you tried. Include your username so we can find the account.</p></div>
+    </div>
+    <div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:1rem">
+      <a class="btn btn-primary btn-sm" href="profile.html">Edit my profile →</a>
+      <a class="btn btn-secondary btn-sm" href="msgs.html">Contact support</a>
+      <a class="btn btn-ghost btn-sm" href="dashboard.html">Back to dashboard</a>
+    </div>
+  </section>
+</div></main>
+
+<footer class="site-footer"><div class="wrap"><span class="muted" style="font-size:.82rem">© 2026 StudiKitEZ · Built by AVkings · Learn calmly.</span><a href="contact.html" style="font-size:.82rem">Contact</a></div></footer>
+<div id="toast-root" aria-live="polite"></div>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/firebase.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>
+(function () {
+  var ui = SK.ui;
+  ui.boot({ status: "Opening tutorial…" }).catch(function () {});
+  ui.nav(); ui.authArea();
+})();
+</script>
+</body>
+</html>

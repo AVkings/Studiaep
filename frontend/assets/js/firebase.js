@@ -603,30 +603,42 @@ window.SK.fb = (function () {
     await S._fs.setDoc(S._fs.doc(S.sDb, "threads", thread, "messages", mid),
       { from: me.uid, name: dispName, authorRole: role, text: t, at: now });
     await S._fs.setDoc(S._fs.doc(S.sDb, "threads", thread),
-      { id: thread, lastText: t.slice(0, 80), lastAt: now, lastBy: me.uid, lastRole: role, community: thread === "community" }, { merge: true });
-    if (thread !== "community" && me.provider !== "phone") {
+      { id: thread, lastText: t.slice(0, 80), lastAt: now, lastBy: me.uid, lastRole: role, lastByName: dispName, community: thread === "community" }, { merge: true });
+    if (thread !== "community" && thread.indexOf("grp_") !== 0 && me.provider !== "phone") {
       var other = thread.split("__").filter(function (x) { return x && x !== me.uid; })[0];
       if (other) {
         await S._fs.setDoc(S._fs.doc(S.sDb, "users", other, "inbox", mid),
           { from: me.uid, fromName: dispName, authorRole: role, text: t.slice(0, 200), at: now, read: false, kind: "general", thread: thread });
       }
     }
+    return { id: mid, at: now };
   }
   /* Realtime community/DM chat. Order DESC + reverse so the NEWEST messages
      are always inside the query window (orderBy asc + limit hides new ones —
      the "need to refresh" bug). De-dup by message id, reconnect, and fall back
      to polling for phone users / blocked snapshot listeners. */
   function watchThread(thread, cb) {
-    var off = null, dead = false, seen = {}, order = [], lastCb = null;
-    var POLL_MS = 4000, LIMIT = 200;
+    var off = null, dead = false, seen = {}, order = [];
+    var POLL_MS = 1500, LIMIT = 200;
+    function signature(m) {
+      return JSON.stringify({ t: m.text || "", r: m.reactions || null, e: m.editedAt || 0, s: m.state || "", d: m.durationSec || 0, b: m.endedBy || "", n: m.endedByName || "" });
+    }
     function emit(arr) {
-      /* arr ascending; emit only unseen; keep stable order. */
+      /* arr ascending. Emit new docs and changed docs (reactions/edits). */
       arr.forEach(function (m) {
         var id = m._id || ((m.at || 0) + "_" + (m.from || "") + "_" + (m.text || "").slice(0, 24));
-        if (seen[id]) return;
-        seen[id] = true; order.push(id); cb(m);
+        var sig = signature(m);
+        if (seen[id] === sig) return;
+        var isUpdate = seen[id] !== undefined;
+        seen[id] = sig;
+        if (!isUpdate) order.push(id);
+        cb(m, isUpdate);
       });
       if (order.length > 2000) order.splice(0, order.length - 2000);
+    }
+    function handleSnap(snap) {
+      var all = []; snap.forEach(function (d) { var v = d.data() || {}; v._id = d.id; all.push(v); });
+      all.reverse(); emit(all);
     }
     async function loadOnce() {
       if (dead) return;
@@ -634,48 +646,197 @@ window.SK.fb = (function () {
         await ensure(); if (dead) return;
         var q = S._fs.query(S._fs.collection(S.sDb, "threads", thread, "messages"), S._fs.orderBy("at", "desc"), S._fs.limit(LIMIT));
         var snap = await S._fs.getDocs(q); if (dead) return;
-        var all = []; snap.forEach(function (d) { var v = d.data() || {}; v._id = d.id; all.push(v); });
-        all.reverse(); emit(all);
+        handleSnap(snap);
       } catch (e) { /* keep trying */ }
     }
-    var phone = phoneLocal();
-    // Realtime snapshot listener (Firebase-auth users).
-    if (!phone) {
-      ensure().then(function () {
-        if (dead) return;
+    // Realtime listener works for phone and Google users: Firestore rules keep
+    // thread reads open, so no Firebase Auth session is required.
+    ensure().then(function () {
+      if (dead) return;
+      try {
         var q = S._fs.query(S._fs.collection(S.sDb, "threads", thread, "messages"), S._fs.orderBy("at", "desc"), S._fs.limit(LIMIT));
-        var firstDone = false;
-        off = S._fs.onSnapshot(q, function (snap) {
-          var all = []; snap.forEach(function (d) { var v = d.data() || {}; v._id = d.id; all.push(v); });
-          if (!firstDone) {
-            firstDone = true; all.reverse(); emit(all); return;   // initial full list
-          }
-          /* Live updates: newly added docs. */
-          snap.docChanges().forEach(function (c) {
-            if (c.type === "added") { var v = c.doc.data() || {}; v._id = c.doc.id; emit([v]); }
-          });
-          /* Also reconcile (covers modified/removed + anything missed). */
-          all.reverse(); emit(all);
-        }, function () { /* listener error -> polling fallback continues */ });
-      }).catch(function () { /* fall back to polling */ });
-    }
-    // Universal safety net: periodic reconcile (no manual refresh needed).
+        off = S._fs.onSnapshot(q, handleSnap, function () { /* polling fallback keeps going */ });
+      } catch (e) { /* polling fallback */ }
+    }).catch(function () { /* polling fallback */ });
+    // Universal safety net: periodic reconcile (covers blocked listeners).
     var timer = setInterval(loadOnce, POLL_MS);
     loadOnce();
-    void lastCb;
     return function () { dead = true; clearInterval(timer); try { if (off) off(); } catch (e) {} };
+  }
+
+  /* Emoji reactions live on the message document so the thread listener above
+     pushes them to every open chat in real time. */
+  async function toggleReaction(thread, mid, emoji) {
+    var me = await currentUser(); if (!me) throw new Error("signin");
+    await ensure();
+    var ref = S._fs.doc(S.sDb, "threads", thread, "messages", mid);
+    var snap = await S._fs.getDoc(ref); if (!snap.exists()) return false;
+    var reactions = Object.assign({}, (snap.data() || {}).reactions || {});
+    var key = String(emoji || "").slice(0, 8);
+    if (!key) return false;
+    if (reactions[me.uid] === key) delete reactions[me.uid]; else reactions[me.uid] = key;
+    await S._fs.setDoc(ref, { reactions: reactions }, { merge: true });
+    return true;
+  }
+
+  /* Typing indicator: last heartbeat is enough, it expires after 6s. */
+  async function setTyping(thread, active) {
+    try {
+      var me = await currentUser(); if (!me) return false;
+      await ensure();
+      await S._fs.setDoc(S._fs.doc(S.sDb, "threads", thread, "typing", me.uid), {
+        name: String(me.displayName || "Learner").slice(0, 40),
+        at: active === false ? 0 : Date.now()
+      }, { merge: true });
+      return true;
+    } catch (e) { return false; }
+  }
+  function watchTyping(thread, cb) {
+    var off = null, dead = false, selfUid = "";
+    currentUser().then(function (me) { if (me) selfUid = me.uid; }).catch(function () {});
+    ensure().then(function () {
+      if (dead) return;
+      try {
+        off = S._fs.onSnapshot(S._fs.collection(S.sDb, "threads", thread, "typing"), function (snap) {
+          var names = [], now = Date.now();
+          snap.forEach(function (d) {
+            if (d.id === selfUid) return;
+            var v = d.data() || {};
+            if (v.at && now - Number(v.at) < 6000) names.push(v.name || "Someone");
+          });
+          cb(names);
+        }, function () { cb([]); });
+      } catch (e) { cb([]); }
+    }).catch(function () { cb([]); });
+    return function () { dead = true; try { if (off) off(); } catch (e) {} };
+  }
+  /* Online presence map: uid -> {name,page,action,at}. */
+  function watchPresence(cb) {
+    var off = null, dead = false;
+    ensure().then(function () {
+      if (dead) return;
+      try {
+        off = S._fs.onSnapshot(S._fs.query(S._fs.collection(S.sDb, "presence"), S._fs.limit(120)), function (snap) {
+          var map = {};
+          snap.forEach(function (d) { map[d.id] = d.data() || {}; });
+          cb(map);
+        }, function () { cb({}); });
+      } catch (e) { cb({}); }
+    }).catch(function () { cb({}); });
+    return function () { dead = true; try { if (off) off(); } catch (e) {} };
   }
   async function myThreads() {
     try {
       var me = await currentUser(); if (!me) return [];
       await ensure();
-      var q = S._fs.query(S._fs.collection(S.sDb, "threads"), S._fs.where("id", ">=", me.uid), S._fs.limit(40));
-      var snap = await S._fs.getDocs(q), out = [];
-      snap.forEach(function (d) { var v = d.data() || {}; if ((v.id || "").indexOf(me.uid + "__") === 0 || (v.id || "").indexOf("__" + me.uid) >= 0) out.push(v); });
+      var snap = await S._fs.getDocs(S._fs.query(S._fs.collection(S.sDb, "threads"), S._fs.orderBy("lastAt", "desc"), S._fs.limit(140)));
+      var out = [];
+      snap.forEach(function (d) {
+        var v = Object.assign({ id: d.id }, d.data() || {});
+        var id = String(d.id);
+        if (id === "community" || id.indexOf("support__") === 0 || id.indexOf("grp_") === 0 || v.kind === "group" || v.kind === "support") return;
+        var parts = id.split("__");
+        if (parts.length === 2 && parts.indexOf(me.uid) >= 0) out.push(v);
+      });
       var c = await S._fs.getDoc(S._fs.doc(S.sDb, "threads", "community"));
-      if (c.exists()) out.unshift(c.data());
+      if (c.exists()) out.unshift(Object.assign({ id: "community" }, c.data() || {}));
       return out.sort(function (a, b) { return (b.lastAt || 0) - (a.lastAt || 0); });
     } catch (e) { return []; }
+  }
+
+  /* ---------- groups (Discord-style study groups) ----------
+     A group is a threads/{grp_xxx} document with kind:"group", name,
+     owner and a members array. Messages live in the same messages
+     subcollection, so reactions / typing / calls work unchanged. */
+  async function createGroup(name, memberUids, nameMap) {
+    var me = await currentUser(); if (!me) throw new Error("signin");
+    await ensure();
+    var cleanName = String(name || "").trim().replace(/\s+/g, " ").slice(0, 60);
+    if (!cleanName) throw new Error("Group name required");
+    var others = (Array.isArray(memberUids) ? memberUids : []).map(String).filter(function (x) { return x && x !== me.uid; });
+    var all = [me.uid].concat(others).filter(function (v, i, a) { return a.indexOf(v) === i; }).slice(0, 50);
+    var id = "grp_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+    var now = Date.now();
+    var admin = await isAdmin(me.uid);
+    var dispName = admin ? "Admin" : String(me.displayName || "Learner").slice(0, 40);
+    var names = {};
+    all.forEach(function (uid) {
+      var n = uid === me.uid ? dispName : ((nameMap && nameMap[uid]) || "");
+      if (n) names[uid] = String(n).slice(0, 60);
+    });
+    await S._fs.setDoc(S._fs.doc(S.sDb, "threads", id), {
+      id: id, kind: "group", name: cleanName, owner: me.uid, admins: [me.uid],
+      members: all, memberNames: names, createdBy: me.uid, createdAt: now,
+      lastText: "Group created", lastAt: now, lastBy: me.uid,
+      lastRole: admin ? "admin" : "user", lastByName: dispName
+    });
+    try {
+      await S._fs.setDoc(S._fs.doc(S.sDb, "threads", id, "messages", now + "_sys"), {
+        kind: "system", from: "system", name: "System",
+        authorRole: "system", text: cleanName + " group created", at: now
+      });
+    } catch (e) {}
+    return id;
+  }
+  async function myGroups() {
+    try {
+      var me = await currentUser(); if (!me) return [];
+      await ensure();
+      var q = S._fs.query(S._fs.collection(S.sDb, "threads"), S._fs.where("members", "array-contains", me.uid), S._fs.limit(80));
+      var snap = await S._fs.getDocs(q), out = [];
+      snap.forEach(function (d) {
+        var v = Object.assign({ id: d.id }, d.data() || {});
+        if (v.kind === "group" || String(d.id).indexOf("grp_") === 0) out.push(v);
+      });
+      return out.sort(function (a, b) { return (b.lastAt || 0) - (a.lastAt || 0); });
+    } catch (e) { return []; }
+  }
+  async function addGroupMembers(groupId, uids) {
+    var me = await currentUser(); if (!me) throw new Error("signin");
+    await ensure();
+    var clean = (Array.isArray(uids) ? uids : [uids]).map(String).filter(Boolean);
+    if (!clean.length) return false;
+    await S._fs.updateDoc(S._fs.doc(S.sDb, "threads", groupId), { members: S._fs.arrayUnion.apply(null, clean) });
+    return true;
+  }
+  async function removeGroupMember(groupId, uid) {
+    var me = await currentUser(); if (!me) throw new Error("signin");
+    await ensure();
+    if (!uid || uid === me.uid) return false;
+    await S._fs.updateDoc(S._fs.doc(S.sDb, "threads", groupId), { members: S._fs.arrayRemove(String(uid)) });
+    return true;
+  }
+  async function leaveGroup(groupId) {
+    var me = await currentUser(); if (!me) throw new Error("signin");
+    await ensure();
+    await S._fs.updateDoc(S._fs.doc(S.sDb, "threads", groupId), { members: S._fs.arrayRemove(me.uid) });
+    return true;
+  }
+  async function userNames(uids) {
+    var out = {};
+    try {
+      var me = await currentUser();
+      await ensure();
+      var list = (Array.isArray(uids) ? uids : [uids]).map(String).filter(Boolean).filter(function (v, i, a) { return a.indexOf(v) === i; });
+      await Promise.all(list.map(async function (uid) {
+        if (me && uid === me.uid) { out[uid] = String(me.displayName || "You").slice(0, 60); return; }
+        try {
+          var d = await S._fs.getDoc(S._fs.doc(S.sDb, "users", uid));
+          if (d.exists()) {
+            var v = d.data() || {};
+            var n = v.displayName || v.name || "";
+            if (n) { out[uid] = String(n).slice(0, 60); return; }
+          }
+        } catch (e) {}
+        out[uid] = uid.indexOf("phone_") === 0 ? "+91 " + uid.slice(6) : (me && uid === me.uid ? "You" : "Learner");
+      }));
+    } catch (e) {}
+    return out;
+  }
+  async function groupInfo(groupId) {
+    await ensure();
+    var d = await S._fs.getDoc(S._fs.doc(S.sDb, "threads", groupId));
+    return d.exists() ? Object.assign({ id: d.id }, d.data() || {}) : null;
   }
   function watchInbox(uid, cb) {
     var phone = phoneLocal();
@@ -1313,6 +1474,8 @@ window.SK.fb = (function () {
     announcements: announcements, postsRecent: postsRecent, enrolled: enrolled, toggleEnroll: toggleEnroll,
     presenceBeat: presenceBeat, isAdmin: isAdmin, verifyAdmin: verifyAdmin,
     threadId: threadId, sendMsg: sendMsg, watchThread: watchThread, myThreads: myThreads,
+    createGroup: createGroup, myGroups: myGroups, addGroupMembers: addGroupMembers, removeGroupMember: removeGroupMember, leaveGroup: leaveGroup, groupInfo: groupInfo, userNames: userNames,
+    toggleReaction: toggleReaction, setTyping: setTyping, watchTyping: watchTyping, watchPresence: watchPresence,
     watchInbox: watchInbox, inbox: inbox, unreadCount: unreadCount, markInboxRead: markInboxRead, pushInbox: pushInbox,
     notices: notices, noticeLive: noticeLive, noticeForUser: noticeForUser, markNoticeView: markNoticeView, dismissNotice: dismissNotice,
     recordStrike: recordStrike, resetStrikes: resetStrikes, replyReport: replyReport,

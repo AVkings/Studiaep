@@ -16,7 +16,7 @@
   } catch (e) { override = ""; }
   // Default to the Worker (cross-origin) now that the site token is sent as a
   // header (immune to third-party cookie blocking). Empty meta keeps this.
-  var fallbackBackend = "https://studikitesz.studikitesz.workers.dev";
+  var fallbackBackend = "https://api.studikitesz.workers.dev";
   window.__SK__.backendBaseUrl = String(override || fallbackBackend).replace(/\/+$/, "");
   window.__SK__.batchesUrl = "batches.json";
   window.__SK__.telegramUrl = "https://t.me/Studikitesbot";

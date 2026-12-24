@@ -71,6 +71,12 @@
           <button class="btn btn-secondary" id="note-save">Save</button>
         </div>
         <div id="notes-list"></div>
+        <div style="display:flex;gap:.5rem;margin-top:.7rem;flex-wrap:wrap;align-items:center">
+          <button class="btn btn-secondary btn-sm" id="ai-sum-btn">✨ Summarize lecture</button>
+          <button class="btn btn-ghost btn-sm" id="ai-notes-btn">✨ Generate notes</button>
+          <a class="btn btn-ghost btn-sm" href="ai.html" target="_blank" rel="noopener">AI Studio ↗</a>
+        </div>
+        <div id="ai-out" style="display:none;white-space:pre-wrap;line-height:1.5;font-size:.85rem;border:1px solid var(--line);border-radius:12px;padding:.8rem;margin-top:.6rem"></div>
       </section>
     </div>
 
@@ -662,6 +668,30 @@
     try { await fb.sendChat(courseId, contentId, t); document.getElementById("chat-input").value = ""; loadChat(); }
     catch (e) { ui.toast("Couldn't send", ""); }
   });
+
+  /* ---- AI study tools for this lecture ---- */
+  async function aiStudy(action) {
+    if (!user) { ui.toast("Sign in required", "AI study tools need an account"); return; }
+    var out = document.getElementById("ai-out");
+    var btn = document.getElementById(action === "notes" ? "ai-notes-btn" : "ai-sum-btn");
+    var label = btn.textContent;
+    btn.disabled = true; btn.textContent = "Thinking…";
+    out.style.display = "block"; out.textContent = "AI is preparing your " + (action === "notes" ? "notes" : "summary") + "…";
+    try {
+      var headers = await fb.authHeaders().catch(function () { return {}; });
+      var title = (document.getElementById("doc-title").textContent || hintedTitle || "Lecture").trim();
+      var body = action === "notes"
+        ? { action: "notes", title: title, text: "", save: true }
+        : { action: "summarize", kind: "video", title: title, text: "", save: true };
+      var r = await api.request("POST", "/api/ai/studio", { headers: headers, body: body, timeout: 50000 });
+      out.textContent = r.reply || r.error || "No answer";
+    } catch (e) {
+      out.textContent = "⚠ " + (e.message || "AI failed. Please retry.");
+    }
+    btn.disabled = false; btn.textContent = label;
+  }
+  document.getElementById("ai-sum-btn").addEventListener("click", function () { aiStudy("summarize"); });
+  document.getElementById("ai-notes-btn").addEventListener("click", function () { aiStudy("notes"); });
 
 })();
 </script>

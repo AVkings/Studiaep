@@ -1,0 +1,200 @@
+package studikitesz.avkings.app.ui.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import studikitesz.avkings.app.ui.motion.Motion
+import studikitesz.avkings.app.ui.theme.Radii
+import studikitesz.avkings.app.ui.theme.Spacing
+import studikitesz.avkings.app.ui.theme.Studio
+
+/** Press scale + click, with the shared spring. */
+@Composable
+fun Modifier.bounceClick(
+    enabled: Boolean = true,
+    scaleTo: Float = 0.96f,
+    onClick: () -> Unit,
+): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(pressed) {
+        scale.animateTo(
+            if (pressed && enabled) scaleTo else 1f,
+            Motion.springSpec(),
+        )
+    }
+    return this
+        .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+        .clickable(
+            interactionSource = interaction,
+            indication = null,
+            enabled = enabled,
+            onClick = onClick,
+        )
+}
+
+@Composable
+fun StudioCard(
+    modifier: Modifier = Modifier,
+    radius: Dp = Radii.card,
+    onClick: (() -> Unit)? = null,
+    padding: PaddingValues = PaddingValues(Spacing.x4),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = Studio.colors
+    val shape = RoundedCornerShape(radius)
+    var base = modifier
+        .clip(shape)
+        .background(colors.surface)
+    if (onClick != null) base = base.bounceClick(onClick = onClick)
+    Column(modifier = base.padding(padding)) { content() }
+}
+
+@Composable
+fun PrimaryButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = Studio.colors
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .clip(RoundedCornerShape(Radii.button))
+            .background(if (enabled) colors.ink else colors.divider)
+            .bounceClick(enabled = enabled, scaleTo = 0.97f, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (enabled) colors.inverse else colors.muted,
+        )
+    }
+}
+
+@Composable
+fun GhostButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = Studio.colors
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .clip(RoundedCornerShape(Radii.button))
+            .border(1.dp, colors.divider, RoundedCornerShape(Radii.button))
+            .bounceClick(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+    }
+}
+
+@Composable
+fun Pill(
+    text: String,
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    val colors = Studio.colors
+    var modifier = Modifier
+        .clip(RoundedCornerShape(Radii.pill))
+        .background(if (selected) colors.ink else colors.surface)
+    if (onClick != null) modifier = modifier.bounceClick(scaleTo = 0.94f, onClick = onClick)
+    Box(modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) colors.inverse else colors.ink,
+        )
+    }
+}
+
+@Composable
+fun SectionHeader(
+    title: String,
+    trailing: String? = null,
+    onTrailing: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = Studio.colors.ink,
+        )
+        if (trailing != null) {
+            Text(
+                text = trailing,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                color = Studio.colors.muted,
+                modifier = if (onTrailing != null) {
+                    Modifier.bounceClick(onClick = onTrailing)
+                } else {
+                    Modifier
+                },
+            )
+        }
+    }
+}
+
+/** Big monogram used by the splash and the auth screen. */
+@Composable
+fun SMark(size: Dp, style: TextStyle = MaterialTheme.typography.displayLarge) {
+    Text(
+        text = "S",
+        style = style.copy(fontWeight = FontWeight.Bold),
+        color = Studio.colors.ink,
+        modifier = Modifier.size(size),
+    )
+}
+
+@Composable
+fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(Spacing.x6),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = Studio.colors.ink)
+        Box(Modifier.height(Spacing.x2))
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = Studio.colors.muted)
+    }
+}

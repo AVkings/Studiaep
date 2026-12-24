@@ -5,6 +5,7 @@ import android.content.Context
 import studikitesz.avkings.app.core.Api
 import studikitesz.avkings.app.core.SessionStore
 import studikitesz.avkings.app.core.UiPrefs
+import studikitesz.avkings.app.feature.call.PeerConnectionFactoryHolder
 import studikitesz.avkings.app.feature.push.Channels
 import studikitesz.avkings.app.feature.push.PushWork
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +35,7 @@ class StudiApp : Application() {
         super.onCreate()
         container = Container(this)
         Channels.create(this)
+        PeerConnectionFactoryHolder.init(this)
         PushWork.schedule(this)
     }
 }

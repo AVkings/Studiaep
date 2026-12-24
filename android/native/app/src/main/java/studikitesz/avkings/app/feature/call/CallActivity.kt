@@ -3,7 +3,15 @@ package studikitesz.avkings.app.feature.call
 import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Rational
 import android.view.Gravity
 import android.view.ViewGroup
@@ -34,6 +42,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.FlipCameraAndroid
@@ -47,12 +56,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +76,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
 import com.google.firebase.firestore.FirebaseFirestore
@@ -128,6 +140,13 @@ class CallActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Call screens carry paid/private content: block screenshots too.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // Show over the lock screen and wake the display for incoming calls,
+        // like a regular phone/WhatsApp call.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
 
         readIntent(intent)
         if (callId.isBlank()) {
@@ -346,8 +365,9 @@ class CallActivity : ComponentActivity() {
     }
 
     private fun startEngine() {
-        if (started) return
+        if (started || isFinishing || isDestroyed) return
         started = true
+        runCatching { PeerConnectionFactoryHolder.init(this) }
         val container = studi
         val uid = container.sessions.read()?.uid.orEmpty()
         if (uid.isBlank()) {
@@ -457,6 +477,22 @@ class CallActivity : ComponentActivity() {
     }
 }
 
+/** Wake-word parse: "Sallie \<request\>" (optional hey/okay before). Normal talk never triggers. */
+private fun sallieWakeRequestAndroid(text: String): String {
+    val t = text.trim()
+    val m = Regex("""\bsallie\b""", RegexOption.IGNORE_CASE).find(t) ?: return ""
+    val filler = setOf("hey", "ok", "okay", "yo", "please", "and", "um", "uh")
+    val before = t.substring(0, m.range.first).lowercase().replace(Regex("[^a-z ]"), " ").trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (before.size > 2 || before.any { it !in filler }) return ""
+    val rest = t.substring(m.range.last + 1).trimStart(' ', ',', ':', ';', '.', '-').replace(Regex("(?i)^ai\\b[\\s,:;-]*"), "").trim()
+    return if (rest.length > 2) rest else ""
+}
+
+private val SALLIE_BRAND_RE = Regex(
+    """\b(oswaal|xkiro|gemini|chatgpt|openai|deepseek|claude|anthropic|qwen|grok|perplexity|mistral)(\s*(ai|books))?\b""",
+    RegexOption.IGNORE_CASE,
+)
+
 @Composable
 private fun CallSurface(
     peerName: String,
@@ -479,6 +515,133 @@ private fun CallSurface(
 
     val engine = engineState.value
     val connected = statusText == "Connected"
+
+    /* ---------- Sallie voice in this call (wake word, opt-in toggle) ---------- */
+    val context = LocalContext.current
+    val container = remember { context.studi }
+    val scope = rememberCoroutineScope()
+    var sallieOn by remember { mutableStateOf(false) }
+    var sallieCaption by remember { mutableStateOf("") }
+    val sallieSpeaking = remember { mutableStateOf(false) }
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var ttsReady by remember { mutableStateOf(false) }
+    var recog by remember { mutableStateOf<SpeechRecognizer?>(null) }
+
+    var startSallieListening: () -> Unit = {}
+
+    fun restartSallieSoon() {
+        Handler(Looper.getMainLooper()).postDelayed({ if (sallieOn && !sallieSpeaking.value) startSallieListening() }, 400)
+    }
+
+    fun speakSallieText(text: String) {
+        sallieCaption = text
+        val ttsEngine = tts
+        if (ttsEngine == null || !ttsReady) {
+            sallieSpeaking.value = false
+            restartSallieSoon()
+            return
+        }
+        runCatching { recog?.cancel() }
+        ttsEngine.speak(text.replace(Regex("[*#`_>|]"), ""), TextToSpeech.QUEUE_FLUSH, null, "sallie-call")
+    }
+
+    fun askSallieVoice(request: String) {
+        if (sallieSpeaking.value) return
+        sallieSpeaking.value = true
+        runCatching { recog?.cancel() }
+        scope.launch {
+            runCatching {
+                val r = container.api.aiStudio(action = "talker", title = "Call Sallie", text = request)
+                val reply = r.optString("reply").trim()
+                require(reply.isNotBlank()) { "empty" }
+                reply.replace(SALLIE_BRAND_RE, "Sallie")
+            }.onSuccess { reply ->
+                engineState.value?.sendSallieSay(reply)
+                speakSallieText(reply)
+            }.onFailure {
+                sallieSpeaking.value = false
+                sallieCaption = "Sallie could not answer. Try again."
+                restartSallieSoon()
+            }
+        }
+    }
+
+    startSallieListening = {
+      if (sallieOn && !sallieSpeaking.value && SpeechRecognizer.isRecognitionAvailable(context)) {
+        val rec = recog ?: SpeechRecognizer.createSpeechRecognizer(context).also { created ->
+            created.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) = Unit
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() = Unit
+                override fun onError(error: Int) { restartSallieSoon() }
+                override fun onResults(results: Bundle?) {
+                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    val req = sallieWakeRequestAndroid(text)
+                    if (req.isNotBlank()) askSallieVoice(req) else restartSallieSoon()
+                }
+                override fun onPartialResults(partialResults: Bundle?) = Unit
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            })
+            recog = created
+        }
+        val recogIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+        }
+        runCatching { rec.startListening(recogIntent) }.onFailure { restartSallieSoon() }
+      }
+    }
+
+    DisposableEffect(Unit) {
+        val ttsEngine = TextToSpeech(context) { st ->
+            ttsReady = st == TextToSpeech.SUCCESS
+            if (ttsReady) tts?.language = java.util.Locale.getDefault()
+        }
+        ttsEngine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) = Unit
+            override fun onDone(utteranceId: String?) {
+                Handler(Looper.getMainLooper()).post {
+                    sallieSpeaking.value = false
+                    if (sallieOn) startSallieListening()
+                }
+            }
+            @Deprecated("deprecated")
+            override fun onError(utteranceId: String?) {
+                Handler(Looper.getMainLooper()).post {
+                    sallieSpeaking.value = false
+                    if (sallieOn) startSallieListening()
+                }
+            }
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                Handler(Looper.getMainLooper()).post {
+                    sallieSpeaking.value = false
+                    if (sallieOn) startSallieListening()
+                }
+            }
+        })
+        tts = ttsEngine
+        onDispose {
+            ttsEngine.stop()
+            ttsEngine.shutdown()
+            runCatching { recog?.destroy() }
+            recog = null
+        }
+    }
+
+    LaunchedEffect(engine, sallieOn, accepted, connected) {
+        if (sallieOn && accepted && engine != null && connected) startSallieListening()
+    }
+    LaunchedEffect(engine) {
+        engine?.onSallieSay = { txt ->
+            if (sallieOn && !sallieSpeaking.value) {
+                sallieSpeaking.value = true
+                speakSallieText(txt.replace(SALLIE_BRAND_RE, "Sallie"))
+            }
+        }
+    }
 
     LaunchedEffect(engine) {
         if (engine != null && video) {
@@ -645,6 +808,15 @@ private fun CallSurface(
                     )
                 }
             } else if (showChrome) {
+                if (sallieCaption.isNotBlank()) {
+                    Text(
+                        "Sallie: " + sallieCaption,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (onVideo) Color.White.copy(alpha = 0.92f) else colors.ink,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(bottom = Spacing.x2),
+                    )
+                }
                 Text(
                     "Peer-to-peer media is encrypted end to end.",
                     style = MaterialTheme.typography.labelSmall,
@@ -699,6 +871,22 @@ private fun CallSurface(
                         onClick = {
                             speaker = !speaker
                             engineState.value?.setSpeaker(speaker)
+                        },
+                    )
+                    IconCallButton(
+                        icon = Icons.Filled.AutoAwesome,
+                        label = if (sallieOn) "Sallie on" else "Sallie",
+                        active = sallieOn,
+                        onVideo = onVideo,
+                        onClick = {
+                            sallieOn = !sallieOn
+                            if (sallieOn) {
+                                if (accepted && engineState.value != null) startSallieListening()
+                            } else {
+                                sallieSpeaking.value = false
+                                runCatching { recog?.cancel() }
+                                tts?.stop()
+                            }
                         },
                     )
                     IconCallButton(

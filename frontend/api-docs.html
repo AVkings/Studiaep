@@ -247,7 +247,7 @@
           <div class="doc-card"><strong>Partner API</strong><span>Used by approved third-party websites. It is protected by a registered client key, an exact host match and an HMAC partner token.</span></div>
         </div>
         <p><strong>Base URL</strong></p>
-        <pre class="code" data-copy>https://studikitesz.studikitesz.workers.dev</pre>
+        <pre class="code" data-copy>https://api.studikitesz.workers.dev</pre>
         <p><strong>Website</strong> (player, sign-in pages and consoles)</p>
         <pre class="code" data-copy>https://studikitesz.pages.dev</pre>
         <div class="doc-note">There is no public API signup. Client keys are created only by a StudiKitEZ admin. Unknown domains and unknown paths receive the same generic rejection, so probing the API reveals nothing.</div>
@@ -727,7 +727,7 @@ Content-Type: application/json
         <pre class="code" data-copy>const params = new URLSearchParams(location.hash.slice(1));
 const code = params.get("code");
 
-const r = await fetch("https://studikitesz.studikitesz.workers.dev/api/partner/redeem", {
+const r = await fetch("https://api.studikitesz.workers.dev/api/partner/redeem", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ clientId: "skc_1a2b3c4d5e6f7890", code }),
@@ -737,7 +737,7 @@ if (r.success) localStorage.setItem("sk_partner_token", r.token);
 else console.error(r.error);</pre>
 
         <h3>List lessons (curl)</h3>
-        <pre class="code" data-copy>curl "https://studikitesz.studikitesz.workers.dev/api/partner/lessons?course=123&amp;folder=0" \
+        <pre class="code" data-copy>curl "https://api.studikitesz.workers.dev/api/partner/lessons?course=123&amp;folder=0" \
   -H "Authorization: Bearer $SK_PARTNER_TOKEN"</pre>
 
         <h3>Embed a lesson (JavaScript)</h3>
@@ -753,7 +753,7 @@ document.getElementById("player").src =
 
         <h3>Direct playback ticket (advanced)</h3>
         <p>Only needed if you build your own player instead of using the iframe. The ticket is short-lived and scoped to one course + lesson.</p>
-        <pre class="code" data-copy>const r = await fetch("https://studikitesz.studikitesz.workers.dev/api/partner/embed/ticket", {
+        <pre class="code" data-copy>const r = await fetch("https://api.studikitesz.workers.dev/api/partner/embed/ticket", {
   method: "POST",
   headers: {
     "Content-Type": "application/json",
@@ -766,13 +766,13 @@ document.getElementById("player").src =
 // The ticket expires in 180 seconds and works only for that lesson.</pre>
 
         <h3>Send a support message (curl)</h3>
-        <pre class="code" data-copy>curl -X POST "https://studikitesz.studikitesz.workers.dev/api/partner/messages" \
+        <pre class="code" data-copy>curl -X POST "https://api.studikitesz.workers.dev/api/partner/messages" \
   -H "Authorization: Bearer $SK_PARTNER_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"text":"I cannot open lesson 4","support":true}'</pre>
 
         <h3>Create a client key (admin curl)</h3>
-        <pre class="code" data-copy>curl -X POST "https://studikitesz.studikitesz.workers.dev/api/partner/admin/clients" \
+        <pre class="code" data-copy>curl -X POST "https://api.studikitesz.workers.dev/api/partner/admin/clients" \
   -H "Authorization: Bearer $FIREBASE_ID_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"action":"create","name":"Physics Hub","hosts":["example.com"],"quota":20000}'</pre>

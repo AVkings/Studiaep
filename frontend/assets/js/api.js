@@ -257,6 +257,14 @@ window.SK.api = (function () {
       return j.reply;
     });
   }
+  /* Sallie Studio actions (notes, solver, summarize, flashcards, routine, reminders, library). */
+  function aiStudio(payload, headers) {
+    return req("POST", "/api/ai/studio", {
+      body: payload || {},
+      headers: headers,
+      timeout: 60000
+    });
+  }
   function brand() { return req("GET", "/api/avkings"); }
 
   /* Free preview: first file at root, else first file one folder down. */
@@ -388,6 +396,41 @@ window.SK.api = (function () {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
     return req("POST", "/api/courses/custom-admin", { headers: headers, body: payload || {}, timeout: 15000 });
   }
+  async function overview(courseId, force) {
+    var params = { course_id: String(courseId || "") };
+    if (force) params._t = String(Date.now());
+    return req("GET", "/api/courses/overview", { params: params, timeout: 25000 });
+  }
+  async function testInstructions(testId, attemptMode) {
+    return req("GET", "/api/tests/instructions", {
+      params: { test_id: String(testId || ""), attempt_mode: attemptMode || "practice" },
+      timeout: 45000
+    });
+  }
+  async function testData(testId, attemptMode) {
+    return req("GET", "/api/tests/data", {
+      params: { test_id: String(testId || ""), attempt_mode: attemptMode || "practice" },
+      timeout: 45000
+    });
+  }
+  async function testSubmit(payload) {
+    return req("POST", "/api/tests/submit", {
+      body: Object.assign({ attempt_mode: "practice" }, payload || {}),
+      timeout: 45000
+    });
+  }
+  async function testResult(testId, attemptMode) {
+    return req("GET", "/api/tests/result", {
+      params: { test_id: String(testId || ""), attempt_mode: attemptMode || "practice" },
+      timeout: 45000
+    });
+  }
+  async function testSolution(testId, attemptMode) {
+    return req("GET", "/api/tests/solution", {
+      params: { test_id: String(testId || ""), attempt_mode: attemptMode || "practice" },
+      timeout: 45000
+    });
+  }
   async function qr(data, format) {
     await ensureSite();
     var type = format === "png" ? "image/png" : "image/svg+xml";
@@ -433,10 +476,11 @@ window.SK.api = (function () {
   return {
     request: req, ensureSite: ensureSite, getConfig: getConfig, catalog: catalog, allBatches: allBatches,
     content: content, play: play, live: live, liveSchedule: liveSchedule, session: session, trial: trial, customize: customize, profileEffects: profileEffects, manageProfileEffect: manageProfileEffect, contentFeedback: contentFeedback, appPresence: appPresence, like: like, custom: custom, customLesson: customLesson, customAdmin: customAdmin, qr: qr,
+    overview: overview, testInstructions: testInstructions, testData: testData, testSubmit: testSubmit, testResult: testResult, testSolution: testSolution,
     sendOtp: sendOtp, verifyOtp: verifyOtp, isAdmin: isAdmin, createTelegramLink: createTelegramLink,
     updateLeaderboardProfile: updateLeaderboardProfile, suspendLeaderboardUser: suspendLeaderboardUser,
     updateSubscriptionPlan: updateSubscriptionPlan,
-    phoneProfile: phoneProfile, aiChat: aiChat, brand: brand, strike: strike, streak: streak,
+    phoneProfile: phoneProfile, aiChat: aiChat, aiStudio: aiStudio, brand: brand, strike: strike, streak: streak,
     freePreviewId: freePreviewId, isFreePreview: isFreePreview,
     deviceId: deviceId, validMobile: validMobile, fmtDur: fmtDur, parseLinks: parseLinks
   };

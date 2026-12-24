@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Sallie">
+  <defs>
+    <radialGradient id="sl-orb" cx="32%" cy="26%" r="85%">
+      <stop offset="0" stop-color="#b9b1ff"/>
+      <stop offset=".42" stop-color="#7b6bfa"/>
+      <stop offset=".78" stop-color="#5a4be6"/>
+      <stop offset="1" stop-color="#3b2fc4"/>
+    </radialGradient>
+    <linearGradient id="sl-shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".55"/>
+      <stop offset=".55" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="sl-soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+  </defs>
+  <circle cx="64" cy="66" r="56" fill="#4f3fd6" opacity=".35" filter="url(#sl-soft)"/>
+  <circle cx="64" cy="64" r="54" fill="url(#sl-orb)"/>
+  <circle cx="64" cy="64" r="54" fill="url(#sl-shine)"/>
+  <circle cx="64" cy="64" r="51" fill="none" stroke="#ffffff" stroke-opacity=".26" stroke-width="2"/>
+  <!-- four-point spark -->
+  <path d="M64 30c3.6 15.8 10.2 24.4 26 30-15.8 5.6-22.4 14.2-26 30-3.6-15.8-10.2-24.4-26-30 15.8-5.6 22.4-14.2 26-30z" fill="#ffffff" fill-opacity=".96"/>
+  <path d="M64 44c1.9 8.4 5.4 12.9 13.8 16-8.4 3.1-11.9 7.6-13.8 16-1.9-8.4-5.4-12.9-13.8-16 8.4-3.1 11.9-7.6 13.8-16z" fill="#6d5ef8" fill-opacity=".85"/>
+  <circle cx="97" cy="34" r="4.2" fill="#a5f3fc"/>
+  <circle cx="31" cy="93" r="3" fill="#ffffff" fill-opacity=".85"/>
+  <circle cx="96" cy="94" r="2.4" fill="#ffffff" fill-opacity=".7"/>
+</svg>

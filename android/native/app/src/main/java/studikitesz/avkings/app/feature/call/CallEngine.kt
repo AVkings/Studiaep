@@ -65,6 +65,9 @@ class CallEngine(
     private var audioTrack: AudioTrack? = null
     private var audioManager: AudioManager? = null
 
+    /** Sallie answered a voice question in this call (set by the UI layer). */
+    var onSallieSay: ((String) -> Unit)? = null
+
     private var signalListener: ListenerRegistration? = null
     private var stateListener: ListenerRegistration? = null
     private val seenSignals = mutableSetOf<String>()
@@ -141,13 +144,10 @@ class CallEngine(
     fun start() {
         if (closed.get()) return
         try {
-            if (!factoryInitialized.getAndSet(true)) {
-                PeerConnectionFactory.initialize(
-                    PeerConnectionFactory.InitializationOptions.builder(context)
-                        .setEnableInternalTracer(false)
-                        .createInitializationOptions()
-                )
-            }
+            // Native WebRTC must be initialised once per process. The
+            // holder is idempotent; calling it here covers service-started
+            // calls too.
+            PeerConnectionFactoryHolder.init(context)
             if (!renderersReady) initRenderersOnMain()
             val eglContext = eglBase?.eglBaseContext ?: return
             val peerFactory = PeerConnectionFactory.builder()
@@ -156,6 +156,10 @@ class CallEngine(
                 )
                 .setVideoDecoderFactory(DefaultVideoDecoderFactory(eglContext))
                 .createPeerConnectionFactory()
+            if (peerFactory == null) {
+                onStatus("Call failed: could not create WebRTC factory")
+                return
+            }
             factory = peerFactory
 
             audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -167,23 +171,7 @@ class CallEngine(
             audioTrack = aTrack
 
             if (video) {
-                val enumerator = Camera2Enumerator(context)
-                val name = enumerator.deviceNames.firstOrNull {
-                    runCatching { enumerator.isFrontFacing(it) }.getOrDefault(false)
-                } ?: enumerator.deviceNames.firstOrNull()
-                val camera = name?.let { runCatching { enumerator.createCapturer(it, null) }.getOrNull() }
-                if (camera != null) {
-                    val vSource = peerFactory.createVideoSource(false)
-                    videoSource = vSource
-                    val helper = SurfaceTextureHelper.create("CallCapture", eglContext)
-                    textureHelper = helper
-                    camera.initialize(helper, context, vSource.capturerObserver)
-                    camera.startCapture(1280, 720, 30)
-                    capturer = camera
-                    val track = peerFactory.createVideoTrack("video0", vSource)
-                    videoTrack = track
-                    track.addSink(localRenderer)
-                }
+                setupCamera(peerFactory, eglContext)
             }
 
             listenForSignals()
@@ -197,7 +185,33 @@ class CallEngine(
             }
         } catch (t: Throwable) {
             Log.w(TAG, "Call start failed", t)
-            onStatus("Call failed: ${t.message}")
+            onStatus("Call failed: ${t.message ?: "unknown error"}")
+        }
+    }
+
+    /** Sets up the camera defensively — a missing or unusable camera must
+     *  never crash a voice call. */
+    private fun setupCamera(peerFactory: PeerConnectionFactory, eglContext: org.webrtc.EglBase.Context) {
+        try {
+            val enumerator = Camera2Enumerator(context)
+            val name = enumerator.deviceNames.firstOrNull {
+                runCatching { enumerator.isFrontFacing(it) }.getOrDefault(false)
+            } ?: enumerator.deviceNames.firstOrNull()
+            val camera = name?.let { runCatching { enumerator.createCapturer(it, null) }.getOrNull() }
+            if (camera != null) {
+                val vSource = peerFactory.createVideoSource(false)
+                videoSource = vSource
+                val helper = SurfaceTextureHelper.create("CallCapture", eglContext)
+                textureHelper = helper
+                camera.initialize(helper, context, vSource.capturerObserver)
+                camera.startCapture(1280, 720, 30)
+                capturer = camera
+                val track = peerFactory.createVideoTrack("video0", vSource)
+                videoTrack = track
+                track.addSink(localRenderer)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Camera setup failed (continuing audio-only)", t)
         }
     }
 
@@ -281,7 +295,10 @@ class CallEngine(
             runCatching { audioSource?.dispose() }
             runCatching { localRenderer?.release() }
             runCatching { remoteRenderer?.release() }
-            runCatching { factory?.dispose() }
+            // Never dispose the native factory during a call teardown: it was
+            // the cause of process crashes on hang-up/second call. The next
+            // call creates its own factory; the old one is reclaimed on exit.
+            factory = null
             runCatching { eglBase?.release() }
             factory = null
             eglBase = null
@@ -301,6 +318,11 @@ class CallEngine(
     // ---------------------------------------------------------- signalling
 
     private fun signals() = db.collection("calls").document(callId).collection("signals")
+
+    /** Broadcast Sallie's spoken answer so every participant hears + reads it. */
+    fun sendSallieSay(text: String) {
+        if (text.isNotBlank()) sendSignal("sallie-say", text.take(600), "")
+    }
 
     private fun sendSignal(type: String, payload: String, to: String) {
         if (closed.get()) return
@@ -328,13 +350,18 @@ class CallEngine(
                     if (from == myUid) return@forEach
                     val to = doc.getString("to").orEmpty()
                     if (to.isNotBlank() && to != myUid) return@forEach
-                    val type = doc.getString("type").orEmpty()
-                    val payload = doc.getString("payload").orEmpty()
+                    val type = doc.getString("type").orEmpty().ifBlank { doc.getString("kind").orEmpty() }
+                    var payload = doc.getString("payload").orEmpty()
+                    if (payload.isBlank()) {
+                        val data = doc.get("data")
+                        if (data is Map<*, *>) payload = data["text"]?.toString().orEmpty()
+                    }
                     if (from.isBlank()) return@forEach
                     when (type) {
                         "offer" -> acceptOffer(from, payload)
                         "answer" -> applyRemote(from, payload)
                         "candidate" -> addRemoteCandidate(from, payload)
+                        "sallie-say" -> if (payload.isNotBlank()) onSallieSay?.invoke(payload)
                     }
                 }
             }
@@ -411,8 +438,6 @@ class CallEngine(
 
     private companion object {
         const val TAG = "CallEngine"
-        /** PeerConnectionFactory.initialize() must run once per process. */
-        val factoryInitialized = AtomicBoolean(false)
     }
 }
 

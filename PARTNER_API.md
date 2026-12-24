@@ -37,7 +37,7 @@ partner page
 Then the partner page:
 
 ```js
-const r = await fetch("https://studikitesz.studikitesz.workers.dev/api/partner/redeem", {
+const r = await fetch("https://api.studikitesz.workers.dev/api/partner/redeem", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
