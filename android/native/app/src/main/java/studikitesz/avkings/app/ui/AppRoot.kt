@@ -56,7 +56,6 @@ private data class RequiredUpdate(
     val url: String,
     val notes: String,
     val sha256: String = "",
-    val force: Boolean = false,
 )
 
 private enum class Phase { Splash, Auth, Onboarding, Main, Blocked }
@@ -174,10 +173,23 @@ fun AppRoot() {
         }
     }
 
-    // A published higher version blocks the app until the user updates.
+    // Update flow: a newer version is offered on every entry to Main and can be
+    // dismissed while the user keeps using the app. Its download may finish in
+    // the background; the moment it is complete + verified the update becomes
+    // compulsory — the app locks on the install prompt (persisted via
+    // Updates.pending, so restarts cannot dodge it) until it is installed.
     LaunchedEffect(phase) {
         if (phase != Phase.Main) return@LaunchedEffect
         runCatching {
+            studikitesz.avkings.app.core.Updates.pending(context)?.let { pend ->
+                return@runCatching RequiredUpdate(
+                    versionName = pend.versionName,
+                    versionCode = pend.versionCode,
+                    url = pend.url,
+                    notes = pend.notes,
+                    sha256 = pend.sha256,
+                )
+            }
             val snap = FirebaseFirestore.getInstance()
                 .collection("app")
                 .orderBy("versionCode", Query.Direction.DESCENDING)
@@ -194,7 +206,6 @@ fun AppRoot() {
                 url = (data["url"] as? String).orEmpty(),
                 notes = (data["notes"] as? String).orEmpty(),
                 sha256 = (data["sha256"] as? String).orEmpty(),
-                force = (data["force"] as? Boolean) == true || code > BuildConfig.VERSION_CODE + 1,
             )
         }.onSuccess { found ->
             requiredUpdate = found
@@ -208,7 +219,6 @@ fun AppRoot() {
                         url = latest.url,
                         notes = latest.notes,
                         sha256 = latest.sha256,
-                        force = latest.force,
                     )
                 }
             }
@@ -218,6 +228,13 @@ fun AppRoot() {
     LaunchedEffect(requiredUpdate?.versionCode) {
         updateProgress = -1f
         updateReady = false
+        // A completed+verified download (this session or a previous one)
+        // restores the locked, must-install state for this version.
+        val shown = requiredUpdate
+        if (shown != null) {
+            val pend = studikitesz.avkings.app.core.Updates.pending(context)
+            if (pend != null && pend.versionCode == shown.versionCode) updateReady = true
+        }
     }
 
     // First main screen: explain every new feature, then invite to Telegram.
@@ -292,8 +309,11 @@ fun AppRoot() {
         if (requiredUpdate != null) {
             val update = requiredUpdate!!
             val downloading = updateProgress >= 0f && !updateReady
+            // Locked only after the download is complete + verified. Before
+            // that the prompt can be dismissed and content stays usable.
+            val locked = updateReady
             AlertDialog(
-                onDismissRequest = { if (!update.force) requiredUpdate = null },
+                onDismissRequest = { if (!locked) requiredUpdate = null },
                 confirmButton = {
                     TextButton(
                         enabled = !downloading && update.url.isNotBlank(),
@@ -315,7 +335,19 @@ fun AppRoot() {
                                         updateProgress = fraction
                                     }
                                     if (ok && studikitesz.avkings.app.core.Updates.verify(file, update.sha256)) {
+                                        // Download complete: from here the update is
+                                        // compulsory. Persist it and lock the app on
+                                        // this prompt (even if it was dismissed).
+                                        studikitesz.avkings.app.core.Updates.savePending(
+                                            context,
+                                            update.versionName,
+                                            update.versionCode,
+                                            update.url,
+                                            update.notes,
+                                            update.sha256,
+                                        )
                                         updateReady = true
+                                        requiredUpdate = update
                                     } else {
                                         updateProgress = -1f
                                         message = "Update download failed. Check your connection and try again."
@@ -335,16 +367,17 @@ fun AppRoot() {
                     }
                 },
                 dismissButton = {
-                    if (!update.force) {
+                    if (!locked) {
                         TextButton(onClick = { requiredUpdate = null }) { Text("Later") }
                     }
                 },
-                title = { Text(if (update.force) "Update required" else "Update available") },
+                title = { Text(if (locked) "Update required" else "Update available") },
                 text = {
                     Column {
                         Text(
                             "Version ${update.versionName} is available." +
-                                if (update.force) " You must update the app to continue." else " Tap Download to get it inside the app.",
+                                if (locked) " The download is complete. Install the update to keep using StudiKitEZ — content stays locked until you do."
+                                else " Download it inside the app. You can keep using StudiKitEZ until the download finishes — after that, installing becomes required.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Studio.colors.ink,
                         )

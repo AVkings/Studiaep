@@ -129,6 +129,50 @@ object Updates {
     fun verify(file: File, expectedSha256: String): Boolean =
         expectedSha256.isBlank() || sha256(file).equals(expectedSha256, ignoreCase = true)
 
+    /* ---- downloaded-but-not-installed state (survives restarts) ----
+       Flow: an update may be downloaded while the user keeps using the app;
+       once the download is complete + verified, the update becomes REQUIRED:
+       the app stays locked on the install prompt until the new version is
+       installed. Stored in SharedPreferences so killing the app cannot
+       dodge the lock; cleared automatically once the installed version
+       catches up (or if the cached APK disappears/fails verification). */
+    private fun pendingPrefs(context: Context) =
+        context.getSharedPreferences("sk_pending_update", Context.MODE_PRIVATE)
+
+    fun savePending(context: Context, versionName: String, versionCode: Int, url: String, notes: String, sha256: String) {
+        pendingPrefs(context).edit()
+            .putString("versionName", versionName)
+            .putInt("versionCode", versionCode)
+            .putString("url", url)
+            .putString("notes", notes)
+            .putString("sha256", sha256)
+            .apply()
+    }
+
+    fun clearPending(context: Context) {
+        pendingPrefs(context).edit().clear().apply()
+    }
+
+    fun pending(context: Context): AvailableUpdate? {
+        val p = pendingPrefs(context)
+        val code = p.getInt("versionCode", 0)
+        if (code <= 0) return null
+        if (code <= BuildConfig.VERSION_CODE) {
+            clearPending(context)
+            return null
+        }
+        val file = apkFile(context)
+        if (!file.exists() || file.length() == 0L) return null
+        val upd = AvailableUpdate(
+            versionName = p.getString("versionName", "").orEmpty().ifBlank { "v$code" },
+            versionCode = code,
+            url = p.getString("url", "").orEmpty(),
+            notes = p.getString("notes", "").orEmpty(),
+            sha256 = p.getString("sha256", "").orEmpty(),
+        )
+        return upd.takeIf { it.url.isNotBlank() && verify(file, it.sha256) }
+    }
+
     /** Opens the system installer. Android requires the user's tap here. */
     fun install(context: Context, file: File) {
         val uri = FileProvider.getUriForFile(
