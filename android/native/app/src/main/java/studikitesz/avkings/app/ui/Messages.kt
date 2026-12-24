@@ -1,6 +1,10 @@
 package studikitesz.avkings.app.ui
 
+import android.app.Activity
+import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,13 +17,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,6 +90,8 @@ fun MessagesScreen(user: User?) {
     var open by remember { mutableStateOf<ThreadRow?>(null) }
     var showGroup by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
+    var showRooms by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     var refresh by remember { mutableStateOf(0) }
 
     LaunchedEffect(uid, refresh) {
@@ -152,6 +169,11 @@ fun MessagesScreen(user: User?) {
         loading = false
     }
 
+    if (showRooms) {
+        StudyRoomsScreen(user = user, onBack = { showRooms = false })
+        return
+    }
+
     if (open != null) {
         ChatScreen(
             thread = open!!,
@@ -162,6 +184,12 @@ fun MessagesScreen(user: User?) {
             },
         )
         return
+    }
+
+    val visibleRows = rows.filter { row ->
+        query.isBlank() ||
+            row.title.contains(query, ignoreCase = true) ||
+            row.lastText.contains(query, ignoreCase = true)
     }
 
     Column(
@@ -183,8 +211,16 @@ fun MessagesScreen(user: User?) {
             }
             Pill(text = "+ Chat", onClick = { showChat = true })
             Spacer(Modifier.width(Spacing.x2))
+            Pill(text = "Rooms", onClick = { showRooms = true })
+            Spacer(Modifier.width(Spacing.x2))
             Pill(text = "+ Group", onClick = { showGroup = true })
         }
+        Spacer(Modifier.height(Spacing.x2))
+        StudioField(
+            value = query,
+            onValueChange = { query = it.take(60) },
+            placeholder = "Search chats",
+        )
         Spacer(Modifier.height(Spacing.x3))
 
         when {
@@ -194,11 +230,16 @@ fun MessagesScreen(user: User?) {
                 body = "Your support chat appears here. Start a group with the button above.",
             )
 
+            visibleRows.isEmpty() -> EmptyState(
+                title = "No chats match",
+                body = "Try a different name or message search.",
+            )
+
             else -> LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(Spacing.x2),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = Spacing.x6),
             ) {
-                items(rows, key = { it.id }) { row ->
+                items(visibleRows, key = { it.id }) { row ->
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -210,20 +251,19 @@ fun MessagesScreen(user: User?) {
                     ) {
                         Box(
                             Modifier
-                                .height(44.dp)
-                                .clip(RoundedCornerShape(Radii.pill))
-                                .background(colors.divider)
-                                .padding(horizontal = 12.dp),
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(if (row.kind == "support" || row.kind == "group") colors.ink else colors.divider),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 when (row.kind) {
                                     "support" -> "S"
                                     "group" -> "G"
-                                    else -> row.title.take(1).ifBlank { "C" }
+                                    else -> row.title.take(1).uppercase().ifBlank { "C" }
                                 },
                                 style = MaterialTheme.typography.titleMedium,
-                                color = colors.ink,
+                                color = if (row.kind == "support" || row.kind == "group") colors.inverse else colors.ink,
                             )
                         }
                         Column(Modifier.weight(1f).padding(start = Spacing.x3)) {
@@ -260,6 +300,21 @@ fun MessagesScreen(user: User?) {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.muted,
                                 )
+                            }
+                            if (row.unread > 0) {
+                                Spacer(Modifier.height(Spacing.x1))
+                                Box(
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .background(colors.ink)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        "${row.unread}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.inverse,
+                                    )
+                                }
                             }
                         }
                     }
@@ -528,8 +583,111 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
     var listening by remember { mutableStateOf(true) }
     var names by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val onlineAdmins = rememberOnlineAdmins()
+    var typingLabel by remember { mutableStateOf("") }
+    var showSummary by remember { mutableStateOf(false) }
+    var summaryText by remember { mutableStateOf("") }
+    var summaryBusy by remember { mutableStateOf(false) }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                .orEmpty()
+            if (spoken.isNotBlank()) draft = (draft + " " + spoken).trim().take(2000)
+        }
+    }
 
     BackHandler { onBack() }
+
+    // Typing presence: others write threads/{id}/typing/{uid}; we mirror
+    // while composing and clear ours on dispose/send.
+    DisposableEffect(thread.id) {
+        val myUid = user?.uid.orEmpty()
+        val registration: ListenerRegistration = db()
+            .collection("threads").document(thread.id)
+            .collection("typing")
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) {
+                    val now = System.currentTimeMillis()
+                    val who = snap.documents.mapNotNull { doc ->
+                        if (doc.id == myUid) return@mapNotNull null
+                        val at = (doc.data?.get("at") as? Number)?.toLong() ?: 0L
+                        if (at <= 0 || now - at > 6_000) return@mapNotNull null
+                        names[doc.id].orEmpty()
+                            .ifBlank { (doc.data?.get("name") as? String).orEmpty() }
+                            .ifBlank { "Someone" }
+                    }
+                    typingLabel = when {
+                        who.isEmpty() -> ""
+                        who.size == 1 -> "${who.first()} is typing…"
+                        else -> "${who.size} people are typing…"
+                    }
+                }
+            }
+        onDispose {
+            registration.remove()
+            if (myUid.isNotBlank()) {
+                scope.launch {
+                    runCatching {
+                        db().collection("threads").document(thread.id)
+                            .collection("typing").document(myUid).delete().await()
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(draft.isNotEmpty(), thread.id) {
+        val myUid = user?.uid.orEmpty()
+        if (myUid.isBlank() || draft.isEmpty()) return@LaunchedEffect
+        while (draft.isNotEmpty()) {
+            runCatching {
+                db().collection("threads").document(thread.id)
+                    .collection("typing").document(myUid)
+                    .set(
+                        mapOf(
+                            "name" to (user?.name.orEmpty().ifBlank { "Learner" }),
+                            "at" to System.currentTimeMillis(),
+                        )
+                    ).await()
+            }
+            kotlinx.coroutines.delay(4_000)
+        }
+    }
+
+    fun fetchSummary() {
+        if (summaryBusy) return
+        val transcript = messages.takeLast(80).joinToString("\n") { message ->
+            val who = names[message.authorId].orEmpty()
+                .ifBlank { message.authorName }
+                .ifBlank { if (message.mine) "Me" else "Them" }
+            "$who: ${message.text.take(400)}"
+        }
+        if (transcript.isBlank()) return
+        summaryBusy = true
+        summaryText = ""
+        scope.launch {
+            runCatching {
+                container.api.aiStudio(
+                    action = "summarize",
+                    title = thread.title.ifBlank { "Conversation" },
+                    text = transcript.take(12000),
+                    kind = "course",
+                    contextTitle = thread.title,
+                )
+            }.onSuccess { json ->
+                summaryText = json.optString("reply").trim().ifBlank {
+                    "The AI returned an empty summary. Try again."
+                }
+            }.onFailure {
+                summaryText = it.message ?: "Could not summarise this chat right now."
+            }
+            summaryBusy = false
+        }
+    }
 
     DisposableEffect(thread.id) {
         val registration: ListenerRegistration = db()
@@ -718,12 +876,13 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
         }
     }
 
+    // No imePadding here: the window is adjustResize, so Compose insets
+    // would lift the composer twice (the old "floating input" bug).
     Column(
         Modifier
             .fillMaxSize()
             .background(colors.background)
-            .statusBarsPadding()
-            .imePadding(),
+            .statusBarsPadding(),
     ) {
         Row(
             Modifier
@@ -737,16 +896,35 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
                 color = colors.muted,
                 modifier = Modifier.bounceClick { onBack() }.padding(end = Spacing.x4),
             )
-            Column(Modifier.weight(1f)) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(colors.ink),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    when (thread.kind) {
+                        "support" -> "S"
+                        "group" -> "G"
+                        else -> thread.title.take(1).uppercase().ifBlank { "C" }
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.inverse,
+                )
+            }
+            Column(Modifier.weight(1f).padding(start = Spacing.x3)) {
                 Text(
                     thread.title.ifBlank { if (thread.kind == "support") "Admin support" else "Chat" },
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.ink,
+                    maxLines = 1,
                 )
                 Text(
-                    when (thread.kind) {
-                        "group" -> "${thread.members.size} members · ${if (listening) "Connecting…" else "Live"}"
-                        "support" -> if (onlineAdmins.isEmpty()) {
+                    when {
+                        typingLabel.isNotBlank() -> typingLabel
+                        thread.kind == "group" -> "${thread.members.size} members · ${if (listening) "Connecting…" else "Live"}"
+                        thread.kind == "support" -> if (onlineAdmins.isEmpty()) {
                             "Private with the team"
                         } else {
                             onlineAdminLabel(onlineAdmins)
@@ -754,11 +932,39 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
                         else -> if (listening) "Connecting…" else "Live"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.muted,
+                    color = if (typingLabel.isNotBlank()) colors.ink else colors.muted,
+                    maxLines = 1,
                 )
             }
+            if (messages.isNotEmpty()) {
+                Pill(text = "AI summary", onClick = {
+                    showSummary = true
+                    if (summaryText.isBlank()) fetchSummary()
+                })
+                Spacer(Modifier.width(Spacing.x2))
+            }
             if (thread.kind != "support") {
-                Pill(text = if (thread.kind == "group") "Group call" else "Call", onClick = { startCall() })
+                Box(
+                    Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(colors.surface)
+                        .bounceClick { startCall(video = false) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Call, contentDescription = "Voice call", tint = colors.ink, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(Spacing.x2))
+                Box(
+                    Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(colors.ink)
+                        .bounceClick { startCall(video = true) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Videocam, contentDescription = "Video call", tint = colors.inverse, modifier = Modifier.size(20.dp))
+                }
             }
         }
 
@@ -768,18 +974,60 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(Spacing.x4),
             verticalArrangement = Arrangement.spacedBy(Spacing.x2),
         ) {
-            items(messages, key = { it.id }) { message ->
+            itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
                 val author = names[message.authorId]
                     .orEmpty()
                     .ifBlank { message.authorName }
                     .ifBlank { if (message.mine) "You" else "Learner" }
+                val previous = messages.getOrNull(index - 1)
+                val newDay = previous == null || !sameDay(previous.at, message.at)
+                val grouped = previous != null &&
+                    previous.authorId == message.authorId &&
+                    message.at - previous.at < 5 * 60_000L &&
+                    !newDay
+                if (newDay && message.at > 0) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = Spacing.x1),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Box(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(colors.surface)
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                dayLabel(message.at),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.muted,
+                            )
+                        }
+                    }
+                }
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start,
+                    verticalAlignment = Alignment.Bottom,
                 ) {
+                    if (!message.mine && (thread.kind == "group" || thread.kind == "support")) {
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(colors.divider),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                if (grouped) "" else author.take(1).uppercase().ifBlank { "L" },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.ink,
+                            )
+                        }
+                        Spacer(Modifier.width(Spacing.x2))
+                    }
                     Column(
                         Modifier
-                            .widthIn(max = 290.dp)
+                            .widthIn(max = 300.dp)
                             .clip(
                                 RoundedCornerShape(
                                     topStart = 16.dp,
@@ -791,7 +1039,7 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
                             .background(if (message.mine) colors.ink else colors.surface)
                             .padding(Spacing.x3),
                     ) {
-                        if (thread.kind == "group" || !message.mine) {
+                        if (!grouped && (thread.kind == "group" || !message.mine)) {
                             Text(
                                 if (message.mine) "You" else author,
                                 style = MaterialTheme.typography.labelSmall,
@@ -820,6 +1068,20 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
                     }
                 }
             }
+            if (typingLabel.isNotBlank()) {
+                item {
+                    Row(horizontalArrangement = Arrangement.Start) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(colors.surface)
+                                .padding(horizontal = Spacing.x3, vertical = Spacing.x2),
+                        ) {
+                            Text("● ● ●", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                        }
+                    }
+                }
+            }
         }
 
         Row(
@@ -833,29 +1095,99 @@ private fun ChatScreen(thread: ThreadRow, user: User?, onBack: () -> Unit) {
                 StudioField(
                     value = draft,
                     onValueChange = { draft = it.take(2000) },
-                    placeholder = "Message",
+                    placeholder = "Message…",
                 )
             }
-            Box(
-                Modifier
-                    .padding(start = Spacing.x2)
-                    .clip(RoundedCornerShape(Radii.button))
-                    .background(if (draft.isBlank()) colors.divider else colors.ink)
-                    .bounceClick(enabled = draft.isNotBlank()) { send() }
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
-            ) {
-                Text(
-                    "Send",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (draft.isBlank()) colors.muted else colors.inverse,
-                )
+            if (draft.isBlank()) {
+                Box(
+                    Modifier
+                        .padding(start = Spacing.x2)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(colors.surface)
+                        .bounceClick {
+                            runCatching { speechLauncher.launch(speechIntent()) }
+                                .onFailure { container.banner.value = "Voice input is not available on this device." }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Mic, contentDescription = "Speak message", tint = colors.ink, modifier = Modifier.size(22.dp))
+                }
+            } else {
+                Box(
+                    Modifier
+                        .padding(start = Spacing.x2)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(colors.ink)
+                        .bounceClick { send() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Send, contentDescription = "Send", tint = colors.inverse, modifier = Modifier.size(22.dp))
+                }
             }
         }
+    }
+
+    if (showSummary) {
+        AlertDialog(
+            onDismissRequest = { showSummary = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        summaryText = ""
+                        fetchSummary()
+                    },
+                    enabled = !summaryBusy,
+                ) { Text("Regenerate") }
+            },
+            dismissButton = { TextButton(onClick = { showSummary = false }) { Text("Close") } },
+            title = { Text("AI chat summary") },
+            text = {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(320.dp)
+                        .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                ) {
+                    Text(
+                        when {
+                            summaryBusy -> "Reading this conversation and writing your summary…"
+                            summaryText.isNotBlank() -> summaryText
+                            else -> "No summary yet."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.ink,
+                    )
+                }
+            },
+            containerColor = colors.surface,
+            titleContentColor = colors.ink,
+            textContentColor = colors.ink,
+        )
     }
 }
 
 private fun clock(at: Long): String =
     if (at <= 0) "" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at))
+
+private fun sameDay(a: Long, b: Long): Boolean {
+    if (a <= 0 || b <= 0) return a == b
+    val calA = java.util.Calendar.getInstance().apply { timeInMillis = a }
+    val calB = java.util.Calendar.getInstance().apply { timeInMillis = b }
+    return calA.get(java.util.Calendar.YEAR) == calB.get(java.util.Calendar.YEAR) &&
+        calA.get(java.util.Calendar.DAY_OF_YEAR) == calB.get(java.util.Calendar.DAY_OF_YEAR)
+}
+
+private fun dayLabel(at: Long): String {
+    val now = System.currentTimeMillis()
+    val yesterday = now - 86_400_000L
+    return when {
+        sameDay(at, now) -> "Today"
+        sameDay(at, yesterday) -> "Yesterday"
+        else -> SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(at))
+    }
+}
 
 private fun timeAgo(at: Long): String {
     if (at <= 0) return ""

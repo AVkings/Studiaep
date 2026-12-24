@@ -22,10 +22,10 @@ android {
         applicationId = "studikitesz.avkings.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 31
-        versionName = "v31"
+        versionCode = 32
+        versionName = "v32"
         buildConfigField("String", "APP_API_KEY", "\"$appApiKey\"")
-        buildConfigField("String", "API_BASE", "\"https://studikitesz.studikitesz.workers.dev\"")
+        buildConfigField("String", "API_BASE", "\"https://api.studikitesz.workers.dev\"")
         buildConfigField("String", "SITE_BASE", "\"https://studikitesz.pages.dev\"")
         vectorDrawables { useSupportLibrary = true }
     }

@@ -49,11 +49,19 @@ import telegramMe from '../api/telegram/me.js';
 
 import coursesBatches from '../api/courses/batches.js';
 import coursesContent from '../api/courses/content.js';
+import coursesSearch from '../api/courses/search.js';
 import coursesCustom from '../api/courses/custom.js';
 import coursesCustomAdmin from '../api/courses/custom-admin.js';
+import coursesOverview from '../api/courses/overview.js';
+import testInstructions from '../api/tests/instructions.js';
+import testData from '../api/tests/data.js';
+import testSubmit from '../api/tests/submit.js';
+import testResult from '../api/tests/result.js';
+import testSolution from '../api/tests/solution.js';
 import mediaLive from '../api/media/live.js';
 import mediaPlay from '../api/media/play.js';
 import aiChat from '../api/ai/chat.js';
+import studio from '../api/ai/studio.js';
 import qr from '../api/qr.js';
 import cronMaintenance from '../api/cron/maintenance.js';
 
@@ -70,6 +78,9 @@ import partnerAdminOverview from '../api/partner/admin/overview.js';
 
 import siteGateModule from '../lib/site-gate.js';
 const siteGate = (siteGateModule && (siteGateModule.default || siteGateModule)) || {};
+import vendorModule from '../lib/vendor.js';
+const vendor = (vendorModule && (vendorModule.default || vendorModule)) || {};
+import vendorStatus from '../api/vendor/status.js';
 
 const routes = new Map([
   ['/api/health', health], ['/api/config', config], ['/api/avkings', avkings], ['/api/diag', diag],
@@ -95,11 +106,17 @@ const routes = new Map([
   ['/api/auth/like', like],
   ['/api/telegram/link', telegramLink], ['/api/telegram/verify', telegramVerify],
   ['/api/telegram/unlink', telegramUnlink], ['/api/telegram/me', telegramMe],
-  ['/api/courses/batches', coursesBatches], ['/api/courses/content', coursesContent],
+  ['/api/courses/batches', coursesBatches], ['/api/courses/content', coursesContent], ['/api/courses/search', coursesSearch],
+  ['/api/courses/diag', coursesContent && coursesContent.diag],
   ['/api/courses/custom', coursesCustom], ['/api/courses/custom-admin', coursesCustomAdmin],
-  ['/api/media/live', mediaLive], ['/api/media/play', mediaPlay], ['/api/ai/chat', aiChat],
+  ['/api/courses/overview', coursesOverview],
+  ['/api/tests/instructions', testInstructions], ['/api/tests/data', testData],
+  ['/api/tests/submit', testSubmit], ['/api/tests/result', testResult],
+  ['/api/tests/solution', testSolution],
+  ['/api/media/live', mediaLive], ['/api/media/play', mediaPlay], ['/api/ai/chat', aiChat], ['/api/ai/studio', studio],
   ['/api/qr', qr],
   ['/api/cron/maintenance', cronMaintenance],
+  ['/api/vendor/status', vendorStatus],
   // Partner (third-party site) API. Handled before the first-party gate.
   ['/api/partner/ticket', partnerTicket],
   ['/api/partner/redeem', partnerRedeem],
@@ -167,6 +184,7 @@ function applyEnv(env) {
     const target = (globalThis.process && globalThis.process.env) ? globalThis.process.env : {};
     for (const [k, v] of Object.entries(env || {})) if (typeof v === 'string' && target[k] === undefined) target[k] = v;
     if (globalThis.process) globalThis.process.env = target;
+    if (vendor && typeof vendor.bindFromEnv === 'function') vendor.bindFromEnv(env);
   } catch {}
 }
 
@@ -220,8 +238,15 @@ export default {
     return new Response(response.body, { status: response.status, headers: out });
   },
   async scheduled(event, env, ctx) {
-    applyEnv(env); const handler = pickHandler(cronMaintenance); if (!handler) return;
-    const req = { method: 'POST', url: 'https://internal/api/cron/maintenance', headers: { authorization: `Bearer ${(env && env.CRON_SECRET) || ''}` }, query: {}, body: {}, readableEnded: true, complete: true, on() {}, once() {}, removeListener() {}, destroy() {}, pipe() {} };
+    applyEnv(env);
+    // Vendor watcher: detects drift, discovers + validates fixes, keeps last-good.
+    try {
+      if (vendor && typeof vendor.watch === 'function') ctx.waitUntil(vendor.watch({ force: false }).catch(() => null));
+    } catch {}
+    const handler = pickHandler(cronMaintenance); if (!handler) return;
+    // Fail closed: without a configured CRON_SECRET, do not invoke.
+    if (!env || !env.CRON_SECRET) return;
+    const req = { method: 'POST', url: 'https://internal/api/cron/maintenance', headers: { authorization: `Bearer ${env.CRON_SECRET}` }, query: {}, body: {}, readableEnded: true, complete: true, on() {}, once() {}, removeListener() {}, destroy() {}, pipe() {} };
     const res = new WorkerRes(); ctx.waitUntil(handler(req, res).catch(() => {}));
   },
 };

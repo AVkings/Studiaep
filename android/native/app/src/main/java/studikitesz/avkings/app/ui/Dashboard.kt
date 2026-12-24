@@ -94,6 +94,9 @@ fun DashboardScreen(
     var openBatch by remember { mutableStateOf<Batch?>(null) }
     var showRanks by remember { mutableStateOf(false) }
     var showNotices by remember { mutableStateOf(false) }
+    var showAi by remember { mutableStateOf(false) }
+    var showRooms by remember { mutableStateOf(false) }
+    var timetableBatch by remember { mutableStateOf<Batch?>(null) }
     val onlineAdmins = rememberOnlineAdmins()
     val pack by container.prefs.premiumPack.collectAsState()
 
@@ -156,6 +159,19 @@ fun DashboardScreen(
     }
     if (showNotices) {
         NotificationsScreen(onBack = { showNotices = false })
+        return
+    }
+    if (showAi) {
+        AiTutorScreen(onBack = { showAi = false })
+        return
+    }
+    if (showRooms) {
+        StudyRoomsScreen(user = user, onBack = { showRooms = false })
+        return
+    }
+    val ttBatch = timetableBatch
+    if (ttBatch != null) {
+        TimetableScreen(batch = ttBatch, onBack = { timetableBatch = null })
         return
     }
 
@@ -290,6 +306,34 @@ fun DashboardScreen(
         }
 
         item {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.x2)) {
+                ShortcutTile(
+                    title = "AI Tutor",
+                    hint = "Solve, notes, summaries",
+                    modifier = Modifier.weight(1f),
+                ) { showAi = true }
+                ShortcutTile(
+                    title = "Study Rooms",
+                    hint = "Chat & focus together",
+                    modifier = Modifier.weight(1f),
+                ) { showRooms = true }
+                ShortcutTile(
+                    title = "Time Table",
+                    hint = "Batch schedule",
+                    modifier = Modifier.weight(1f),
+                ) {
+                    val target = enrolled.firstOrNull()
+                        ?: batches.firstOrNull()
+                    if (target != null) {
+                        timetableBatch = target
+                    } else {
+                        container.banner.value = "Pick a batch in Explore first — its time table will show here."
+                    }
+                }
+            }
+        }
+
+        item {
             ProgressCard(
                 xp = user?.xp ?: 0,
                 goal = (user?.weeklyGoal ?: 0).takeIf { it > 0 } ?: 500,
@@ -369,6 +413,31 @@ fun DashboardScreen(
         }
 
         item { Spacer(Modifier.height(Spacing.x6)) }
+    }
+}
+
+@Composable
+private fun ShortcutTile(
+    title: String,
+    hint: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = Studio.colors
+    Column(
+        modifier
+            .clip(RoundedCornerShape(Radii.card))
+            .background(colors.surface)
+            .bounceClick(onClick = onClick)
+            .padding(Spacing.x3),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = colors.ink)
+        Text(
+            hint,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.muted,
+            modifier = Modifier.padding(top = Spacing.x1),
+        )
     }
 }
 

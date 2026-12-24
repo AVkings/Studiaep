@@ -188,6 +188,8 @@ fun CourseDetailScreen(batch: Batch, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var playing by remember { mutableStateOf<Lesson?>(null) }
     var reload by remember { mutableStateOf(0) }
+    var showTimetable by remember { mutableStateOf(false) }
+    var showAi by remember { mutableStateOf(false) }
 
     BackHandler(enabled = folder != "0") {
         folder = "0"
@@ -211,6 +213,19 @@ fun CourseDetailScreen(batch: Batch, onBack: () -> Unit) {
             .getOrDefault(emptyList())
         lessons = custom + provider
         loading = false
+    }
+
+    if (showTimetable) {
+        TimetableScreen(batch = batch, onBack = { showTimetable = false })
+        return
+    }
+    if (showAi) {
+        AiTutorScreen(
+            onBack = { showAi = false },
+            contextTitle = batch.title,
+            summaryKind = "course",
+        )
+        return
     }
 
     if (playing != null) {
@@ -270,6 +285,11 @@ fun CourseDetailScreen(batch: Batch, onBack: () -> Unit) {
                         color = colors.muted,
                     )
                 }
+            }
+            Spacer(Modifier.height(Spacing.x3))
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.x2)) {
+                Pill(text = "Time Table", selected = false, onClick = { showTimetable = true })
+                Pill(text = "AI Tutor", selected = false, onClick = { showAi = true })
             }
             Spacer(Modifier.height(Spacing.x3))
         }

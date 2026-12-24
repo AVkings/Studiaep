@@ -83,7 +83,7 @@ class Api(private val sessions: SessionStore) {
         val builder = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
-            .header("User-Agent", "StudiKitEZ/31 (Android)")
+            .header("User-Agent", "StudiKitEZ/32 (Android)")
             .header("X-SK-App-Version", APP_VERSION)
 
         if (BuildConfig.APP_API_KEY.isNotBlank()) {
@@ -125,7 +125,7 @@ class Api(private val sessions: SessionStore) {
             val request = Request.Builder()
                 .url(apiBase + "/api/site/boot")
                 .header("Accept", "application/json")
-                .header("User-Agent", "StudiKitEZ/31 (Android)")
+                .header("User-Agent", "StudiKitEZ/32 (Android)")
                 .get()
                 .build()
             client.newCall(request).execute().use { response ->
@@ -256,6 +256,64 @@ class Api(private val sessions: SessionStore) {
 
     suspend fun callConfig(): JSONObject = call("/api/calls/turn")
 
+    /** Course details + timetable images (same source as the website Time Table tab). */
+    suspend fun overview(courseId: String): JSONObject =
+        call("/api/courses/overview?course_id=${java.net.URLEncoder.encode(courseId, "UTF-8")}")
+
+    // --------------------------------------------------------------- AI
+
+    /** Conversational tutor: modes doubt/explain/quiz/notes/summarize/solver/flashcards/talker. */
+    suspend fun aiChat(
+        mode: String,
+        prompt: String,
+        contextTitle: String = "",
+        history: List<Pair<String, String>> = emptyList(),
+    ): JSONObject {
+        val hist = JSONArray()
+        history.takeLast(6).forEach { (role, content) ->
+            hist.put(JSONObject().put("role", role).put("content", content.take(1500)))
+        }
+        val payload = JSONObject()
+            .put("mode", mode)
+            .put("prompt", prompt.take(4000))
+            .put("history", hist)
+        if (contextTitle.isNotBlank()) {
+            payload.put("context", JSONObject().put("title", contextTitle.take(200)))
+        }
+        return call("/api/ai/chat", "POST", payload)
+    }
+
+    /**
+     * AI Studio actions: notes | solver | summarize | flashcards |
+     * call-summary | talker | list. `kind` selects video/pdf/course summary.
+     * Saves server-side too when [save] is true (returned id in savedId).
+     */
+    suspend fun aiStudio(
+        action: String,
+        title: String = "",
+        text: String = "",
+        kind: String = "",
+        save: Boolean = false,
+        contextTitle: String = "",
+        history: List<Pair<String, String>> = emptyList(),
+    ): JSONObject {
+        val hist = JSONArray()
+        history.takeLast(6).forEach { (role, content) ->
+            hist.put(JSONObject().put("role", role).put("content", content.take(1500)))
+        }
+        val payload = JSONObject()
+            .put("action", action)
+            .put("title", title.take(300))
+            .put("text", text.take(12000))
+            .put("kind", kind)
+            .put("save", save)
+            .put("history", hist)
+        if (contextTitle.isNotBlank()) {
+            payload.put("context", JSONObject().put("title", contextTitle.take(200)))
+        }
+        return call("/api/ai/studio", "POST", payload)
+    }
+
     // --------------------------------------------------------------- extras
 
     suspend fun leaderboard(limit: Int = 30): JSONObject =
@@ -323,7 +381,7 @@ class Api(private val sessions: SessionStore) {
     }
 
     companion object {
-        const val APP_VERSION = "31"
+        const val APP_VERSION = "32"
         private const val TAG = "StudiKitEZ"
     }
 }

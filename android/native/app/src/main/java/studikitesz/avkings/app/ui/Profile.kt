@@ -66,6 +66,9 @@ fun ProfileScreen(user: User?, onSignOut: () -> Unit) {
     var showRanks by remember { mutableStateOf(false) }
     var showNotices by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
+    var showAi by remember { mutableStateOf(false) }
+    var showRooms by remember { mutableStateOf(false) }
+    var showTimetable by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         runCatching { NameEffect.list(container.api.design()) }.onSuccess { effects = it }
@@ -82,6 +85,25 @@ fun ProfileScreen(user: User?, onSignOut: () -> Unit) {
     if (showDownloads) {
         DownloadsScreen(onBack = { showDownloads = false })
         return
+    }
+    if (showAi) {
+        AiTutorScreen(onBack = { showAi = false })
+        return
+    }
+    if (showRooms) {
+        StudyRoomsScreen(user = user, onBack = { showRooms = false })
+        return
+    }
+    if (showTimetable) {
+        val batchId = user?.mainBatch?.takeIf { it.isNotBlank() }
+            ?: user?.batches?.firstOrNull().orEmpty()
+        if (batchId.isNotBlank()) {
+            TimetableScreen(
+                batch = studikitesz.avkings.app.model.Batch(id = batchId, title = "My batch", thumbnail = ""),
+                onBack = { showTimetable = false },
+            )
+            return
+        }
     }
     if (edit) {
         EditProfileDialog(
@@ -320,6 +342,9 @@ fun ProfileScreen(user: User?, onSignOut: () -> Unit) {
             LinkRow("Leaderboard", "See your rank") { showRanks = true }
             LinkRow("Notifications", "Admin and system messages") { showNotices = true }
             LinkRow("Downloads", "Saved inside the app") { showDownloads = true }
+            LinkRow("AI Tutor", "Solver, notes, summaries and voice tutor") { showAi = true }
+            LinkRow("Study Rooms", "Chat and focus with other learners") { showRooms = true }
+            LinkRow("Time Table", "Schedule for your batch") { showTimetable = true }
             LinkRow("Join Telegram", "Get updates from the bot") { openTelegram(context) }
             LinkRow("Home screen widget", "Show XP and streak on your home screen") {
                 val pinned = studikitesz.avkings.app.feature.widget.StudiWidget.requestPin(context)

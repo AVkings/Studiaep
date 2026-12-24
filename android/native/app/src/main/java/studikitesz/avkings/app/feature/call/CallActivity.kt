@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
@@ -56,7 +57,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -472,6 +475,7 @@ private fun CallSurface(
     var speaker by remember { mutableStateOf(video) }
     var videoOn by remember { mutableStateOf(true) }
     var seconds by remember { mutableStateOf(0) }
+    var controlsVisible by remember { mutableStateOf(true) }
 
     val engine = engineState.value
     val connected = statusText == "Connected"
@@ -493,7 +497,17 @@ private fun CallSurface(
 
     val onVideo = video && accepted && engine != null
     val headerInk = if (onVideo) Color.White else colors.ink
-    val headerMuted = if (onVideo) Color.White.copy(alpha = 0.75f) else colors.muted
+    val headerMuted = if (onVideo) Color.White.copy(alpha = 0.85f) else colors.muted
+    val showChrome = !onVideo || controlsVisible
+
+    // Chrome (header + controls) auto-hides over video; tap the video to
+    // bring it back — like every practical calling app.
+    LaunchedEffect(onVideo, controlsVisible) {
+        if (onVideo && controlsVisible) {
+            delay(4_000)
+            controlsVisible = false
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
         if (video && accepted && engine != null) {
@@ -501,28 +515,16 @@ private fun CallSurface(
                 factory = { callView() },
                 modifier = Modifier.fillMaxSize(),
             )
-            // Readability scrims over the video (top: name/timer, bottom: controls).
+            // Tap-to-toggle chrome layer. Solid translucent bars (in the
+            // header/controls containers below) replace the old gradient
+            // scrims — hard-edged bars read better over live video.
             Box(
                 Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(140.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent),
-                        ),
-                    ),
-            )
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(190.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
-                        ),
-                    ),
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { controlsVisible = !controlsVisible },
             )
         }
 
@@ -534,22 +536,48 @@ private fun CallSurface(
                 .padding(Spacing.x6),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(Spacing.x8))
-            Text(
-                when {
-                    incoming && !accepted -> "Incoming ${if (video) "video" else "voice"} call"
-                    else -> if (video) "Video call" else "Voice call"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = headerMuted,
-            )
-            Spacer(Modifier.height(Spacing.x2))
-            Text(peerName, style = MaterialTheme.typography.headlineMedium, color = headerInk)
-            Text(
-                if (accepted && engine != null) format(seconds) else statusText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = headerMuted,
-            )
+            if (showChrome) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(if (onVideo) Color.Black.copy(alpha = 0.6f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            when {
+                                incoming && !accepted -> "Incoming ${if (video) "video" else "voice"} call"
+                                else -> if (video) "Video call" else "Voice call"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = headerMuted,
+                        )
+                        Spacer(Modifier.height(Spacing.x1))
+                        Text(
+                            peerName,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = headerInk,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            if (accepted && engine != null && connected) format(seconds)
+                            else statusText.ifBlank { if (incoming) "Incoming call" else "Calling…" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = headerMuted,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (incoming && !accepted) {
+                            Text(
+                                "Tap Accept to answer with ${if (video) "video" else "voice"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = headerMuted,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            }
 
             if (!video || !accepted || engine == null) {
                 // Pulse only exists while the avatar is on screen (was an
@@ -563,19 +591,32 @@ private fun CallSurface(
                     label = "ring",
                 )
                 Spacer(Modifier.height(Spacing.x8))
-                Box(
-                    Modifier
-                        .size(160.dp)
-                        .graphicsLayer { scaleX = ring; scaleY = ring }
-                        .clip(CircleShape)
-                        .background(colors.surface),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        peerName.take(1).uppercase(),
-                        style = MaterialTheme.typography.displayMedium,
-                        color = colors.ink,
+                Box(Modifier.size(196.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .size(196.dp)
+                            .border(2.dp, colors.ink.copy(alpha = 0.22f), CircleShape),
                     )
+                    Box(
+                        Modifier
+                            .size(176.dp)
+                            .border(2.dp, colors.ink.copy(alpha = 0.35f), CircleShape),
+                    )
+                    Box(
+                        Modifier
+                            .size(156.dp)
+                            .graphicsLayer { scaleX = ring; scaleY = ring }
+                            .clip(CircleShape)
+                            .background(colors.surface)
+                            .border(1.dp, colors.divider, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            peerName.take(1).uppercase(),
+                            style = MaterialTheme.typography.displayMedium,
+                            color = colors.ink,
+                        )
+                    }
                 }
             }
 
@@ -587,6 +628,7 @@ private fun CallSurface(
                         icon = Icons.Filled.CallEnd,
                         label = "Decline",
                         filled = true,
+                        danger = true,
                         size = 84,
                         onClick = onEnd,
                     )
@@ -594,6 +636,7 @@ private fun CallSurface(
                         icon = Icons.Filled.Call,
                         label = "Accept",
                         filled = true,
+                        accept = true,
                         size = 84,
                         onClick = {
                             accepted = true
@@ -601,14 +644,21 @@ private fun CallSurface(
                         },
                     )
                 }
-            } else {
+            } else if (showChrome) {
                 Text(
                     "Peer-to-peer media is encrypted end to end.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.muted,
+                    color = if (onVideo) Color.White.copy(alpha = 0.8f) else colors.muted,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(Spacing.x4))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(32.dp))
+                        .background(if (onVideo) Color.Black.copy(alpha = 0.62f) else colors.surface)
+                        .padding(horizontal = Spacing.x3, vertical = Spacing.x3),
+                ) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -643,7 +693,7 @@ private fun CallSurface(
                     }
                     IconCallButton(
                         icon = if (speaker) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
-                        label = if (speaker) "Earpiece" else "Speaker",
+                        label = if (speaker) "Speaker on" else "Earpiece",
                         active = speaker,
                         onVideo = onVideo,
                         onClick = {
@@ -660,6 +710,7 @@ private fun CallSurface(
                         onClick = onEnd,
                     )
                 }
+                }
             }
         }
     }
@@ -671,6 +722,7 @@ private fun IconCallButton(
     label: String,
     filled: Boolean = false,
     danger: Boolean = false,
+    accept: Boolean = false,
     active: Boolean = false,
     onVideo: Boolean = false,
     size: Int = 76,
@@ -685,6 +737,7 @@ private fun IconCallButton(
                 .background(
                     when {
                         danger -> Color(0xFFE53935)
+                        accept -> Color(0xFF2E7D32)
                         filled -> colors.ink
                         active -> colors.ink
                         else -> colors.surface.copy(alpha = 0.85f)
@@ -697,7 +750,7 @@ private fun IconCallButton(
                 icon,
                 contentDescription = label,
                 tint = when {
-                    danger -> Color.White
+                    danger || accept -> Color.White
                     filled || active -> colors.inverse
                     else -> colors.ink
                 },

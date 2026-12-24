@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import studikitesz.avkings.app.model.AiNote
 import studikitesz.avkings.app.model.StudyTask
 
 /** One theme in the catalog. All of them are monochrome on purpose. */
@@ -95,7 +96,9 @@ class UiPrefs(context: Context) {
     private val _onboardingDone = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING, false))
     val onboardingDone: StateFlow<Boolean> = _onboardingDone
 
-    private val _usbFlag = MutableStateFlow(prefs.getBoolean(KEY_USB, false))
+    // USB-debugging warning is disabled (see PushWork): never resurrect a
+    // stale stored flag on cold start.
+    private val _usbFlag = MutableStateFlow(false)
     val usbFlag: StateFlow<Boolean> = _usbFlag
 
     fun setUsbFlag(flag: Boolean) {
@@ -220,6 +223,63 @@ class UiPrefs(context: Context) {
         return out
     }
 
+    // ------------------------------------------------------------ AI notes
+
+    private val _aiNotes = MutableStateFlow(parseAiNotes(prefs.getString(KEY_AI_NOTES, "") ?: ""))
+    val aiNotes: StateFlow<List<AiNote>> = _aiNotes
+
+    fun saveAiNote(title: String, body: String, mode: String) {
+        val cleanTitle = title.trim().take(120).ifBlank { "AI notes" }
+        val cleanBody = body.trim().take(20000)
+        if (cleanBody.isBlank()) return
+        val now = System.currentTimeMillis()
+        persistAiNotes(
+            listOf(AiNote(id = "ai_$now", title = cleanTitle, body = cleanBody, mode = mode, createdAt = now)) + _aiNotes.value
+        )
+    }
+
+    fun deleteAiNote(id: String) {
+        persistAiNotes(_aiNotes.value.filterNot { it.id == id })
+    }
+
+    private fun persistAiNotes(list: List<AiNote>) {
+        val array = JSONArray()
+        list.take(60).forEach { note ->
+            array.put(
+                JSONObject()
+                    .put("id", note.id)
+                    .put("title", note.title)
+                    .put("body", note.body.take(20000))
+                    .put("mode", note.mode)
+                    .put("createdAt", note.createdAt),
+            )
+        }
+        prefs.edit().putString(KEY_AI_NOTES, array.toString()).apply()
+        _aiNotes.value = list.take(60)
+    }
+
+    private fun parseAiNotes(raw: String): List<AiNote> {
+        if (raw.isBlank()) return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<AiNote>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val id = item.optString("id")
+            val body = item.optString("body")
+            if (id.isBlank() || body.isBlank()) continue
+            out.add(
+                AiNote(
+                    id = id,
+                    title = item.optString("title", "AI notes"),
+                    body = body,
+                    mode = item.optString("mode", "notes"),
+                    createdAt = item.optLong("createdAt", 0L),
+                )
+            )
+        }
+        return out
+    }
+
     // ------------------------------------------------------- tour and nudges
 
     fun tourSeen(version: Int): Boolean = prefs.getInt(KEY_TOUR, 0) >= version
@@ -298,6 +358,7 @@ class UiPrefs(context: Context) {
         const val KEY_THEME = "theme_id"
         const val KEY_SERVER_THEMES = "server_themes"
         const val KEY_TASKS = "study_tasks"
+        const val KEY_AI_NOTES = "ai_notes"
         const val KEY_PACK = "premium_pack"
         const val KEY_ONBOARDING = "onboarding_done"
         const val KEY_USB = "usb_debug_on"

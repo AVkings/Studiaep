@@ -4,7 +4,7 @@ New app, built from scratch against the existing backend. The Flutter project in
 `../android/` is untouched and still builds on its own.
 
 - Application id: `studikitesz.avkings.app`
-- Version: `versionCode 31`, `versionName "v31"`
+- Version: `versionCode 32`, `versionName "v32"`
 - minSdk 24, targetSdk 35, compileSdk 35
 - Gradle: 8.14 · AGP 8.11.1 · Kotlin 2.2.20 · Compose BOM 2024.09.03
 

@@ -472,6 +472,15 @@ data class NameEffect(
     }
 }
 
+/** AI-generated item saved on-device (notes, summaries, solutions). */
+data class AiNote(
+    val id: String,
+    val title: String,
+    val body: String,
+    val mode: String = "notes",
+    val createdAt: Long = 0L,
+)
+
 /** Local study task (device-only, stored in UiPrefs). */
 data class StudyTask(
     val id: String,

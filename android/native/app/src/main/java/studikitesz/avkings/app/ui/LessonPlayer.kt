@@ -250,6 +250,8 @@ internal fun VideoLesson(
     var saving by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf(-1f) }
     var playing by remember { mutableStateOf(true) }
+    /** AI mode to open (summarize/notes/quiz…), null = player UI. */
+    var aiMode by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
         val window = activity?.window
@@ -289,7 +291,7 @@ internal fun VideoLesson(
     DisposableEffect(fullscreen) {
         val window = activity?.window
         if (fullscreen) {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             window?.let {
                 WindowCompat.getInsetsController(it, it.decorView).apply {
                     systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -374,16 +376,18 @@ internal fun VideoLesson(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     PlayerView(ctx).apply {
-                        useController = true
-                        controllerShowTimeoutMs = 3500
+                        // No built-in controller anywhere: the default
+                        // transport double-rendered with our custom bars
+                        // (especially rotated) and swallowed taps.
+                        useController = false
                         setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         this.player = player
                     }
                 },
                 update = { view ->
-                    view.useController = showPlayerControls
-                    if (!showPlayerControls) view.hideController()
+                    view.useController = false
+                    view.player = player
                 },
             )
             // While fullscreen controls are hidden the PlayerView controller
@@ -411,7 +415,7 @@ internal fun VideoLesson(
                     Text("Buffering…", color = Color.White, style = MaterialTheme.typography.labelSmall)
                 }
             }
-            if (showPlayerControls) Row(
+            if (!fullscreen) Row(
                 Modifier
                     .align(Alignment.TopEnd)
                     .padding(8.dp),
@@ -430,63 +434,162 @@ internal fun VideoLesson(
                 RoundIcon(Icons.Filled.PictureInPictureAlt, "Floating player") {
                     (context as? MainActivity)?.enterFloatingPlayer()
                 }
-                RoundIcon(
-                    if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                    if (fullscreen) "Exit full screen" else "Full screen",
-                ) { toggleFullscreen() }
+                RoundIcon(Icons.Filled.Fullscreen, "Full screen") { toggleFullscreen() }
             }
         }
+    }
+
+    val ai = aiMode
+    if (ai != null) {
+        AiTutorScreen(
+            onBack = { aiMode = null },
+            initialMode = ai,
+            contextTitle = title,
+            summaryKind = "video",
+            autoSend = true,
+        )
+        return
     }
 
     if (fullscreen) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             video(Modifier.fillMaxSize())
-            if (showChat && fsControls) {
-                LiveChat(
-                    courseId = courseId,
-                    contentId = contentId,
-                    overlay = true,
-                    modifier = Modifier
+            if (fsControls) {
+                // Solid top bar (no gradients): exit, title, LIVE, PiP.
+                Row(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RoundIcon(Icons.Filled.FullscreenExit, "Exit full screen") { toggleFullscreen() }
+                    Text(
+                        title,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (live) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color.Red)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text("LIVE", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    RoundIcon(Icons.Filled.PictureInPictureAlt, "Floating player") {
+                        (context as? MainActivity)?.enterFloatingPlayer()
+                    }
+                }
+
+                // Centre play / pause.
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .size(68.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .bounceClick(scaleTo = 0.92f) {
+                            if (player.isPlaying) player.pause() else player.play()
+                            playing = !playing
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (playing) "Pause" else "Play",
+                        tint = Color.White,
+                        modifier = Modifier.size(34.dp),
+                    )
+                }
+
+                if (showChat) {
+                    LiveChat(
+                        courseId = courseId,
+                        contentId = contentId,
+                        overlay = true,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(240.dp)
+                            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 132.dp),
+                    )
+                }
+
+                // Solid bottom control panel: seek, transport, speed, chat, AI.
+                Column(
+                    Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(300.dp)
-                        .padding(8.dp),
-                )
-            }
-            if (fsControls) Row(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 64.dp, start = 8.dp, end = 8.dp, top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Pill(
-                    text = "Close",
-                    selected = false,
-                    onClick = { toggleFullscreen() },
-                )
-                Pill(
-                    text = if (showChat) "Hide chat" else "Live chat",
-                    selected = showChat,
-                    onClick = { showChat = !showChat },
-                )
-                Pill(
-                    text = "${speed}x",
-                    selected = true,
-                    onClick = { speedMenu = !speedMenu },
-                )
-                Box {
-                    DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
-                        speeds.forEach { value ->
-                            DropdownMenuItem(
-                                text = { Text("${value}x") },
-                                onClick = {
-                                    speed = value
-                                    player.setPlaybackSpeed(value)
-                                    speedMenu = false
-                                },
-                            )
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(fmt(position), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                        Slider(
+                            value = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+                            onValueChange = { fraction ->
+                                if (duration > 0) {
+                                    val target = (fraction * duration).toLong()
+                                    position = target
+                                    player.seekTo(target)
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(fmt(duration), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        RoundIcon(Icons.Filled.Replay10, "Back 10 seconds") {
+                            player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0))
                         }
+                        RoundIcon(Icons.Filled.Forward10, "Forward 10 seconds") {
+                            player.seekTo(player.currentPosition + 10_000)
+                        }
+                        Pill(text = "${speed}x", selected = true, onClick = { speedMenu = !speedMenu })
+                        Box {
+                            DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                                speeds.forEach { value ->
+                                    DropdownMenuItem(
+                                        text = { Text("${value}x") },
+                                        onClick = {
+                                            speed = value
+                                            player.setPlaybackSpeed(value)
+                                            speedMenu = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        Pill(
+                            text = if (showChat) "Hide chat" else "Live chat",
+                            selected = showChat,
+                            onClick = { showChat = !showChat },
+                        )
+                        Pill(
+                            text = "AI summary",
+                            selected = false,
+                            onClick = {
+                                player.pause()
+                                playing = false
+                                toggleFullscreen()
+                                aiMode = "summarize"
+                            },
+                        )
+                        Spacer(Modifier.weight(1f))
+                        RoundIcon(
+                            Icons.Filled.Download,
+                            if (downloaded) "Saved" else if (saving) "Saving" else "Download",
+                        ) { save() }
                     }
                 }
             }
@@ -506,6 +609,23 @@ internal fun VideoLesson(
                 .fillMaxWidth()
                 .padding(horizontal = Spacing.x4, vertical = Spacing.x2),
         )
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.x4, vertical = Spacing.x1),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
+        ) {
+            Pill(text = "AI summary", selected = false, onClick = {
+                player.pause(); playing = false; aiMode = "summarize"
+            })
+            Pill(text = "AI notes", selected = false, onClick = {
+                player.pause(); playing = false; aiMode = "notes"
+            })
+            Pill(text = "AI quiz", selected = false, onClick = {
+                player.pause(); playing = false; aiMode = "quiz"
+            })
+        }
 
         // Seek bar with elapsed / remaining time.
         Row(
@@ -625,7 +745,7 @@ internal fun VideoLesson(
         } else {
             Column(Modifier.padding(horizontal = Spacing.x4)) {
                 Text(
-                    "Double-tap to jump 10 seconds. In full screen, tap the video to show or hide controls.",
+                    "Double-tap to jump 10 seconds. In full screen, tap the video for controls. AI summary, notes and quiz are based on the lesson title.",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.muted,
                 )
@@ -682,6 +802,7 @@ internal fun PdfLesson(
     var downloadProgress by remember { mutableStateOf(-1f) }
     var scrollMode by remember { mutableStateOf(true) }
     var downloaded by remember { mutableStateOf(Downloads.find(context, contentId) != null) }
+    var aiMode by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
         val window = (context as? Activity)?.window
@@ -742,6 +863,18 @@ internal fun PdfLesson(
         zoom = (zoom * scaleChange).coerceIn(1f, 5f)
     }
 
+    val pdfAi = aiMode
+    if (pdfAi != null) {
+        AiTutorScreen(
+            onBack = { aiMode = null },
+            initialMode = pdfAi,
+            contextTitle = title,
+            summaryKind = "pdf",
+            autoSend = true,
+        )
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier
@@ -776,6 +909,17 @@ internal fun PdfLesson(
                     container.banner.value = if (downloaded) "PDF saved in app downloads." else "Download failed."
                 }
             }
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.x4, vertical = Spacing.x1),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.x2),
+        ) {
+            Pill(text = "AI summary", selected = false, onClick = { aiMode = "summarize" })
+            Pill(text = "AI notes", selected = false, onClick = { aiMode = "notes" })
+            Pill(text = "AI quiz", selected = false, onClick = { aiMode = "quiz" })
         }
 
         if (downloading) {
