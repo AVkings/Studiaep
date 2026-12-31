@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<base href="/" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23111827%27/%3E%3Cpath d=%27M14 18h9l9 22 9-22h9L38 50h-12L14 18z%27 fill=%27white%27/%3E%3C/svg%3E" />
+<title>PW Section - StudiKitEZ</title>
+<meta name="description" content="Browse PW batches, subjects, chapters, notes and lectures in StudiKitEZ." />
+<meta name="theme-color" content="#090909" />
+<meta name="sk-backend" content="" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<script src="assets/js/theme.js"></script>
+<link rel="stylesheet" href="assets/css/main.css" />
+<style>
+  .pw-hero { padding: clamp(1.25rem, 4vw, 2.4rem); }
+  .pw-hero h1 { margin: .55rem 0 .5rem; font-size: clamp(1.9rem, 4.6vw, 3rem); letter-spacing: -.05em; line-height: 1.05; }
+  .pw-hero p { margin: 0; max-width: 62ch; color: var(--muted); line-height: 1.65; }
+  .pw-search { display: flex; gap: .55rem; margin-top: 1.15rem; flex-wrap: wrap; max-width: 42rem; }
+  .pw-search .input { flex: 1; min-width: 12rem; min-height: 46px; }
+  .pw-crumbs { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; font-size: .82rem; color: var(--muted); margin-bottom: 1rem; }
+  .pw-crumbs a { color: var(--muted); text-decoration: none; }
+  .pw-crumbs a:hover { color: var(--primary-dark); }
+  .pw-crumbs span.sep { opacity: .55; }
+  .pw-crumbs strong { color: var(--ink); font-weight: 700; }
+  .pw-head { display: flex; align-items: flex-start; gap: .8rem; flex-wrap: wrap; margin: .2rem 0 1rem; }
+  .pw-head-main { flex: 1; min-width: 14rem; }
+  .pw-head h2 { margin: .15rem 0 .25rem; font-size: clamp(1.25rem, 3vw, 1.75rem); letter-spacing: -.03em; }
+  .pw-head p { margin: 0; color: var(--muted); font-size: .86rem; }
+  .pw-list { display: flex; flex-direction: column; gap: .6rem; margin-top: .85rem; }
+  .pw-row { display: flex; align-items: center; gap: .85rem; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .85rem .95rem; color: var(--ink); text-decoration: none; font: inherit; cursor: pointer; transition: border-color .18s, transform .18s, box-shadow .18s; }
+  .pw-row:hover { border-color: color-mix(in srgb, var(--primary) 35%, var(--line)); transform: translateY(-1px); box-shadow: var(--shadow); }
+  .pw-row .pw-ico { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 12px; background: var(--primary-softer); color: var(--primary-dark); border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--line)); font: 700 .72rem var(--mono); }
+  .pw-row .pw-row-main { flex: 1; min-width: 0; }
+  .pw-row h3 { margin: 0; font-size: .92rem; line-height: 1.4; overflow-wrap: anywhere; }
+  .pw-row .pw-row-meta { margin-top: .18rem; font-size: .7rem; color: var(--muted); font-family: var(--mono); }
+  .pw-row .pw-arrow { flex: none; color: var(--muted); font-size: .95rem; }
+  .pw-row:hover .pw-arrow { color: var(--primary-dark); }
+  .pw-pill-row { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .5rem; }
+  .pw-pill { display: inline-flex; align-items: center; gap: .25rem; padding: .15rem .5rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); font-size: .66rem; font-family: var(--mono); }
+  .pw-empty { margin-top: 1rem; }
+  .pw-empty .btn { margin-top: .7rem; }
+  .pw-catalog-foot { display: flex; justify-content: center; margin-top: 1.25rem; }
+  .pw-userbar { display:flex; gap:.6rem; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:.9rem; padding:.75rem .9rem; border:1px solid var(--line); border-radius:14px; background:var(--surface-2); }
+  .pw-userbar strong { font-size:.88rem; }
+  .pw-userbar span { color:var(--muted); font-size:.76rem; }
+  @media (max-width: 520px) {
+    .pw-row { padding: .75rem .8rem; gap: .65rem; }
+    .pw-row .pw-ico { width: 2.15rem; height: 2.15rem; }
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="nav-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">S</span><span>StudiKitEZ</span></a>
+    <nav class="nav-links" aria-label="Primary"></nav>
+    <span class="nav-spacer"></span>
+    <span class="nav-actions" style="display:flex;align-items:center;gap:.5rem">
+      <span id="auth-area" style="display:flex;gap:.5rem"></span>
+      <button class="iconbtn menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false">Menu</button>
+    </span>
+  </div>
+  <nav class="mobile-menu" id="mobile-menu" aria-label="Mobile"></nav>
+</header>
+
+<main class="page" id="main">
+  <div class="wrap">
+    <nav class="pw-crumbs" id="pw-crumbs" aria-label="Breadcrumb"></nav>
+
+    <section class="panel pw-hero" id="pw-hero">
+      <span class="kicker">PW Section</span>
+      <h1>PW batches, in one place.</h1>
+      <p>Browse batches, subjects, chapters, notes and lectures using the normal StudiKitEZ players.</p>
+      <div id="pw-userbar" class="pw-userbar" hidden>
+        <div><strong id="pw-user-name">PW account</strong><div><span id="pw-user-phone"></span></div></div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+          <a class="btn btn-secondary btn-sm" href="pw-login.html?next=pw.html">Switch PW account</a>
+          <button class="btn btn-ghost btn-sm" id="pw-logout" type="button">Log out</button>
+        </div>
+      </div>
+      <div class="pw-search" role="search" id="pw-search-wrap" hidden>
+        <input class="input" id="pw-q" type="search" placeholder="Search PW batches..." autocomplete="off" aria-label="Search PW batches" />
+        <button class="btn btn-primary" id="pw-q-btn" type="button">Search</button>
+      </div>
+      <div class="pw-row-meta" id="pw-count" style="margin-top:.65rem"></div>
+    </section>
+
+    <div id="pw-head"></div>
+    <div id="pw-view" aria-live="polite"></div>
+    <div class="pw-catalog-foot" id="pw-more-slot"></div>
+  </div>
+</main>
+
+<footer class="site-footer"><div class="wrap">
+  <span class="muted" style="font-size:.82rem">&copy; 2026 StudiKitEZ &middot; Built by AVkings &middot; Learn calmly.</span>
+  <span style="display:flex;gap:1rem"><a href="index.html" style="font-size:.82rem">Catalog</a><a href="contact.html" style="font-size:.82rem">Contact</a></span>
+</div></footer>
+
+<div id="toast-root" aria-live="polite"></div>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/firebase.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>
+(function () {
+  var ui = SK.ui, api = SK.api, esc = ui.esc;
+  var view = document.getElementById('pw-view');
+  var head = document.getElementById('pw-head');
+  var crumbsHost = document.getElementById('pw-crumbs');
+  var hero = document.getElementById('pw-hero');
+  var moreSlot = document.getElementById('pw-more-slot');
+  var qInput = document.getElementById('pw-q');
+  var qBtn = document.getElementById('pw-q-btn');
+  var countEl = document.getElementById('pw-count');
+  var searchWrap = document.getElementById('pw-search-wrap');
+
+  var userBar = document.getElementById('pw-userbar');
+  var userNameEl = document.getElementById('pw-user-name');
+  var userPhoneEl = document.getElementById('pw-user-phone');
+  var logoutBtn = document.getElementById('pw-logout');
+
+  /* URL-driven state + a tiny title cache so breadcrumbs stay readable even
+     when a chapter/subject is opened directly from a shared link. */
+  var state = { batchId: '', subjectId: '', topicId: '', q: '' };
+  var knownKey = 'sk_pw_known';
+  var knownMap = {};
+  try { knownMap = JSON.parse(localStorage.getItem(knownKey) || '{}') || {}; } catch (e) { knownMap = {}; }
+  function saveKnown() {
+    try {
+      var keys = Object.keys(knownMap);
+      if (keys.length > 300) {
+        keys.sort(function (a, b) { return (knownMap[b].at || 0) - (knownMap[a].at || 0); });
+        keys.slice(300).forEach(function (k) { delete knownMap[k]; });
+      }
+      localStorage.setItem(knownKey, JSON.stringify(knownMap));
+    } catch (e) {}
+  }
+  function known(kind, id, fallback) {
+    if (!kind || !id) return fallback || '';
+    var hit = knownMap[kind + ':' + id];
+    return (hit && hit.title) || fallback || '';
+  }
+  function remember(kind, id, title) {
+    if (!kind || !id || !title) return;
+    knownMap[kind + ':' + id] = { title: String(title).slice(0, 200), at: Date.now() };
+    saveKnown();
+  }
+  function buildUrl(parts) {
+    var p = parts || {};
+    var params = new URLSearchParams();
+    if (p.batchId) params.set('batch', p.batchId);
+    if (p.subjectId) params.set('subject', p.subjectId);
+    if (p.topicId) params.set('topic', p.topicId);
+    if (p.q) params.set('q', p.q);
+    var qs = params.toString();
+    return 'pw.html' + (qs ? '?' + qs : '');
+  }
+  function readState() {
+    var qs = new URLSearchParams(location.search);
+    var prevBatch = state.batchId, prevSubject = state.subjectId;
+    state.batchId = String(qs.get('batch') || qs.get('batchId') || '').trim();
+    state.subjectId = String(qs.get('subject') || qs.get('subjectId') || '').trim();
+    state.topicId = String(qs.get('topic') || qs.get('topicId') || qs.get('chapter') || '').trim();
+    state.q = String(qs.get('q') || qs.get('query') || '').trim();
+    if (!state.batchId) { state.subjectId = ''; state.topicId = ''; }
+    if (!state.subjectId || (prevBatch !== state.batchId)) { /* keep topic only if URL provided it */ }
+    if (!state.subjectId) state.topicId = '';
+    if (qInput.value !== state.q) qInput.value = state.q;
+  }
+
+  function showUser(user) {
+    userBar.hidden = false;
+    searchWrap.hidden = false;
+    userNameEl.textContent = (user && user.name) || 'PW account';
+    userPhoneEl.textContent = (user && user.phone) ? ('Phone: ' + user.phone) : '';
+  }
+  function goLogin() {
+    var next = 'pw.html' + (location.search || '');
+    location.replace('pw-login.html?next=' + encodeURIComponent(next));
+  }
+  async function refreshSession() {
+    try {
+      var s = await api.pwSession();
+      if (s && s.loggedIn) { showUser(s.user || {}); return true; }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+  logoutBtn.addEventListener('click', async function () {
+    logoutBtn.disabled = true;
+    try { await api.pwLogout(); } catch (e) {}
+    location.href = 'pw-login.html?next=' + encodeURIComponent('pw.html' + (location.search || ''));
+  });
+
+  function crumbs(items) {
+    crumbsHost.innerHTML = items.map(function (it, index) {
+      var sep = index ? '<span class="sep">/</span>' : '';
+      if (!it.href) return sep + '<strong>' + esc(it.label) + '</strong>';
+      return sep + '<a href="' + esc(it.href) + '">' + esc(it.label) + '</a>';
+    }).join('');
+  }
+  function setHero(show) { hero.hidden = !show; hero.style.display = show ? '' : 'none'; }
+  function setTitle(text) { document.title = (text ? text + ' - ' : '') + 'PW Section - StudiKitEZ'; }
+  function setHead(title, sub, backUrl, backLabel) {
+    head.innerHTML = '<div class="pw-head">' +
+      (backUrl ? '<a class="btn btn-secondary btn-sm" href="' + esc(backUrl) + '">&larr; ' + esc(backLabel || 'Back') + '</a>' : '') +
+      '<div class="pw-head-main"><h2>' + esc(title || 'Loading...') + '</h2>' +
+      (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div></div>';
+  }
+  function skeleton(rows) {
+    var out = '<div class="pw-list">';
+    for (var i = 0; i < (rows || 5); i += 1) out += '<div class="pw-row" style="pointer-events:none"><span class="pw-ico"></span><span class="pw-row-main"><span style="display:block;height:.8rem;width:' + (46 + (i * 9) % 38) + '%;background:var(--surface-3);border-radius:6px"></span><span style="display:block;height:.55rem;width:24%;background:var(--surface-2);border-radius:6px;margin-top:.45rem"></span></span></div>';
+    return out + '</div>';
+  }
+  function showError(err, retry) {
+    var msg = (err && err.message) || 'Please try again in a moment.';
+    var authNeeded = err && (err.code === 'PW_AUTH_REQUIRED' || err.status === 401 || err.authRequired);
+    if (authNeeded) { goLogin(); return; }
+    view.innerHTML = '<div class="empty pw-empty"><div class="big-ico">PW</div><h3>PW content is not available</h3><p>' + esc(msg) + '</p>' +
+      (retry ? '<button class="btn btn-primary btn-sm" type="button" id="pw-retry">Try again</button>' : '') + '</div>';
+    var b = document.getElementById('pw-retry');
+    if (b) b.addEventListener('click', retry);
+  }
+  /* ------------------------------------------------------------ catalog */
+  var catalog = { items: [], page: 1, totalPages: 1, hasMore: false, query: '', seq: 0 };
+  function batchCard(b) {
+    var link = buildUrl({ batchId: b.id, subjectId: '', topicId: '', q: '' });
+    var thumb = b.thumbnail
+      ? '<img loading="lazy" alt="" src="' + esc(b.thumbnail) + '" />'
+      : '<div style="width:100%;height:100%;display:grid;place-items:center;font:800 1.4rem var(--mono);color:var(--muted);background:var(--surface-2)">PW</div>';
+    var pills = [];
+    if (b.language) pills.push(b.language);
+    if (b.byName) pills.push(b.byName);
+    if (b.price != null && b.price !== '') pills.push(Number(b.price) > 0 ? ('Rs ' + b.price) : 'Free');
+    return '<article class="bcard pw-bcard">' +
+      '<div class="thumb">' + thumb + '<span class="ribbon"><span class="badge-free">PW</span></span></div>' +
+      '<div class="body"><div class="meta">PHYSICS WALLAH BATCH</div><h3>' + esc(b.title) + '</h3>' +
+      (pills.length ? '<div class="pw-pill-row">' + pills.map(function (p) { return '<span class="pw-pill">' + esc(p) + '</span>'; }).join('') + '</div>' : '') +
+      '<div style="display:flex;gap:.5rem;margin-top:auto;padding-top:.5rem"><a class="btn btn-primary btn-sm" style="flex:1" href="' + esc(link) + '">Open batch</a></div></div></article>';
+  }
+  function renderCatalogGrid() {
+    if (!catalog.items.length) {
+      view.innerHTML = '<div class="empty pw-empty"><div class="big-ico">PW</div><h3>No PW batches found</h3><p>' + (catalog.query ? 'No batch matches "' + esc(catalog.query) + '". Try a different search.' : 'No batches are available right now.') + '</p></div>';
+      moreSlot.innerHTML = '';
+      return;
+    }
+    view.innerHTML = '<div class="cards" id="pw-grid">' + catalog.items.map(batchCard).join('') + '</div>';
+    moreSlot.innerHTML = catalog.hasMore ? '<button class="btn btn-secondary" id="pw-more" type="button">Load more batches</button>' : '';
+    var more = document.getElementById('pw-more');
+    if (more) more.addEventListener('click', function () { loadCatalog(true, false); });
+  }
+  function loadCatalog(append, refresh) {
+    var seq = ++catalog.seq;
+    var page = append ? catalog.page + 1 : 1;
+    if (!append) { catalog.items = []; catalog.page = 1; catalog.hasMore = false; catalog.query = state.q; view.innerHTML = skeleton(6); moreSlot.innerHTML = ''; }
+    else { var more = document.getElementById('pw-more'); if (more) { more.disabled = true; more.textContent = 'Loading...'; } }
+    catalog.query = state.q;
+    api.pwBatches(page, state.q, refresh).then(function (res) {
+      if (seq !== catalog.seq) return;
+      var batch = (res && Array.isArray(res.batches)) ? res.batches : [];
+      catalog.items = append ? catalog.items.concat(batch) : batch;
+      catalog.page = res.page || page;
+      catalog.hasMore = !!res.hasMore;
+      countEl.textContent = catalog.items.length + ' PW batch' + (catalog.items.length === 1 ? '' : 'es') + (catalog.hasMore ? ' loaded' : '') + (state.q ? ' for "' + state.q + '"' : '');
+      renderCatalogGrid();
+      ui.load(false);
+    }).catch(function (err) {
+      if (seq !== catalog.seq) return;
+      showError(err, function () { loadCatalog(false, true); });
+    });
+  }
+  function renderCatalog() {
+    setHero(true); head.innerHTML = '';
+    crumbs([{ label: 'PW Section' }]);
+    loadCatalog(false, false);
+  }
+  var searchTimer = null;
+  function submitSearch() {
+    state.q = qInput.value.trim(); state.batchId = ''; state.subjectId = ''; state.topicId = '';
+    try { history.replaceState(null, '', buildUrl({ batchId: '', subjectId: '', topicId: '', q: state.q })); } catch (e) {}
+    renderCatalog();
+  }
+  qBtn.addEventListener('click', submitSearch);
+  qInput.addEventListener('input', function () { clearTimeout(searchTimer); searchTimer = setTimeout(submitSearch, 380); });
+  qInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(searchTimer); submitSearch(); } });
+
+  function durationText(v) {
+    var n = Number(v); if (!isFinite(n) || n <= 0) return '';
+    if (n > 10000) { /* milliseconds? */ n = Math.round(n/1000); }
+    var m = Math.round(n / 60); if (m < 60) return m + ' min';
+    return Math.floor(m / 60) + 'h ' + (m % 60 ? (m % 60) + 'm' : '').trim();
+  }
+  function kindOf(item) {
+    var k = String(item && (item.kind || item.contentType) || '').toLowerCase();
+    if (k === 'folder' || k === 'topic' || k === 'chapter') return 'folder';
+    if (k === 'video' || k === 'lecture') return 'video';
+    if (k === 'pdf' || k === 'note' || k === 'notes') return 'pdf';
+    if (k === 'exercise' || k === 'test' || k === 'dpp') return 'exercise';
+    if (item && item.videoDetails) return 'video';
+    if (item && item.attachments) return 'pdf';
+    return 'file';
+  }
+  function playUrl(item) {
+    return 'play.html?pw=1'
+      + '&batch=' + encodeURIComponent(state.batchId)
+      + '&subject=' + encodeURIComponent(state.subjectId)
+      + '&topic=' + encodeURIComponent(state.topicId || '')
+      + '&id=' + encodeURIComponent(item.id || item.contentId || '')
+      + (item.videoId ? '&videoId=' + encodeURIComponent(item.videoId) : '')
+      + '&title=' + encodeURIComponent(item.title || 'PW Lecture')
+      + '&thumb=' + encodeURIComponent(item.thumbnail || '')
+      + '&back=' + encodeURIComponent(location.href);
+  }
+  function pdfUrl(item, att) {
+    return 'pdf.html?pw=1'
+      + '&batch=' + encodeURIComponent(state.batchId)
+      + '&subject=' + encodeURIComponent(state.subjectId)
+      + '&topic=' + encodeURIComponent(state.topicId || '')
+      + '&pdf=' + encodeURIComponent(item.id || item.contentId || (att && att.id) || (att && att.homeworkId) || '')
+      + '&title=' + encodeURIComponent((att && att.name) || item.title || 'PW Notes')
+      + '&url=' + encodeURIComponent((att && att.url) || '')
+      + '&name=' + encodeURIComponent((att && att.name) || item.title || '')
+      + '&back=' + encodeURIComponent(location.href);
+  }
+  function contentRow(item) {
+    var kind = kindOf(item);
+    if (kind === 'video') {
+      var meta = []; var dur = durationText(item.duration); if (dur) meta.push(dur); if (item.date) meta.push(item.date);
+      return '<a class="pw-row" href="' + esc(playUrl(item)) + '">' +
+        '<span class="pw-ico">&#9654;</span>' +
+        '<span class="pw-row-main"><h3>' + esc(item.title || 'Video lecture') + '</h3><span class="pw-row-meta">' + esc(meta.join(' | ') || 'Watch lecture') + '</span></span>' +
+        '<span class="pw-arrow">&rarr;</span></a>';
+    }
+    if (kind === 'pdf') {
+      var atts = Array.isArray(item.attachments) ? item.attachments : [];
+      if (atts.length > 1) {
+        return '<div class="pw-row" style="cursor:default"><span class="pw-ico">PDF</span><span class="pw-row-main"><h3>' + esc(item.title || 'Notes') + '</h3><div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem">' +
+          atts.map(function (a, i) { return '<a class="btn btn-secondary btn-sm" href="' + esc(pdfUrl(item, a)) + '">Open PDF ' + (i + 1) + '</a>'; }).join('') +
+          '</div></span></div>';
+      }
+      var att = atts[0] || null;
+      return '<a class="pw-row" href="' + esc(pdfUrl(item, att)) + '">' +
+        '<span class="pw-ico">PDF</span>' +
+        '<span class="pw-row-main"><h3>' + esc((att && att.name) || item.title || 'Notes') + '</h3><span class="pw-row-meta">' + esc(item.date || 'Open notes') + '</span></span>' +
+        '<span class="pw-arrow">&rarr;</span></a>';
+    }
+    if (kind === 'exercise') {
+      return '<div class="pw-row" style="cursor:default"><span class="pw-ico">DPP</span>' +
+        '<span class="pw-row-main"><h3>' + esc(item.title || 'Exercise') + '</h3><span class="pw-row-meta">' + esc((item.questions ? item.questions + ' questions' : 'Exercise') + (item.date ? ' | ' + item.date : '')) + '</span></span></div>';
+    }
+    return '<div class="pw-row" style="cursor:default"><span class="pw-ico">FILE</span><span class="pw-row-main"><h3>' + esc(item.title || 'Item') + '</h3></span></div>';
+  }
+  function topicRow(it) {
+    var href = buildUrl({ batchId: state.batchId, subjectId: state.subjectId, topicId: it.id });
+    var meta = [];
+    if (it.videos) meta.push(it.videos + ' lectures');
+    if (it.notes) meta.push(it.notes + ' notes');
+    if (it.exercises) meta.push(it.exercises + ' exercises');
+    return '<a class="pw-row" href="' + esc(href) + '" data-remember-kind="topic" data-remember-id="' + esc(it.id) + '" data-remember-title="' + esc(it.title || '') + '">' +
+      '<span class="pw-ico">CH</span>' +
+      '<span class="pw-row-main"><h3>' + esc(it.title || 'Chapter') + '</h3><span class="pw-row-meta">' + esc(meta.join(' | ') || 'Open chapter') + '</span></span>' +
+      '<span class="pw-arrow">&rarr;</span></a>';
+  }
+  function subjectRow(it) {
+    var href = buildUrl({ batchId: state.batchId, subjectId: it.id, topicId: '' });
+    var meta = [];
+    if (it.lectureCount) meta.push(it.lectureCount + ' lectures');
+    if (it.tagCount) meta.push(it.tagCount + ' tags');
+    return '<a class="pw-row" href="' + esc(href) + '" data-remember-kind="subject" data-remember-id="' + esc(it.id) + '" data-remember-title="' + esc(it.title || '') + '">' +
+      '<span class="pw-ico">SUB</span>' +
+      '<span class="pw-row-main"><h3>' + esc(it.title || 'Subject') + '</h3><span class="pw-row-meta">' + esc(meta.join(' | ') || 'Open subject') + '</span></span>' +
+      '<span class="pw-arrow">&rarr;</span></a>';
+  }
+  function bindRemember(root) {
+    root.querySelectorAll('[data-remember-title]').forEach(function (a) {
+      a.addEventListener('click', function () { remember(a.getAttribute('data-remember-kind') || 'topic', a.getAttribute('data-remember-id'), a.getAttribute('data-remember-title')); });
+    });
+  }
+
+  function renderBatch() {
+    setHero(false);
+    var batchId = state.batchId;
+    var title = known('batch', batchId, 'Batch');
+    setTitle(title);
+    crumbs([{ label: 'PW Section', href: buildUrl({ batchId: '', subjectId: '', topicId: '', q: '' }) }, { label: title }]);
+    setHead(title, 'Choose a subject.', buildUrl({ batchId: '', subjectId: '', topicId: '', q: '' }), 'All PW batches');
+    view.innerHTML = skeleton(6); moreSlot.innerHTML = '';
+    api.pwBatch(batchId, 'subjects', 1, false).then(function (res) {
+      if (res.batch && res.batch.title && res.batch.title !== 'PW Batch') { remember('batch', batchId, res.batch.title); title = res.batch.title; setTitle(title); crumbs([{ label: 'PW Section', href: buildUrl({ batchId: '', subjectId: '', topicId: '', q: '' }) }, { label: title }]); setHead(title, 'Choose a subject.', buildUrl({ batchId: '', subjectId: '', topicId: '', q: '' }), 'All PW batches'); }
+      var items = Array.isArray(res.items) ? res.items : (Array.isArray(res.subjects) ? res.subjects : []);
+      if (!items.length) { view.innerHTML = '<div class="empty pw-empty"><div class="big-ico">PW</div><h3>No subjects found</h3><p>This batch has no subjects yet.</p></div>'; }
+      else { view.innerHTML = '<div class="pw-list">' + items.map(subjectRow).join('') + '</div>'; bindRemember(view); }
+      ui.load(false);
+    }).catch(function (err) { showError(err, function () { renderBatch(); }); });
+  }
+
+  function renderSubject() {
+    setHero(false);
+    var batchId = state.batchId, subjectId = state.subjectId;
+    var batchTitle = known('batch', batchId, 'Batch');
+    var subjectTitle = known('subject', subjectId, 'Subject');
+    function paint(t) {
+      setTitle(t);
+      crumbs([{ label: 'PW Section', href: buildUrl({ batchId: '', subjectId: '', topicId: '', q: '' }) }, { label: batchTitle, href: buildUrl({ batchId: batchId, subjectId: '', topicId: '' }) }, { label: t }]);
+      setHead(t, 'Chapters inside this subject.', buildUrl({ batchId: batchId, subjectId: '', topicId: '' }), batchTitle);
+    }
+    paint(subjectTitle); view.innerHTML = skeleton(6); moreSlot.innerHTML = '';
+    api.pwSubject(batchId, subjectId, 1, false).then(function (res) {
+      if (res.subject && res.subject.title && res.subject.title !== 'Subject') { remember('subject', subjectId, res.subject.title); subjectTitle = res.subject.title; paint(subjectTitle); }
+      var items = Array.isArray(res.items) ? res.items : (Array.isArray(res.topics) ? res.topics : []);
+      if (!items.length) { view.innerHTML = '<div class="empty pw-empty"><div class="big-ico">PW</div><h3>No chapters found</h3><p>This subject has no chapters yet.</p></div>'; }
+      else { view.innerHTML = '<div class="pw-list">' + items.map(topicRow).join('') + '</div>'; bindRemember(view); }
+      ui.load(false);
+    }).catch(function (err) { showError(err, function () { renderSubject(); }); });
+  }
+
+  function renderTopic() {
+    setHero(false);
+    var batchId = state.batchId, subjectId = state.subjectId, topicId = state.topicId;
+    var batchTitle = known('batch', batchId, 'Batch');
+    var subjectTitle = known('subject', subjectId, 'Subject');
+    var topicTitle = known('topic', topicId, 'Chapter');
+    function paint(t) {
+      setTitle(t);
+      crumbs([{ label: 'PW Section', href: buildUrl({ batchId: '', subjectId: '', topicId: '', q: '' }) }, { label: batchTitle, href: buildUrl({ batchId: batchId, subjectId: '', topicId: '' }) }, { label: subjectTitle, href: buildUrl({ batchId: batchId, subjectId: subjectId, topicId: '' }) }, { label: t }]);
+      setHead(t, subjectTitle + ' • ' + batchTitle, buildUrl({ batchId: batchId, subjectId: subjectId, topicId: '' }), subjectTitle);
+    }
+    paint(topicTitle); view.innerHTML = skeleton(5); moreSlot.innerHTML = '';
+    api.pwTopic(batchId, subjectId, topicId, 'all', 1, false).then(function (res) {
+      if (res.topic && res.topic.title && res.topic.title !== 'Chapter') { remember('topic', topicId, res.topic.title); topicTitle = res.topic.title; paint(topicTitle); }
+      var items = Array.isArray(res.items) ? res.items : [];
+      if (!items.length) {
+        view.innerHTML = '<div class="empty pw-empty"><div class="big-ico">PW</div><h3>This chapter is empty</h3><p>No notes or lectures are published here yet.</p></div>';
+      } else {
+        view.innerHTML = '<div class="pw-list">' + items.map(contentRow).join('') + '</div>';
+      }
+      ui.load(false);
+    }).catch(function (err) { showError(err, function () { renderTopic(); }); });
+  }
+
+  var routeSeq = 0;
+  async function route() {
+    var seq = ++routeSeq;
+    var loggedIn = await refreshSession();
+    if (seq !== routeSeq) return;
+    if (!loggedIn) {
+      goLogin();
+      return;
+    }
+    if (state.batchId && state.subjectId && state.topicId) return renderTopic();
+    if (state.batchId && state.subjectId) return renderSubject();
+    if (state.batchId) return renderBatch();
+    return renderCatalog();
+  }
+
+  function renderRoute() {
+    readState();
+    route();
+  }
+
+  /* Same-page navigation keeps audio/scroll smooth and drives history. */
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a) return;
+    var href = a.getAttribute('href') || '';
+    if (!/^pw\.html(\?|$)/.test(href)) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
+    e.preventDefault();
+    try { history.pushState(null, '', href); } catch (err) { location.href = href; return; }
+    window.scrollTo(0, 0);
+    renderRoute();
+  });
+  window.addEventListener('popstate', function () { window.scrollTo(0, 0); renderRoute(); });
+
+  renderRoute();
+})();
+</script>
+</body>
+</html>

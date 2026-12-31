@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'data/app_api.dart';
 import 'data/models.dart';
 import 'data/session_store.dart';
+import 'superwall_setup.dart';
 
 const _canvas = Color(0xFFF6F5F0);
 const _paper = Color(0xFFFFFEFB);
@@ -1244,6 +1245,8 @@ class _ProfilePage extends StatelessWidget {
         onTap: () =>
             _showMessage(context, 'Theme choices will be available here.'),
       ),
+      const SizedBox(height: 12),
+      const SuperwallUpgradeButton(),
       const SizedBox(height: 26),
       OutlinedButton.icon(
         onPressed: onSignOut,

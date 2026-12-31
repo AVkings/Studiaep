@@ -8,6 +8,7 @@
 const crypto = require('crypto');
 const { sendJson, sendOptions, requireMethod, rateLimit } = require('../../lib/http');
 const { requireAdmin } = require('../../lib/verify');
+const audit = require('../../lib/audit');
 let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
 
@@ -179,14 +180,14 @@ module.exports = async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const includeInactive = String((req.query && req.query.all) || '') === '1';
-      if (includeInactive) await requireAdmin(req);
+      if (includeInactive) await requireAdmin(req, 'content.manage');
       const documents = await firestore.listDocuments('profile_effects', 100, 'createdAt desc');
       const effects = (documents || []).map(effectFromDocument)
         .filter((effect) => includeInactive || effect.active !== false);
       return sendJson(req, res, 200, { success: true, effects });
     }
 
-    await requireAdmin(req);
+    const actor = await requireAdmin(req, 'content.manage');
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     if (body.action === 'set-active') {
       const id = String(body.id || '').trim();
@@ -199,6 +200,7 @@ module.exports = async function handler(req, res) {
         active: { booleanValue: body.active },
         updatedAt: { integerValue: String(Date.now()) },
       }, ['active', 'updatedAt']);
+      await audit.writeAudit(req, actor, { action: 'effect.set-active', targetType: 'profile_effect', targetId: id, reason: '', before: { active: !body.active }, after: { active: body.active } });
       return sendJson(req, res, 200, { success: true, id, active: body.active });
     }
 
@@ -210,6 +212,7 @@ module.exports = async function handler(req, res) {
       const parsed = parseScript(Object.assign({}, effectFromDocument(current), body, { preset: body.preset !== undefined ? body.preset : undefined }));
       const patch = fieldsFor(parsed, Date.now(), false);
       await firestore.patchDocument('profile_effects', id, patch, Object.keys(patch));
+      await audit.writeAudit(req, actor, { action: 'effect.update-script', targetType: 'profile_effect', targetId: id, reason: '', before: null, after: { preset: parsed.preset, animation: parsed.animation } });
       return sendJson(req, res, 200, { success: true, effect: Object.assign({ id }, decodeFields(patch)) });
     }
 
@@ -225,6 +228,7 @@ module.exports = async function handler(req, res) {
     const fields = fieldsFor(parsed, now, true);
     Object.assign(fields, { name: { stringValue: name } });
     await firestore.createDocument('profile_effects', id, fields);
+    await audit.writeAudit(req, actor, { action: 'effect.create', targetType: 'profile_effect', targetId: id, reason: '', before: null, after: { name } });
     return sendJson(req, res, 200, { success: true, effect: effectFromDocument({ name: `profile_effects/${id}`, fields }) });
   } catch (error) {
     const status = error.status || 500;

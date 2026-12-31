@@ -7,9 +7,7 @@ import androidx.security.crypto.MasterKey
 import org.json.JSONObject
 import java.security.SecureRandom
 
-/**
- * A signed-in learner. [token] is the backend HMAC session sent as x-sk-session.
- */
+/** A signed-in learner. [token] is the backend HMAC session sent as x-sk-session. */
 data class Session(
     val uid: String,
     val provider: String,
@@ -70,10 +68,7 @@ data class Session(
     }
 }
 
-/**
- * Session and device identity live in EncryptedSharedPreferences so a dumped
- * data directory does not expose a 30-day session.
- */
+/** Session and device identity live in EncryptedSharedPreferences. */
 class SessionStore(context: Context) {
 
     private val prefs: SharedPreferences = run {

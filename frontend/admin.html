@@ -13,6 +13,65 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <script src="assets/js/theme.js"></script>
 <link rel="stylesheet" href="assets/css/main.css" />
+    <style>
+      .admin-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.5rem}
+      .admin-form-grid>*{min-width:0}
+      .ai-vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.65rem;margin-top:.7rem}
+      .ai-vcard{border:1px solid var(--line);border-radius:12px;padding:.75rem;display:flex;flex-direction:column;gap:.5rem;background:var(--surface);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+      .ai-vcard:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.08);border-color:var(--primary)}
+      .ai-vcard.busy{opacity:.6;pointer-events:none}
+      .ai-vcard-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+      .ai-vtitle{font-weight:800;font-size:.9rem}
+      .ai-vmeta{font-size:.68rem;color:var(--muted);line-height:1.45}
+      .ai-vrow{display:flex;gap:.4rem;align-items:center}
+      .ai-vcard .input{font-size:.78rem;min-height:34px}
+      .ai-vcard textarea.input{min-height:58px}
+      .ai-pgrid{display:flex;flex-direction:column;gap:.55rem;margin-top:.7rem}
+      .ai-pcard{border:1px solid var(--line);border-radius:12px;padding:.65rem;background:var(--surface);display:flex;flex-direction:column;gap:.45rem;transition:border-color .18s ease,box-shadow .18s ease}
+      .ai-pcard:hover{border-color:var(--primary);box-shadow:0 8px 22px rgba(0,0,0,.06)}
+      .ai-pcard.closed{border-color:#f3b4ae;background:color-mix(in srgb,#ef4444 4%,var(--surface))}
+      .ai-pcard-head{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+      .ai-pcard-title{font-weight:800;font-size:.85rem;flex:1;min-width:8rem}
+      .ai-pcard-title .muted{font-weight:600;font-size:.7rem}
+      .ai-pgrid-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:.45rem}
+      .ai-pcard .input,.ai-padd .input{font-size:.76rem;min-height:34px}
+      .ai-pcard textarea.input,.ai-padd textarea.input{min-height:54px}
+      .ai-porder{display:inline-flex;gap:.22rem}
+      .ai-porder button{border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);border-radius:8px;padding:.18rem .42rem;font:700 .7rem var(--font);cursor:pointer;line-height:1.2}
+      .ai-porder button:hover:not(:disabled){border-color:var(--primary);color:var(--primary)}
+      .ai-porder button:disabled{opacity:.3;cursor:default}
+      .ai-padd{margin-top:.75rem;border-top:1px dashed var(--line);padding-top:.65rem;display:flex;flex-direction:column;gap:.45rem}
+      .ai-switch{display:inline-flex;align-items:center;gap:.35rem;font-size:.72rem;color:var(--muted);cursor:pointer;user-select:none}
+      .ai-access{margin-top:.85rem;padding-top:.8rem;border-top:1px dashed var(--line);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.5rem;align-items:end}
+      .ai-access .input{font-size:.8rem}
+      .ai-test-log{margin-top:.6rem;display:flex;flex-direction:column;gap:.45rem;max-height:18rem;overflow-y:auto}
+      .ai-bubble{border:1px solid var(--line);border-radius:12px;padding:.55rem .7rem;font-size:.82rem;line-height:1.5;animation:aiIn .22s ease both;word-break:break-word}
+      .ai-bubble.me{background:var(--surface-2);align-self:flex-end;max-width:92%}
+      .ai-bubble.bot{background:transparent}
+      .ai-bubble .who{font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:.2rem;display:flex;gap:.4rem;align-items:center}
+      @keyframes aiIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+      .ai-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(45%,7rem),1fr));gap:.5rem;margin-top:.6rem}
+      .ai-stat{border:1px solid var(--line);border-radius:11px;padding:.55rem .65rem}
+      .ai-stat b{display:block;font:800 1.1rem var(--font-display)}
+      .ai-stat span{font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+      .ai-ulist{margin-top:.7rem;display:flex;flex-direction:column;gap:.4rem;max-height:22rem;overflow-y:auto}
+      .ai-urow{border:1px solid var(--line);border-radius:10px;padding:.5rem .65rem;display:flex;gap:.55rem;align-items:center;flex-wrap:wrap;animation:aiIn .2s ease both}
+      .ai-urow .ai-uname{flex:1;min-width:8rem;font-size:.8rem;font-weight:700}
+      .ai-urow .ai-uname small{display:block;font-weight:500;color:var(--muted);font-size:.65rem}
+      .ai-urow .ai-umeta{font-size:.68rem;color:var(--muted);display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
+      .ai-chip{display:inline-flex;align-items:center;gap:.2rem;padding:.1rem .42rem;border-radius:999px;border:1px solid var(--line);font-size:.63rem;font-weight:700}
+      .ai-chip.ok{color:#0a7f3f;border-color:#9ad8b4;background:rgba(16,185,129,.08)}
+      .ai-chip.bad{color:#b42318;border-color:#f3b4ae;background:rgba(239,68,68,.08)}
+      .ai-chip.warn{color:#a15c07;border-color:#f0cf94;background:rgba(245,158,11,.1)}
+      .ai-modal{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(3,7,18,.55);backdrop-filter:blur(4px);animation:aiIn .16s ease both}
+      .ai-modal[hidden]{display:none}
+      .ai-modal-card{width:min(100%,26rem);max-height:92vh;overflow-y:auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:1rem;display:flex;flex-direction:column;gap:.6rem;box-shadow:0 24px 60px rgba(0,0,0,.25)}
+      .ai-modal-card .input{font-size:.8rem}
+      .ai-checks{display:flex;flex-wrap:wrap;gap:.45rem}
+      .ai-checks label{display:inline-flex;align-items:center;gap:.28rem;font-size:.75rem;border:1px solid var(--line);border-radius:8px;padding:.25rem .45rem;cursor:pointer}
+      @media (max-width:640px){.ai-modal-card{width:100%;max-height:94vh}.ai-urow{align-items:flex-start}.ai-stats{grid-template-columns:repeat(2,1fr)}}
+      @media (prefers-reduced-motion:reduce){.ai-bubble,.ai-urow{animation:none}}
+    </style>
 <script src="assets/js/seo.js"></script>
 </head>
 <body>
@@ -40,19 +99,24 @@
 <main class="page" id="main"><div class="wrap wide">
   <div class="page-head">
     <span class="kicker">Restricted</span>
-    <h1>Admin Dashboard</h1>
-    <p>Users, moderation, announcements, messages and releases.</p>
+    <h1>Admin Dashboard <span id="role-badge" class="chip adm" style="vertical-align:middle;display:none"></span></h1>
+    <p>Users, moderation, announcements, messages and releases — every action is audited.</p>
   </div>
 
   <div class="admin-shell">
     <aside class="admin-sidebar" aria-label="Admin sections">
-      <a class="admin-link" href="#overview" data-sec-link="overview"><span aria-hidden="true">◧</span> Overview</a>
-      <a class="admin-link" href="#users" data-sec-link="users"><span aria-hidden="true">☰</span> Users</a>
-      <a class="admin-link" href="#content" data-sec-link="content"><span aria-hidden="true">▤</span> Content</a>
-      <a class="admin-link" href="#comms" data-sec-link="comms"><span aria-hidden="true">✉</span> Comms</a>
-      <a class="admin-link" href="#inbox" data-sec-link="inbox"><span aria-hidden="true">▣</span> Inbox</a>
-      <a class="admin-link" href="#community" data-sec-link="community"><span aria-hidden="true">◎</span> Community</a>
-      <a class="admin-link" href="#api" data-sec-link="api"><span aria-hidden="true">⚿</span> API clients</a>
+      <a class="admin-link" href="#overview" data-sec-link="overview" data-cap="overview"><span aria-hidden="true">◧</span> Overview</a>
+      <a class="admin-link" href="#users" data-sec-link="users" data-cap="users.view"><span aria-hidden="true">☰</span> Users</a>
+      <a class="admin-link" href="#moderation" data-sec-link="moderation" data-cap="community.moderate"><span aria-hidden="true">⚖</span> Moderation</a>
+      <a class="admin-link" href="#comms" data-sec-link="comms" data-cap-any="comms.announce,comms.notify,comms.force,comms.notices"><span aria-hidden="true">✉</span> Comms</a>
+      <a class="admin-link" href="#inbox" data-sec-link="inbox" data-cap-any="support.manage,feedback.manage"><span aria-hidden="true">▣</span> Inbox</a>
+      <a class="admin-link" href="#support" data-sec-link="support" data-cap-any="support.manage,appeals.view"><span aria-hidden="true">♥</span> Support</a>
+      <a class="admin-link" href="#content" data-sec-link="content" data-cap-any="content.manage,app.manage"><span aria-hidden="true">▤</span> Content</a>
+      <a class="admin-link" href="#community" data-sec-link="community" data-cap="referrals.manage"><span aria-hidden="true">◎</span> Community</a>
+      <a class="admin-link" href="#api" data-sec-link="api" data-cap="partner.manage"><span aria-hidden="true">⚿</span> API clients</a>
+      <a class="admin-link" href="#ai" data-sec-link="ai" data-cap-any="ai.manage,ai.usage,ai.supervise"><span aria-hidden="true">&#10022;</span> Sallie AI</a>
+      <a class="admin-link" href="#pw-activity" data-sec-link="pw-activity" data-cap="audit.view"><span aria-hidden="true">▶</span> PW activity</a>
+      <a class="admin-link" href="#audit" data-sec-link="audit" data-cap="audit.view"><span aria-hidden="true">❋</span> Audit log</a>
       <div class="admin-side-foot mono muted">StudiKitEZ<br>v2 console</div>
     </aside>
     <div class="admin-content">
@@ -64,7 +128,7 @@
     <section data-sec="overview" class="panel span-3 anim-rise" style="--d:.08s"><span class="kicker">Banned</span><div class="stat-num"><span id="st-banned">—</span></div></section>
     <section data-sec="overview" class="panel span-3 anim-rise" style="--d:.12s"><span class="kicker">Active subs</span><div class="stat-num"><span id="st-subs">—</span></div></section>
     <section data-sec="overview" class="panel span-3 anim-rise"><span class="kicker">App users seen</span><div class="stat-num"><span id="st-app-users">—</span></div></section>
-    <section data-sec="overview" class="panel span-3 anim-rise"><span class="kicker">App online</span><div class="stat-num"><span id="st-app-online">—</span></div></section>
+    <section data-sec="overview" class="panel span-3 anim-rise"><span class="kicker">Pending appeals</span><div class="stat-num"><span id="st-appeals">—</span></div></section>
 
     <section data-sec="overview" class="panel span-6 anim-rise" aria-label="Live now">
       <div class="row-head" style="justify-content:space-between">
@@ -73,7 +137,7 @@
       </div>
       <div id="presence-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem"></div>
       <div id="presence-empty" class="muted" style="font-size:.8rem;display:none">Nobody online in the last 3 minutes.</div>
-      <p class="mono muted" style="font-size:.62rem;margin:.7rem 0 0">Auto-refreshes every 8 seconds · heartbeat 15s</p>
+      <p class="mono muted" style="font-size:.62rem;margin:.7rem 0 0">Auto-refreshes every 12 seconds · heartbeat 15s</p>
     </section>
 
     <section data-sec="overview" class="panel span-6 anim-rise" aria-label="App users">
@@ -104,7 +168,22 @@
       <div style="text-align:center;margin-top:.5rem"><button class="btn btn-ghost btn-sm" id="more-btn" style="display:none">Load more</button></div>
     </section>
 
-    <section data-sec="comms" class="panel span-6 anim-rise" aria-label="Send announcement">
+    <section data-sec="moderation" class="panel span-6 anim-rise" aria-label="Moderation">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0"> Moderation <span id="mod-count" class="muted"></span></span>
+        <button class="btn btn-ghost btn-sm" id="mod-reload">Reload</button>
+      </div>
+      <div style="margin-top:.7rem">
+        <div class="mono muted" style="font-size:.65rem;letter-spacing:.1em">REPORTS</div>
+        <div id="report-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.4rem"></div>
+      </div>
+      <div style="margin-top:.9rem">
+        <div class="mono muted" style="font-size:.65rem;letter-spacing:.1em">LATEST POSTS</div>
+        <div id="mod-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.4rem"></div>
+      </div>
+    </section>
+
+    <section data-sec="comms" class="panel span-6 anim-rise" aria-label="Send announcement" data-need="comms.announce">
       <span class="kicker">Send announcement</span>
       <input class="input" id="ann-title" placeholder="Title — e.g. New batch added!" style="margin-bottom:.5rem;font-size:.85rem" />
       <textarea class="input" id="ann-body" rows="2" placeholder="Message…" style="margin-bottom:.5rem;font-size:.85rem"></textarea>
@@ -121,7 +200,7 @@
       </div>
     </section>
 
-    <section data-sec="comms" class="panel span-6 anim-rise" aria-label="Send app notification">
+    <section data-sec="comms" class="panel span-6 anim-rise" aria-label="Send app notification" data-need="comms.notify">
       <span class="kicker">Send notification to app users</span>
       <p class="sub" style="margin:.45rem 0 .6rem">Push a message to phones with the StudiKitEZ app. "All users" and "Batch" use FCM topics. One user, premium and role sends write an in-app notice too.</p>
       <input class="input" id="push-title" maxlength="120" placeholder="Notification title" style="font-size:.85rem;margin-bottom:.5rem" />
@@ -149,7 +228,98 @@
       <p class="mono muted" id="push-status" style="font-size:.65rem;margin:.5rem 0 0"></p>
     </section>
 
-    <section data-sec="content" class="panel span-6 anim-rise" aria-label="Course content">
+    <section data-sec="comms" class="panel span-6 anim-rise" aria-label="Message a user" data-need="comms.force">
+      <span class="kicker">Message a user</span>
+      <input class="input" id="msg-q" placeholder="Search user to message…" style="font-size:.85rem;margin-bottom:.5rem" />
+      <div id="msg-results" style="display:flex;flex-direction:column;gap:.35rem;max-height:9rem;overflow-y:auto"></div>
+      <div id="msg-target" class="mono muted" style="font-size:.7rem;margin-top:.5rem">no one selected</div>
+      <textarea class="input" id="msg-text" rows="2" placeholder="Your message…" style="margin-top:.5rem;font-size:.85rem"></textarea>
+      <div style="display:flex;gap:.5rem;margin-top:.45rem;align-items:center;flex-wrap:wrap">
+        <button class="btn btn-ghost btn-sm" type="button" id="force-poll-toggle">+ Add a poll</button>
+        <span class="mono muted" style="font-size:.62rem">Optional for force messages</span>
+      </div>
+      <div id="force-poll-builder" style="display:none;margin-top:.5rem;border:1px dashed var(--line-strong);border-radius:12px;padding:.6rem">
+        <input class="input" id="force-poll-q" maxlength="140" placeholder="Poll question" style="font-size:.82rem" />
+        <div id="force-poll-opts" style="display:grid;gap:.4rem;margin-top:.4rem">
+          <input class="input" data-fopt maxlength="80" placeholder="Option 1" style="font-size:.8rem" />
+          <input class="input" data-fopt maxlength="80" placeholder="Option 2" style="font-size:.8rem" />
+        </div>
+        <div style="display:flex;gap:.5rem;margin-top:.45rem">
+          <button class="btn btn-ghost btn-sm" type="button" id="force-poll-add">+ Option</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="force-poll-clear">Clear</button>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr;gap:.5rem;margin-top:.5rem">
+        <input class="input" id="force-title" placeholder="Title (optional)" style="font-size:.8rem" />
+      </div>
+      <div style="display:flex;gap:.5rem;margin-top:.6rem;flex-wrap:wrap">
+        <button class="btn btn-secondary btn-sm" id="msg-general" data-need="comms.notify" disabled style="display:none">General (notify only)</button>
+        <button class="btn btn-primary btn-sm" id="msg-force" disabled>Force (lock their screen)</button>
+        <button class="btn btn-danger btn-sm" id="force-end" style="display:none">End force</button>
+        <button class="btn btn-ghost btn-sm" id="force-allow" style="display:none">Allow leave</button>
+      </div>
+      <p class="mono muted" style="font-size:.62rem;margin:.7rem 0 0">General → lands in their Messages page as a notification. Force → remains active until you release or delete it.</p>
+    </section>
+
+    <section data-sec="comms" class="panel span-6 anim-rise" aria-label="Active force messages" data-need="comms.force">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">Active force messages <span id="force-live-count" class="muted"></span></span>
+        <button class="btn btn-ghost btn-sm" id="force-list-reload">Reload</button>
+      </div>
+      <p class="sub" style="margin-top:.45rem">Every learner currently locked on a message, how many times they opened it, and their poll answers. Release ends the lock without deleting the message.</p>
+      <div id="force-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.6rem"><span class="muted" style="font-size:.78rem">Loading…</span></div>
+    </section>
+
+    <section data-sec="comms" class="panel span-6 anim-rise" aria-label="Notices" data-need="comms.notices">
+      <div class="row-head" style="justify-content:space-between"><span class="kicker" style="margin:0">Team notices</span><button class="btn btn-ghost btn-sm" id="nt-reload">Reload</button></div>
+      <p class="sub" style="margin-top:.5rem">Notices appear in every user's notification bell. Target everyone or one user, with a timer and view limit.</p>
+      <input class="input" id="nt-title" placeholder="Notice title" style="font-size:.84rem;margin-top:.6rem" />
+      <textarea class="input" id="nt-body" rows="2" placeholder="Message" style="font-size:.84rem;margin-top:.4rem"></textarea>
+      <input class="input" id="nt-image" placeholder="Banner image URL (optional, for popup)" style="font-size:.84rem;margin-top:.4rem" />
+      <input class="input" id="nt-video" placeholder="Video URL (optional, auto-plays on entry)" style="font-size:.84rem;margin-top:.4rem" />
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;margin-top:.5rem">
+        <input class="input" id="nt-uid" placeholder="User ID (blank = all)" style="font-size:.8rem" />
+        <input class="input" id="nt-hours" type="number" min="0" max="8760" value="0" placeholder="Hours" style="font-size:.8rem" />
+        <input class="input" id="nt-views" type="number" min="0" max="999" value="0" placeholder="Max views" style="font-size:.8rem" />
+      </div>
+      <button class="btn btn-primary btn-sm" id="nt-add" style="margin-top:.6rem">Publish notice</button>
+      <div id="nt-list" style="display:flex;flex-direction:column;gap:.4rem;margin-top:.7rem;max-height:16rem;overflow-y:auto"></div>
+    </section>
+
+    <section data-sec="inbox" class="panel span-6 anim-rise" style="--d:.05s" aria-label="Contact inbox" data-need="support.manage">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0"> Contact inbox <span id="inbox-count" class="muted"></span></span>
+        <button class="btn btn-ghost btn-sm" id="inbox-reload">Reload</button>
+      </div>
+      <div id="inbox-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem"></div>
+    </section>
+
+    <section data-sec="inbox" class="panel span-6 anim-rise" style="--d:.05s" aria-label="Lecture feedback" data-need="feedback.manage">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">Feedback <span id="fb-count" class="muted"></span></span>
+        <button class="btn btn-ghost btn-sm" id="fb-reload">Reload</button>
+      </div>
+      <div id="fb-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem;max-height:22rem;overflow-y:auto"></div>
+    </section>
+
+    <section data-sec="support" class="panel span-6 anim-rise" aria-label="Support inbox" data-need="support.manage">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">Support conversations <span id="sup-count" class="muted"></span></span>
+        <button class="btn btn-ghost btn-sm" id="sup-reload">Reload</button>
+      </div>
+      <p class="sub" style="margin:.4rem 0 0">Reply to learners here. Support replies are sent from this panel only. Closing a ticket deletes the conversation from Firestore.</p>
+      <div id="sup-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem"></div>
+    </section>
+
+    <section data-sec="support" class="panel span-6 anim-rise" style="--d:.05s" aria-label="Appeals" data-need="appeals.view">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">Appeals <span id="ap-count" class="muted"></span></span>
+        <button class="btn btn-ghost btn-sm" id="ap-reload">Reload</button>
+      </div>
+      <div id="ap-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem"></div>
+    </section>
+
+    <section data-sec="content" class="panel span-6 anim-rise" aria-label="Course content" data-need="content.manage">
       <span class="kicker">Course content</span>
       <p class="muted" style="font-size:.78rem;margin:.2rem 0 .6rem">Add a lesson to any batch. YouTube is embedded using its supported player; HTTPS MP4, WebM and HLS links play in the StudiKitEZ player.</p>
       <input class="input" id="cc-course" placeholder="Batch / course id — e.g. 123" style="margin-bottom:.5rem;font-size:.85rem" />
@@ -174,7 +344,7 @@
       </div>
     </section>
 
-    <section data-sec="content" class="panel span-6 anim-rise" aria-label="Premium name effects">
+    <section data-sec="content" class="panel span-6 anim-rise" aria-label="Premium name effects" data-need="content.manage">
       <span class="kicker">Premium name effects</span>
       <p class="muted" style="font-size:.76rem;margin:.25rem 0 .65rem">Create safe, reusable styles for premium members. Effects use validated colours and built-in animation presets; arbitrary code is never stored or run.</p>
       <input class="input" id="effect-name" maxlength="40" placeholder="Effect name — e.g. Aurora" style="font-size:.84rem;margin-bottom:.5rem" />
@@ -205,98 +375,9 @@
       <div id="effect-list" style="display:flex;flex-direction:column;gap:.45rem;margin-top:.8rem"></div>
     </section>
 
-    <section data-sec="comms" class="panel span-6 anim-rise" style="--d:.05s" aria-label="Message a user">
-      <span class="kicker">Message a user</span>
-      <input class="input" id="msg-q" placeholder="Search user to message…" style="font-size:.85rem;margin-bottom:.5rem" />
-      <div id="msg-results" style="display:flex;flex-direction:column;gap:.35rem;max-height:9rem;overflow-y:auto"></div>
-      <div id="msg-target" class="mono muted" style="font-size:.7rem;margin-top:.5rem">no one selected</div>
-      <textarea class="input" id="msg-text" rows="2" placeholder="Your message…" style="margin-top:.5rem;font-size:.85rem"></textarea>
-      <div style="display:flex;gap:.5rem;margin-top:.45rem;align-items:center;flex-wrap:wrap">
-        <button class="btn btn-ghost btn-sm" type="button" id="force-poll-toggle">+ Add a poll</button>
-        <span class="mono muted" style="font-size:.62rem">Optional for force messages</span>
-      </div>
-      <div id="force-poll-builder" style="display:none;margin-top:.5rem;border:1px dashed var(--line-strong);border-radius:12px;padding:.6rem">
-        <input class="input" id="force-poll-q" maxlength="140" placeholder="Poll question" style="font-size:.82rem" />
-        <div id="force-poll-opts" style="display:grid;gap:.4rem;margin-top:.4rem">
-          <input class="input" data-fopt maxlength="80" placeholder="Option 1" style="font-size:.8rem" />
-          <input class="input" data-fopt maxlength="80" placeholder="Option 2" style="font-size:.8rem" />
-        </div>
-        <div style="display:flex;gap:.5rem;margin-top:.45rem">
-          <button class="btn btn-ghost btn-sm" type="button" id="force-poll-add">+ Option</button>
-          <button class="btn btn-ghost btn-sm" type="button" id="force-poll-clear">Clear</button>
-        </div>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr;gap:.5rem;margin-top:.5rem">
-        <input class="input" id="force-title" placeholder="Title (optional)" style="font-size:.8rem" />
-      </div>
-      <div style="display:flex;gap:.5rem;margin-top:.6rem;flex-wrap:wrap">
-        <button class="btn btn-secondary btn-sm" id="msg-general" disabled>General (notify only)</button>
-        <button class="btn btn-primary btn-sm" id="msg-force" disabled>Force (lock their screen)</button>
-        <button class="btn btn-danger btn-sm" id="force-end" style="display:none">End force</button>
-        <button class="btn btn-ghost btn-sm" id="force-allow" style="display:none">Allow leave</button>
-      </div>
-      <p class="mono muted" style="font-size:.62rem;margin:.7rem 0 0">General → lands in their Messages page as a notification. Force → remains active until you release or delete it.</p>
-    </section>
-
-    <section data-sec="comms" class="panel span-6 anim-rise" aria-label="Active force messages">
-      <div class="row-head" style="justify-content:space-between">
-        <span class="kicker" style="margin:0">Active force messages <span id="force-live-count" class="muted"></span></span>
-        <button class="btn btn-ghost btn-sm" id="force-list-reload">Reload</button>
-      </div>
-      <p class="sub" style="margin-top:.45rem">Every learner currently locked on a message, how many times they opened it, and their poll answers. Release ends the lock without deleting the message.</p>
-      <div id="force-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.6rem"><span class="muted" style="font-size:.78rem">Loading…</span></div>
-    </section>
-
-    <section data-sec="comms" class="panel span-6 anim-rise" aria-label="Notices">
-      <div class="row-head" style="justify-content:space-between"><span class="kicker" style="margin:0">Team notices</span><button class="btn btn-ghost btn-sm" id="nt-reload">Reload</button></div>
-      <p class="sub" style="margin-top:.5rem">Notices appear in every user's notification bell. Target everyone or one user, with a timer and view limit.</p>
-      <input class="input" id="nt-title" placeholder="Notice title" style="font-size:.84rem;margin-top:.6rem" />
-      <textarea class="input" id="nt-body" rows="2" placeholder="Message" style="font-size:.84rem;margin-top:.4rem"></textarea>
-      <input class="input" id="nt-image" placeholder="Banner image URL (optional, for popup)" style="font-size:.84rem;margin-top:.4rem" />
-      <input class="input" id="nt-video" placeholder="Video URL (optional, auto-plays on entry)" style="font-size:.84rem;margin-top:.4rem" />
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;margin-top:.5rem">
-        <input class="input" id="nt-uid" placeholder="User ID (blank = all)" style="font-size:.8rem" />
-        <input class="input" id="nt-hours" type="number" min="0" max="8760" value="0" placeholder="Hours" style="font-size:.8rem" />
-        <input class="input" id="nt-views" type="number" min="0" max="999" value="0" placeholder="Max views" style="font-size:.8rem" />
-      </div>
-      <button class="btn btn-primary btn-sm" id="nt-add" style="margin-top:.6rem">Publish notice</button>
-      <div id="nt-list" style="display:flex;flex-direction:column;gap:.4rem;margin-top:.7rem;max-height:16rem;overflow-y:auto"></div>
-    </section>
-
-    <section data-sec="users" class="panel span-6 anim-rise" aria-label="Moderation">
-      <div class="row-head" style="justify-content:space-between">
-        <span class="kicker" style="margin:0"> Moderation <span id="mod-count" class="muted"></span></span>
-        <button class="btn btn-ghost btn-sm" id="mod-reload">Reload</button>
-      </div>
-      <div style="margin-top:.7rem">
-        <div class="mono muted" style="font-size:.65rem;letter-spacing:.1em">REPORTS</div>
-        <div id="report-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.4rem"></div>
-      </div>
-      <div style="margin-top:.9rem">
-        <div class="mono muted" style="font-size:.65rem;letter-spacing:.1em">LATEST POSTS</div>
-        <div id="mod-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.4rem"></div>
-      </div>
-    </section>
-
-    <section data-sec="inbox" class="panel span-6 anim-rise" style="--d:.05s" aria-label="Contact inbox">
-      <div class="row-head" style="justify-content:space-between">
-        <span class="kicker" style="margin:0"> Contact inbox <span id="inbox-count" class="muted"></span></span>
-        <button class="btn btn-ghost btn-sm" id="inbox-reload">Reload</button>
-      </div>
-      <div id="inbox-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem"></div>
-    </section>
-
-    <section data-sec="inbox" class="panel span-6 anim-rise" style="--d:.05s" aria-label="Lecture feedback">
-      <div class="row-head" style="justify-content:space-between">
-        <span class="kicker" style="margin:0">Feedback <span id="fb-count" class="muted"></span></span>
-        <button class="btn btn-ghost btn-sm" id="fb-reload">Reload</button>
-      </div>
-      <div id="fb-list" style="display:flex;flex-direction:column;gap:.5rem;margin-top:.7rem;max-height:22rem;overflow-y:auto"></div>
-    </section>
-
-    <section data-sec="content" class="panel span-6 anim-rise" aria-label="App versions">
+    <section data-sec="content" class="panel span-6 anim-rise" aria-label="App versions" data-need="app.manage">
       <span class="kicker">App versions</span>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem">
+      <div class="admin-form-grid">
         <input class="input" id="v-name" placeholder="Name (StudiKitEZ)" style="font-size:.82rem" />
         <input class="input" id="v-version" placeholder="Version (2.1.0)" style="font-size:.82rem" />
         <input class="input" id="v-code" placeholder="Version code (21)" style="font-size:.82rem" />
@@ -306,6 +387,108 @@
       </div>
       <button class="btn btn-primary btn-sm" id="v-add" style="margin-top:.6rem">Add new version</button>
       <div id="v-list" style="margin-top:.9rem;display:flex;flex-direction:column;gap:.4rem"></div>
+    </section>
+
+    <section data-sec="ai" class="panel span-6 anim-rise" aria-label="Sallie versions" data-need="ai.manage">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">Sallie versions</span>
+        <button class="btn btn-ghost btn-sm" id="ai-reload">Reload</button>
+      </div>
+      <p class="sub" style="margin-top:.45rem">Students only ever see Sallie version names. Switch versions on or off, tune each one, and choose whether learners may pick a version themselves.</p>
+      <div id="ai-versions" class="ai-vgrid"><div class="muted" style="font-size:.78rem">Loading Sallie versions…</div></div>
+      <div id="ai-status" class="muted" style="font-size:.72rem;margin-top:.55rem"></div>
+      <div class="ai-access">
+        <label class="ai-switch" style="padding:.45rem 0"><input type="checkbox" id="ai-allow-switch" /> Let learners switch versions</label>
+        <label style="font-size:.68rem;color:var(--muted);display:flex;flex-direction:column;gap:.25rem">Default version<select class="input" id="ai-default-version"></select></label>
+        <label style="font-size:.68rem;color:var(--muted);display:flex;flex-direction:column;gap:.25rem">Daily requests per learner (0 = no cap)<input class="input" id="ai-daily-limit" type="number" min="0" max="10000" value="0" /></label>
+        <button class="btn btn-primary btn-sm" id="ai-access-save">Save access</button>
+      </div>
+    </section>
+
+    <section data-sec="ai" class="panel span-6 anim-rise" aria-label="Sallie endpoints" data-need="ai.manage">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">Endpoints &amp; fallback order</span>
+        <button class="btn btn-ghost btn-sm" id="ai-providers-reload">Reload</button>
+      </div>
+      <p class="sub" style="margin-top:.45rem">Choose which endpoint powers each Sallie version and the fallback order (top = first). If an endpoint fails it closes for the rest of the day for every learner, then reopens automatically tomorrow unless you reopen it early. Learners only ever see Sallie v1–v5.</p>
+      <div id="ai-providers" class="ai-pgrid"><div class="muted" style="font-size:.78rem">Loading endpoints…</div></div>
+      <div class="ai-padd">
+        <div><button class="btn btn-secondary btn-sm" id="ai-provider-add-toggle" type="button">＋ Add endpoint</button></div>
+        <div id="ai-provider-add" style="display:none;flex-direction:column;gap:.45rem">
+          <div class="ai-pgrid-fields">
+            <input class="input" id="ai-p-new-name" placeholder="Display name (admin only)" maxlength="60" />
+            <select class="input" id="ai-p-new-type" aria-label="Adapter type">
+              <option value="openai">OpenAI-compatible</option>
+              <option value="kira">Kira AI adapter</option>
+              <option value="nvidia">NVIDIA adapter</option>
+              <option value="oswaal">Oswaal adapter</option>
+              <option value="xkiro">Kiro adapter</option>
+            </select>
+            <select class="input" id="ai-p-new-version" aria-label="Sallie version"></select>
+            <input class="input" id="ai-p-new-priority" type="number" min="1" max="999" placeholder="Priority" />
+          </div>
+          <input class="input" id="ai-p-new-base" placeholder="Base URL — https://api.example.com/v1" />
+          <input class="input" id="ai-p-new-model" placeholder="Model name" />
+          <textarea class="input" id="ai-p-new-keys" rows="2" placeholder="API keys, one per line (optional, stored server-side only)"></textarea>
+          <div class="ai-vrow">
+            <button class="btn btn-primary btn-sm" id="ai-p-new-save" type="button">Add endpoint</button>
+            <button class="btn btn-ghost btn-sm" id="ai-p-new-cancel" type="button">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section data-sec="ai" class="panel span-6 anim-rise" aria-label="Test Sallie" data-need="ai.manage">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">Test Sallie</span>
+        <span class="muted mono" style="font-size:.62rem">chat directly · no command needed</span>
+      </div>
+      <p class="sub" style="margin-top:.45rem">Pick a Sallie version, type a message and see how it replies. Test chats are logged under the admin account.</p>
+      <div class="ai-vrow" style="margin-top:.55rem;flex-wrap:wrap">
+        <select class="input" id="ai-test-version" style="font-size:.8rem;max-width:11rem"></select>
+        <span class="muted" id="ai-test-hint" style="font-size:.68rem">The chosen version is tried first.</span>
+      </div>
+      <textarea class="input" id="ai-test-input" rows="2" placeholder="Ask Sallie something… e.g. Explain Newton's second law in simple words" style="font-size:.85rem;margin-top:.5rem"></textarea>
+      <div class="ai-vrow" style="margin-top:.5rem">
+        <button class="btn btn-primary btn-sm" id="ai-test-send">Send test message</button>
+        <button class="btn btn-ghost btn-sm" id="ai-test-clear">Clear chat</button>
+      </div>
+      <div id="ai-test-log" class="ai-test-log" aria-live="polite"></div>
+    </section>
+
+    <section data-sec="ai" class="panel span-6 anim-rise" aria-label="Sallie usage" data-need="ai.usage">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">Sallie usage by learner</span>
+        <button class="btn btn-ghost btn-sm" id="ai-usage-reload">Reload</button>
+      </div>
+      <p class="sub" style="margin-top:.45rem">How much Sallie each learner has used. Counts refresh automatically on every request.</p>
+      <div class="ai-stats" id="ai-usage-stats"></div>
+      <div class="ai-ulist" id="ai-usage-users"><div class="muted" style="font-size:.78rem">Loading usage…</div></div>
+    </section>
+
+    <section data-sec="ai" class="panel span-6 anim-rise" aria-label="Recent Sallie activity" data-need="ai.usage">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">Recent Sallie activity</span>
+        <button class="btn btn-ghost btn-sm" id="ai-logs-reload">Reload</button>
+      </div>
+      <div id="ai-usage-logs" class="ai-ulist" style="max-height:28rem"><div class="muted" style="font-size:.78rem">Loading activity…</div></div>
+    </section>
+
+    <div class="ai-modal" id="ai-sup-modal" hidden role="dialog" aria-modal="true" aria-label="Supervise learner Sallie access">
+      <div class="ai-modal-card">
+        <div class="row-head" style="justify-content:space-between"><span class="kicker" style="margin:0">Supervise learner</span><button class="btn btn-ghost btn-sm" id="ai-sup-close" type="button">Close</button></div>
+        <div class="muted mono" id="ai-sup-who" style="font-size:.68rem;word-break:break-all"></div>
+        <label class="ai-switch"><input type="checkbox" id="ai-sup-blocked" /> Pause Sallie for this learner</label>
+        <div><div class="muted" style="font-size:.68rem;margin-bottom:.3rem">Allowed versions (none checked = all enabled versions)</div><div class="ai-checks" id="ai-sup-versions"></div></div>
+        <label style="font-size:.68rem;color:var(--muted);display:flex;flex-direction:column;gap:.25rem">Daily request limit for this learner (0 = global default)<input class="input" id="ai-sup-limit" type="number" min="0" max="10000" value="0" /></label>
+        <label style="font-size:.68rem;color:var(--muted);display:flex;flex-direction:column;gap:.25rem">Preferred version<select class="input" id="ai-sup-prefer"></select></label>
+        <label style="font-size:.68rem;color:var(--muted);display:flex;flex-direction:column;gap:.25rem">Internal note<input class="input" id="ai-sup-note" maxlength="300" placeholder="Why this restriction is set (admin only)" /></label>
+        <div class="ai-vrow" style="justify-content:flex-end">
+          <button class="btn btn-ghost btn-sm" id="ai-sup-cancel" type="button">Cancel</button>
+          <button class="btn btn-primary btn-sm" id="ai-sup-save" type="button">Save supervision</button>
+        </div>
+      </div>
+    </div>
     </section>
 
     <section data-sec="community" class="panel span-6 anim-rise" style="--d:.05s" aria-label="Pending referrals">
@@ -354,6 +537,42 @@
         </div>
       </div>
     </section>
+
+    <section data-sec="audit" class="panel span-6 anim-rise" aria-label="Audit log">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">Audit log <span id="aud-count" class="muted"></span></span>
+        <div style="display:flex;gap:.4rem">
+          <input class="input" id="aud-q" placeholder="Filter…" style="font-size:.8rem;min-height:38px" />
+          <button class="btn btn-ghost btn-sm" id="aud-reload">Reload</button>
+        </div>
+      </div>
+      <p class="sub" style="margin:.4rem 0 0">Every privileged mutation by every staff member — who, what, before and after. Entries are immutable.</p>
+      <div id="aud-list" style="display:flex;flex-direction:column;gap:.4rem;margin-top:.7rem;max-height:34rem;overflow-y:auto"></div>
+    </section>
+
+    <section data-sec="pw-activity" class="panel span-6 anim-rise" aria-label="PW activity" data-need="audit.view">
+      <div class="row-head" style="justify-content:space-between">
+        <span class="kicker" style="margin:0">PW activity <span id="pwa-count" class="muted"></span></span>
+        <div style="display:flex;gap:.4rem;flex-wrap:wrap">
+          <select class="input" id="pwa-event" style="font-size:.8rem;min-height:38px" aria-label="Event filter">
+            <option value="">All events</option>
+            <option value="login">Login</option>
+            <option value="logout">Logout</option>
+            <option value="catalog">Catalog</option>
+            <option value="search">Search</option>
+            <option value="batch">Batch</option>
+            <option value="subject">Subject</option>
+            <option value="topic">Chapter</option>
+            <option value="pdf">Notes / PDF</option>
+            <option value="video">Video</option>
+          </select>
+          <input class="input" id="pwa-q" placeholder="Phone, name, title…" style="font-size:.8rem;min-height:38px" />
+          <button class="btn btn-ghost btn-sm" id="pwa-reload">Reload</button>
+        </div>
+      </div>
+      <p class="sub" style="margin:.4rem 0 0">What learners open and watch in the PW section — logins, batches, subjects, chapters, notes/PDFs and videos.</p>
+      <div id="pwa-list" style="display:flex;flex-direction:column;gap:.4rem;margin-top:.7rem;max-height:34rem;overflow-y:auto"></div>
+    </section>
   </div>
     </div>
   </div>
@@ -373,42 +592,86 @@
 <script>
 (function () {
   var ui = SK.ui, fb = SK.fb, api = SK.api;
-  var F = null, db = null, me = null, users = [], visible = 20, filter = "";
-  var presenceTimer = null, appPresenceTimer = null, forceUnsubscribe = null, target = null, editingId = null;
+  var me = null, actor = null, caps = [];
+  var users = [], visible = 20, filter = "", target = null, editingAnn = null;
+  var presenceTimer = null, appTimer = null, searchTimer = null, audTimer = null, pwaTimer = null;
+
+  function can(cap) {
+    if (!cap) return true;
+    if (caps.indexOf("*") >= 0) return true;
+    if (cap.indexOf(",") >= 0) return cap.split(",").some(function (c) { return caps.indexOf(c) >= 0; });
+    return caps.indexOf(cap) >= 0;
+  }
+  function esc(s) { return ui.esc(String(s == null ? "" : s)); }
 
   ui.boot({ login: true, admin: true, status: "Checking admin access…" }).then(function (r) {
     me = r.user;
-    var raw = fb.raw(); F = raw.S._fs; db = raw.S.sDb;
     ui.nav(); ui.authArea();
-    loadUsers(); loadAnns(); loadNotices(); loadPresence(); loadAppUsers(); loadMod(); loadInbox(); loadRefs(); loadVersions(); loadFeedback(); loadForceList(); loadCustom(); loadProfileEffects();
-    // Re-run section routing after auth so ?/#api loads with an admin token.
-    showSection(String(location.hash || "#overview").slice(1));
-    if (typeof fb.watchForceList === "function") {
-      forceUnsubscribe = fb.watchForceList(function (rows) {
-        if (!rows) {
-          document.getElementById("force-list").innerHTML = '<div class="muted" style="font-size:.78rem">Could not load active messages. Check admin access and retry.</div>';
-          return;
-        }
-        renderForceList(rows);
-      }, 100);
-    } else {
-      setInterval(function () { if (document.visibilityState === "visible") loadForceList(); }, 20000);
-    }
-    presenceTimer = setInterval(loadPresence, 8000);
-    appPresenceTimer = setInterval(function () { if (document.visibilityState === "visible") loadAppUsers(); }, 15000);
+    init();
   }).catch(function () {});
+
+  async function init() {
+    try {
+      var ov = await api.adminConsole("overview");
+      actor = ov.actor || {}; caps = actor.capabilities || [];
+      var badge = document.getElementById("role-badge");
+      if (actor.role) { badge.textContent = actor.role; badge.style.display = "inline-flex"; }
+      var st = ov.stats || {};
+      document.getElementById("st-total").textContent = st.total != null ? st.total : "—";
+      document.getElementById("st-banned").textContent = st.banned != null ? st.banned : "—";
+      document.getElementById("st-subs").textContent = st.subscriptions != null ? st.subscriptions : "—";
+      document.getElementById("st-appeals").textContent = st.appealsPending != null ? st.appealsPending : "—";
+    } catch (e) { /* leave UI open; the server still enforces every action */ }
+    applyCapabilities();
+    loadUsers(); loadPresence(); loadAppUsers();
+    if (can("comms.announce")) loadAnns();
+    if (can("comms.notices")) loadNotices();
+    if (can("comms.force")) { loadForceList(); loadMsgTargets(); }
+    if (can("community.moderate")) loadMod();
+    if (can("support.manage")) { loadInbox(); loadSupport(); }
+    if (can("feedback.manage")) loadFeedback();
+    if (can("referrals.manage")) loadRefs();
+    if (can("app.manage")) loadVersions();
+    if (can("ai.manage")) loadAiSettings();
+    if (can("ai.usage")) loadAiUsage();
+    if (can("content.manage")) { loadCustom(); loadProfileEffects(); }
+    if (can("appeals.view")) loadAppeals();
+    if (can("audit.view")) { loadAudit(); loadPwActivity(); }
+    presenceTimer = setInterval(loadPresence, 12000);
+    appTimer = setInterval(function () { if (document.visibilityState === "visible") loadAppUsers(); }, 15000);
+    showSection(String(location.hash || "#overview").slice(1));
+  }
+
+  function applyCapabilities() {
+    /* Hide sidebar links whose capability is missing. */
+    document.querySelectorAll("[data-sec-link]").forEach(function (a) {
+      var cap = a.getAttribute("data-cap") || a.getAttribute("data-cap-any");
+      if (cap && !can(cap)) a.hidden = true;
+    });
+    /* Hide panels that need a capability this role lacks. */
+    document.querySelectorAll("[data-need]").forEach(function (el) {
+      var need = el.getAttribute("data-need");
+      if (need && !can(need)) {
+        if (el.hasAttribute("data-sec")) el.hidden = true;
+        else el.style.display = "none";
+      }
+    });
+    /* Owner-only controls. */
+    if (actor && actor.role !== "owner") {
+      document.querySelectorAll("[data-owner]").forEach(function (el) { el.style.display = "none"; });
+    }
+  }
 
   function timeAgo(ms) {
     if (!ms) return "—";
     var s = Math.floor((Date.now() - ms) / 1000);
+    if (s < 0) return "just now";
     if (s < 60) return s + "s ago";
     if (s < 3600) return Math.floor(s / 60) + "m ago";
     if (s < 86400) return Math.floor(s / 3600) + "h ago";
     return Math.floor(s / 86400) + "d ago";
   }
-  function subActive(sub) {
-    return ui.isPremiumActive({ subscription: sub });
-  }
+  function subActive(sub) { return ui.isPremiumActive({ subscription: sub }); }
   function subLabel(u) {
     var sub = u.subscription;
     if (!sub) return '<span class="chip">no sub</span>';
@@ -421,192 +684,209 @@
     return '<span class="chip on">' + plan + (exp ? " · to " + exp : "") + "</span>";
   }
 
-  /* ---------- stats ---------- */
-  function renderStats(onlineN) {
-    document.getElementById("st-total").textContent = users.length;
-    document.getElementById("st-banned").textContent = users.filter(function (u) { return u.banned; }).length;
-    document.getElementById("st-subs").textContent = users.filter(function (u) { return subActive(u.subscription); }).length;
-    if (onlineN !== undefined) document.getElementById("st-online").textContent = onlineN;
-  }
-
-  /* ---------- users ---------- */
+  /* ---------------- users ---------------- */
   function render() {
     var q = filter.toLowerCase();
-    var list = q ? users.filter(function (u) { return (u.email + " " + u.displayName + " " + u.id).toLowerCase().indexOf(q) >= 0; }) : users;
+    var list = q ? users.filter(function (u) { return ((u.email || "") + " " + (u.displayName || "") + " " + (u.id || "")).toLowerCase().indexOf(q) >= 0; }) : users;
     var show = list.slice(0, visible);
     document.getElementById("user-count").textContent = "(" + list.length + ")";
     document.getElementById("empty").style.display = list.length ? "none" : "block";
     var tb = document.getElementById("rows");
     tb.innerHTML = "";
+    var canMod = can("users.moderate"), canSub = can("users.subscription"), canMsg = can("comms.notify"), isOwner = actor && actor.role === "owner";
     show.forEach(function (u) {
+      var staff = ["owner", "admin", "moderator", "support"].indexOf(u.role) >= 0;
       var tr = document.createElement("tr");
       tr.innerHTML =
         "<td><div style='font-weight:700'></div><div class='mono muted' style='font-size:.68rem'></div></td>" +
         "<td></td><td class='mono muted' style='font-size:.68rem'></td><td></td>" +
-        "<td><div style='display:flex;gap:.4rem;flex-wrap:wrap;align-items:center'>" +
-        "<button class='btn " + (u.banned ? "btn-secondary" : "btn-danger") + " btn-sm' data-a='ban'>" + (u.banned ? "Unban" : "Ban") + "</button>" +
-        "<select class='input' data-a='plan' style='min-height:34px;font-size:.75rem;padding:.2rem .4rem'><option value=''>Plan…</option><option value='trial'>Trial 24h</option><option value='monthly'>Monthly 30d</option><option value='lifetime'>Lifetime</option><option value='__revoke__'>Revoke</option></select>" +
-        "<button class='btn btn-secondary btn-sm' data-a='apply'>Set</button>" +
-        "<button class='btn btn-ghost btn-sm' data-a='strikes' title='Reset devtools warnings'>" + (u.strikes ? "! " + u.strikes + " reset" : "0 strikes") + "</button>" +
-        "<button class='btn " + (u.leaderboardSuspended ? "btn-secondary" : "btn-ghost") + " btn-sm' data-a='leaderboard'>" + (u.leaderboardSuspended ? "Restore rank" : "Suspend rank") + "</button>" +
-        "<button class='btn btn-ghost btn-sm' data-a='msg'>Msg</button>" +
-        "</div></td>";
+        "<td><div style='display:flex;gap:.4rem;flex-wrap:wrap;align-items:center'></div></td>";
       tr.children[0].children[0].textContent = u.displayName || "(no name)";
       tr.children[0].children[1].textContent = u.email || u.mobile || u.id;
-      tr.children[1].innerHTML = (u.banned ? '<span class="chip bad">banned</span>' : '<span class="chip">ok</span>') + (u.role === "admin" ? ' <span class="chip adm">admin</span>' : "") + (u.leaderboardSuspended ? ' <span class="chip bad">leaderboard suspended</span>' : "");
+      tr.children[1].innerHTML = (u.banned ? '<span class="chip bad">banned</span>' : u.suspended ? '<span class="chip warm">suspended</span>' : '<span class="chip">ok</span>') +
+        (staff ? ' <span class="chip adm">' + esc(u.role) + "</span>" : "") +
+        (u.strikes ? ' <span class="chip warm">' + u.strikes + " strikes</span>" : "") +
+        (u.leaderboardSuspended ? ' <span class="chip bad">rank off</span>' : "");
       tr.children[2].textContent = u.lastActive ? timeAgo(u.lastActive) : "—";
       tr.children[3].innerHTML = subLabel(u);
-      var leaderboardButton = tr.querySelector("[data-a='leaderboard']");
-      if (u.role === "admin") {
-        leaderboardButton.disabled = true;
-        leaderboardButton.title = "Admin accounts cannot be suspended from rankings";
-      } else {
-        leaderboardButton.addEventListener("click", async function () {
-          var nextSuspended = !u.leaderboardSuspended;
-          var label = u.displayName || u.email || u.id;
-          if (nextSuspended && !confirm("Suspend " + label + " from the leaderboard? Their account and course access will remain unchanged.")) return;
-          leaderboardButton.disabled = true;
-          try {
-            await api.suspendLeaderboardUser(u.id, nextSuspended);
-            u.leaderboardSuspended = nextSuspended;
-            ui.toast(nextSuspended ? "Leaderboard suspended" : "Leaderboard restored", label);
-            render();
-          } catch (error) {
-            ui.toast("Update failed", error && error.message ? error.message : "Could not update leaderboard access");
-          } finally {
-            leaderboardButton.disabled = false;
+      var acts = tr.children[4].children[0];
+      function btn(label, cls, title) {
+        var b = document.createElement("button");
+        b.className = "btn " + cls + " btn-sm"; b.textContent = label; b.type = "button";
+        if (title) b.title = title;
+        acts.appendChild(b); return b;
+      }
+      if (canMod && !staff) {
+        btn(u.banned ? "Unban" : "Ban", u.banned ? "btn-secondary" : "btn-danger").addEventListener("click", async function () {
+          if (!u.banned) {
+            var reason = prompt("Ban " + (u.email || u.id) + " — reason (kept in the audit log):");
+            if (reason === null) return;
+            await post("user.ban", { uid: u.id, banned: true, reason: reason }, "Banned", u.email || u.id, loadUsers);
+          } else {
+            if (!confirm("Unban " + (u.email || u.id) + "?")) return;
+            await post("user.unban", { uid: u.id }, "Unbanned", u.email || u.id, loadUsers);
           }
         });
+        if (!u.banned && !u.suspended) {
+          btn("Suspend", "btn-ghost").addEventListener("click", async function () {
+            var hours = parseInt(prompt("Suspend " + (u.email || u.id) + " for how many HOURS? (24 = 1 day)", "24"), 10);
+            if (!hours || hours <= 0) return;
+            var reason = prompt("Reason (kept in the audit log):") || "";
+            await post("user.suspend", { uid: u.id, hours: hours, reason: reason }, "Suspended", (u.email || u.id) + " for " + hours + "h", loadUsers);
+          });
+        }
+        btn(u.strikes ? "! " + u.strikes + " reset" : "0 strikes", "btn-ghost", "Reset devtools warnings").addEventListener("click", async function () {
+          if (!confirm("Reset " + (u.strikes || 0) + " strike(s) for " + (u.email || u.id) + " and unban them?")) return;
+          await post("user.reset-strikes", { uid: u.id }, "Reset ✓", "Strikes cleared and user unbanned", loadUsers);
+        });
       }
-      tr.querySelector("[data-a='ban']").addEventListener("click", function () {
-        var to = !u.banned;
-        if (to && !confirm("Ban " + (u.email || u.id) + "?")) return;
-        var patch = to ? { banned: true } : { banned: false, suspended: false, suspensionReason: "", strikeReason: "", appealStatus: "none" };
-        F.setDoc(F.doc(db, "users", u.id), patch, { merge: true }).then(function () {
-          u.banned = to; ui.toast(to ? "Banned" : "Unbanned", u.email || u.id); renderStats(); render();
-        }).catch(function () { ui.toast("Failed", "Write denied"); });
-      });
-      tr.querySelector("[data-a='apply']").addEventListener("click", function () {
-        var v = tr.querySelector("[data-a='plan']").value;
-        if (!v) return ui.toast("Pick a plan", "Choose a plan first");
-        api.updateSubscriptionPlan(u.id, v).then(function (result) {
-          u.subscription = result.subscription;
-          ui.toast("Saved", (u.email || u.id) + " → " + (v === "__revoke__" ? "revoked" : v));
-          renderStats(); render();
-        }).catch(function (error) { ui.toast("Failed", error.message || "Could not update subscription"); });
-      });
-      tr.querySelector("[data-a='strikes']").addEventListener("click", function () {
-        if (!confirm("Reset " + (u.strikes || 0) + " strike(s) for " + (u.email || u.id) + " and unban them?")) return;
-        F.setDoc(F.doc(db, "users", u.id), { strikes: 0, banned: false, suspended: false, banReason: "", suspensionReason: "", strikeReason: "", appealStatus: "none", lastStrikeAt: 0 }, { merge: true })
-          .then(function () { ui.toast("Reset ✓", "Strikes cleared and user unbanned"); loadUsers(); })
-          .catch(function () { ui.toast("Failed", "Write denied"); });
-      });
-      tr.querySelector("[data-a='msg']").addEventListener("click", function () {
-        selectTarget(u.id, u.displayName || u.email || u.id);
-        document.getElementById("msg-text").focus();
-      });
+      if (canSub && !staff) {
+        var sel = document.createElement("select");
+        sel.className = "input"; sel.style.cssText = "min-height:34px;font-size:.75rem;padding:.2rem .4rem";
+        sel.innerHTML = '<option value="">Plan…</option><option value="trial">Trial 24h</option><option value="monthly">Monthly 30d</option><option value="lifetime">Lifetime</option><option value="__revoke__">Revoke</option>';
+        acts.appendChild(sel);
+        btn("Set", "btn-secondary").addEventListener("click", async function () {
+          var v = sel.value;
+          if (!v) return ui.toast("Pick a plan", "Choose a plan first");
+          try {
+            var result = await api.updateSubscriptionPlan(u.id, v);
+            u.subscription = result.subscription;
+            ui.toast("Saved", (u.email || u.id) + " → " + (v === "__revoke__" ? "revoked" : v));
+            render();
+          } catch (e) { ui.toast("Failed", e.message || "Could not update subscription"); }
+        });
+      }
+      if (isOwner) {
+        var rs = document.createElement("select");
+        rs.className = "input"; rs.style.cssText = "min-height:34px;font-size:.75rem;padding:.2rem .4rem";
+        rs.innerHTML = ["user", "support", "moderator", "admin", "owner"].map(function (r) {
+          return '<option value="' + r + '"' + (u.role === r ? " selected" : "") + ">" + r + "</option>";
+        }).join("");
+        rs.title = "Staff role (owner only)";
+        acts.appendChild(rs);
+        rs.addEventListener("change", async function () {
+          var role = rs.value;
+          if (role === u.role) return;
+          if (u.id === actor.uid && role !== "owner") { ui.toast("Blocked", "Transfer ownership first"); rs.value = "owner"; return; }
+          if (!confirm("Change " + (u.email || u.id) + " role to " + role + "? This is logged.")) { rs.value = u.role; return; }
+          try {
+            await api.adminConsole(null, { action: "user.role", uid: u.id, role: role });
+            ui.toast("Role updated", (u.email || u.id) + " → " + role);
+            loadUsers();
+          } catch (e) { ui.toast("Failed", e.message || "Could not change role"); rs.value = u.role; }
+        });
+      }
+      if (can("comms.notify") || can("comms.force")) {
+        btn("Msg", "btn-ghost").addEventListener("click", function () {
+          selectTarget(u.id, u.displayName || u.email || u.id);
+          document.getElementById("msg-text").focus();
+        });
+      }
       tb.appendChild(tr);
     });
     var more = document.getElementById("more-btn");
     if (visible < list.length) { more.style.display = "inline-flex"; more.textContent = "Load more (" + (list.length - visible) + ")"; }
     else more.style.display = "none";
   }
-  function loadUsers() {
+
+  async function post(action, payload, title, msg, reload) {
+    try {
+      await api.adminConsole(null, Object.assign({ action: action }, payload || {}));
+      if (title) ui.toast(title, msg || "");
+      if (reload) reload();
+      return true;
+    } catch (e) {
+      ui.toast("Failed", e.message || "Request failed");
+      return false;
+    }
+  }
+
+  async function loadUsers(q) {
     document.getElementById("rows").innerHTML = "<tr><td colspan='5' class='muted'>Loading…</td></tr>";
-    var pres = {};
-    F.getDocs(F.query(F.collection(db, "presence"), F.limit(500))).then(function (ps) {
-      ps.forEach(function (d) { var v = d.data() || {}; pres[d.id] = v.at || 0; });
-    }).catch(function () {}).then(function () {
-      F.getDocs(F.query(F.collection(db, "users"), F.orderBy("lastLoginAt", "desc"), F.limit(200))).then(function (snap) {
-        users = [];
-        snap.forEach(function (d) {
-          var v = d.data() || {};
-          users.push({ id: d.id, email: v.email || "", mobile: v.mobile || "", displayName: v.displayName || "", banned: !!v.banned, role: v.role || "user", leaderboardSuspended: v.leaderboardSuspended === true, subscription: v.subscription || null, lastActive: Math.max(v.lastLoginAt || 0, v.activityAt || 0, v.lastActive || 0, pres[d.id] || 0) });
-        });
-        renderStats(); render();
-      }).catch(function () {
-        ui.toast("Load failed", "Couldn't list users");
-        render();
-      });
-    });
+    try {
+      var r = await api.adminConsole("users", null, q ? { q: q } : null);
+      users = (r && r.users) || [];
+      var st = r.stats || {};
+      document.getElementById("st-total").textContent = st.total != null ? st.total : users.length;
+      document.getElementById("st-banned").textContent = st.banned != null ? st.banned : "—";
+      document.getElementById("st-subs").textContent = st.subscriptions != null ? st.subscriptions : "—";
+      render();
+    } catch (e) {
+      document.getElementById("rows").innerHTML = "";
+      ui.toast("Load failed", e.message || "Couldn't list users");
+    }
   }
   document.getElementById("more-btn").addEventListener("click", function () { visible += 20; render(); });
-  document.getElementById("q").addEventListener("input", function () { filter = this.value; visible = 20; render(); });
-  document.getElementById("reload-btn").addEventListener("click", loadUsers);
+  document.getElementById("q").addEventListener("input", function () {
+    filter = this.value; visible = 20;
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () { loadUsers(filter || ""); }, 350);
+  });
+  document.getElementById("reload-btn").addEventListener("click", function () { loadUsers(filter || ""); });
 
-  /* ---------- presence ---------- */
-  function loadPresence() {
+  /* ---------------- presence ---------------- */
+  async function loadPresence() {
     var list = document.getElementById("presence-list");
-    if (!list || !F) return;
-    F.getDocs(F.query(F.collection(db, "presence"), F.orderBy("at", "desc"), F.limit(50))).then(function (snap) {
-      var now = Date.now(), live = [];
-      snap.forEach(function (d) {
-        var v = d.data() || {};
-        if (now - (v.at || 0) < 180000) live.push(Object.assign({ uid: d.id }, v));
-      });
+    if (!list) return;
+    try {
+      var r = await api.adminConsole("presence");
+      var live = (r.rows || []).filter(function (p) { return p.online; });
       document.getElementById("presence-count").textContent = "(" + live.length + ")";
-      document.getElementById("st-online") && renderStats(live.length);
+      var so = document.getElementById("st-online");
+      if (so) so.textContent = String(live.length);
       document.getElementById("presence-empty").style.display = live.length ? "none" : "block";
       list.innerHTML = "";
       live.forEach(function (p) {
         var row = document.createElement("div");
-        row.className = "row-card";
-        row.style.padding = ".6rem .8rem";
-        row.innerHTML = '<div class="row-head"><span class="live-dot"></span><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:.85rem"></div><div class="mono muted" style="font-size:.65rem"></div></div><span class="mono muted" style="font-size:.62rem"></span><button class="btn btn-ghost btn-sm" data-a="msg">Msg</button></div>';
+        row.className = "row-card"; row.style.padding = ".6rem .8rem";
+        row.innerHTML = '<div class="row-head"><span class="live-dot"></span><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:.85rem"></div><div class="mono muted" style="font-size:.65rem"></div></div><span class="mono muted" style="font-size:.62rem"></span></div>';
         row.children[0].children[1].children[0].textContent = p.name || p.uid;
-        row.children[0].children[1].children[1].textContent = (p.action || "browsing") + " · " + p.page;
+        row.children[0].children[1].children[1].textContent = (p.action || "browsing") + " · " + (p.page || "");
         row.children[0].children[2].textContent = timeAgo(p.at);
-        row.querySelector("[data-a='msg']").addEventListener("click", function () { selectTarget(p.uid, p.name || p.uid); });
         list.appendChild(row);
       });
-    }).catch(function () {});
+    } catch (e) { /* silent */ }
   }
   document.getElementById("presence-reload").addEventListener("click", loadPresence);
 
-  function loadAppUsers() {
+  async function loadAppUsers() {
     var list = document.getElementById("app-user-list");
     if (!list) return;
-    api.appPresence("list").then(function (result) {
+    try {
+      var result = await api.appPresence("list");
       var rows = result && Array.isArray(result.users) ? result.users : [];
       document.getElementById("st-app-users").textContent = String(result.totalCount || rows.length);
-      document.getElementById("st-app-online").textContent = String(result.onlineCount || 0);
       document.getElementById("app-user-count").textContent = "(" + rows.length + ")";
       document.getElementById("app-user-empty").style.display = rows.length ? "none" : "block";
       list.innerHTML = "";
       rows.forEach(function (user) {
         var row = document.createElement("div");
-        row.className = "row-card";
-        row.style.padding = ".6rem .8rem";
-        row.innerHTML = '<div class="row-head"><div style="flex:1;min-width:0"><div class="app-name" style="font-weight:700;font-size:.84rem"></div><div class="app-meta mono muted" style="font-size:.65rem"></div><div class="app-seen mono muted" style="font-size:.62rem"></div></div><span class="app-status chip"></span><button class="btn btn-ghost btn-sm" data-a="msg">Msg</button></div>';
+        row.className = "row-card"; row.style.padding = ".6rem .8rem";
+        row.innerHTML = '<div class="row-head"><div style="flex:1;min-width:0"><div class="app-name" style="font-weight:700;font-size:.84rem"></div><div class="app-meta mono muted" style="font-size:.65rem"></div><div class="app-seen mono muted" style="font-size:.62rem"></div></div><span class="app-status chip"></span></div>';
         row.querySelector(".app-name").textContent = user.displayName || user.email || user.uid;
         row.querySelector(".app-meta").textContent = [user.email, user.mobile, user.platform, user.appVersion ? "v" + user.appVersion : ""].filter(Boolean).join(" · ");
         row.querySelector(".app-seen").textContent = "First seen " + timeAgo(user.firstSeenAt) + " · Last seen " + timeAgo(user.lastSeenAt);
         var status = row.querySelector(".app-status");
         status.textContent = user.online ? "online" : "last seen";
         if (user.online) status.classList.add("on");
-        row.querySelector("[data-a='msg']").addEventListener("click", function () {
-          selectTarget(user.uid, user.displayName || user.email || user.uid);
-          document.getElementById("msg-text").focus();
-        });
         list.appendChild(row);
       });
-    }).catch(function (error) {
+    } catch (error) {
       document.getElementById("app-user-count").textContent = "";
-      list.innerHTML = '<div class="muted" style="font-size:.78rem">Could not load app activity: ' + ui.esc(error.message || "request failed") + "</div>";
-    });
+      list.innerHTML = '<div class="muted" style="font-size:.78rem">Could not load app activity: ' + esc(error.message || "request failed") + "</div>";
+    }
   }
   document.getElementById("app-user-reload").addEventListener("click", loadAppUsers);
 
-  /* ---------- push a notification to the app ---------- */
+  /* ---------------- push notification ---------------- */
   function pushAudience() {
     var value = document.getElementById("push-audience").value;
-    var target = document.getElementById("push-target");
-    target.style.display = (value === "all" || value === "premium") ? "none" : "block";
-    target.placeholder = value === "user" ? "UID (from App users list)" : value === "batch" ? "Batch / course id" : "Role — admin, user, partner";
+    var tgt = document.getElementById("push-target");
+    tgt.style.display = (value === "all" || value === "premium") ? "none" : "block";
+    tgt.placeholder = value === "user" ? "UID (from App users list)" : value === "batch" ? "Batch / course id" : "Role — admin, user, partner";
   }
   document.getElementById("push-audience").addEventListener("change", pushAudience);
   pushAudience();
-  /* AI-drafted notification handed over from AI Studio → AI Notify. */
   try {
     var aiDraft = JSON.parse(localStorage.getItem("sk_ai_notify_draft") || "null");
     if (aiDraft && aiDraft.title) {
@@ -621,37 +901,34 @@
   document.getElementById("push-kind").addEventListener("change", function () {
     var isCall = this.value === "call";
     document.getElementById("push-callid").style.display = isCall ? "block" : "none";
-    if (isCall) {
-      document.getElementById("push-audience").value = "user";
-      pushAudience();
-    }
+    if (isCall) { document.getElementById("push-audience").value = "user"; pushAudience(); }
   });
   document.getElementById("push-send").addEventListener("click", async function () {
     var button = this;
     var title = document.getElementById("push-title").value.trim();
     var body = document.getElementById("push-body").value.trim();
     var audience = document.getElementById("push-audience").value;
-    var target = document.getElementById("push-target").value.trim();
+    var tgt = document.getElementById("push-target").value.trim();
     var status = document.getElementById("push-status");
     var kind = document.getElementById("push-kind").value || "general";
     var callId = document.getElementById("push-callid").value.trim();
     if (!title) return ui.toast("Empty", "Add a title first");
-    if (audience !== "all" && audience !== "premium" && !target) return ui.toast("Missing target", "Add a UID, batch or role");
+    if (audience !== "all" && audience !== "premium" && !tgt) return ui.toast("Missing target", "Add a UID, batch or role");
     if (kind === "call") {
       if (audience !== "user") return ui.toast("Call kind", "Call notifications go to one user UID");
       if (!callId) return ui.toast("Call kind", "Add the Call ID from the ringing call");
     }
     var payload = { title: title, body: body, kind: kind === "super" ? "super" : kind, super: document.getElementById("push-super").checked || kind === "super", audience: audience };
     if (kind === "call") payload.data = { call: "true", type: "call", callId: callId, from: "admin", fromName: title, video: "true" };
-    if (audience === "user") payload.uid = target;
-    if (audience === "batch") payload.batchId = target;
-    if (audience === "role") payload.role = target;
+    if (audience === "user") payload.uid = tgt;
+    if (audience === "batch") payload.batchId = tgt;
+    if (audience === "role") payload.role = tgt;
     button.disabled = true;
     status.textContent = "Sending…";
     try {
       var headers = await adminHeaders();
       var result = await SK.api.request("POST", "/api/notifications/send", { headers: headers, body: payload, timeout: 30000 });
-      status.textContent = result && result.immediate ? "Sent. " + JSON.stringify(result.result || result.push || {}) : "Queued.";
+      status.textContent = result && result.immediate ? "Sent." : "Queued.";
       ui.toast("Notification sent", audience === "all" ? "FCM topic: all" : title);
       document.getElementById("push-title").value = "";
       document.getElementById("push-body").value = "";
@@ -662,49 +939,44 @@
     button.disabled = false;
   });
 
-  /* ---------- message a user: general vs force ---------- */
+  /* ---------------- message a user ---------------- */
   function selectTarget(uid, name) {
     target = { uid: uid, name: name };
     document.getElementById("msg-target").textContent = "→ " + name;
-    document.getElementById("msg-general").disabled = false;
-    document.getElementById("msg-force").disabled = false;
+    document.getElementById("msg-general").disabled = !can("comms.notify");
+    document.getElementById("msg-force").disabled = !can("comms.force");
+    document.getElementById("force-end").style.display = "none";
+    document.getElementById("force-allow").style.display = "none";
+  }
+  async function loadMsgTargets() {
+    try {
+      var r = await api.adminConsole("users", null, null);
+      users = (r && r.users) || users;
+    } catch (e) { /* users already loaded */ }
   }
   document.getElementById("msg-q").addEventListener("input", function () {
     var t = this.value, box = document.getElementById("msg-results");
     if (t.trim().length < 2) { box.innerHTML = ""; return; }
-    fb.searchUsers(t, 8).then(function (rows) {
-      box.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.75rem">No users found.</div>';
-      rows.forEach(function (r) {
-        var b = document.createElement("button");
-        b.className = "btn btn-ghost btn-sm"; b.style.justifyContent = "flex-start"; b.textContent = (r.name || r.uid).slice(0, 34);
-        b.addEventListener("click", function () { selectTarget(r.uid, r.name); box.innerHTML = ""; document.getElementById("msg-q").value = ""; });
-        box.appendChild(b);
-      });
-    }).catch(function () {});
+    var needle = t.toLowerCase();
+    var hits = users.filter(function (u) { return ((u.displayName || "") + " " + (u.email || "") + " " + (u.id || "")).toLowerCase().indexOf(needle) >= 0; }).slice(0, 8);
+    box.innerHTML = hits.length ? "" : '<div class="muted" style="font-size:.75rem">No users found.</div>';
+    hits.forEach(function (r) {
+      var b = document.createElement("button");
+      b.className = "btn btn-ghost btn-sm"; b.style.justifyContent = "flex-start";
+      b.textContent = (r.displayName || r.email || r.id).slice(0, 34);
+      b.addEventListener("click", function () { selectTarget(r.id, r.displayName || r.email || r.id); box.innerHTML = ""; document.getElementById("msg-q").value = ""; });
+      box.appendChild(b);
+    });
   });
-  document.getElementById("msg-general").addEventListener("click", function () {
+  document.getElementById("msg-general").addEventListener("click", async function () {
     if (!target) return;
     var text = document.getElementById("msg-text").value.trim();
     if (!text) return ui.toast("Empty", "Type a message first");
-    var mid = Date.now() + "_" + Math.random().toString(36).slice(2, 8);
-    var tid = fb.threadId(me.uid, target.uid);
-    /* General = notify + open a replyable thread, so the user can hit Reply. */
-    F.setDoc(F.doc(db, "users", target.uid, "inbox", mid), {
-      from: me.uid, fromName: "Admin", authorRole: "admin", text: text.slice(0, 500), at: Date.now(), read: false, kind: "general", thread: tid
-    }).then(function () {
-      return F.setDoc(F.doc(db, "threads", tid, "messages", mid), {
-        from: me.uid, name: "Admin", authorRole: "admin", text: text.slice(0, 1000), at: Date.now()
-      });
-    }).then(function () {
-      return F.setDoc(F.doc(db, "threads", tid), {
-        id: tid, lastText: text.slice(0, 80), lastAt: Date.now(), lastBy: me.uid, lastRole: "admin"
-      }, { merge: true });
-    }).then(function () {
-      ui.toast("Sent", "General message + reply thread delivered to " + target.name);
-      document.getElementById("msg-text").value = "";
-    }).catch(function () { ui.toast("Failed", "Write denied"); });
+    this.disabled = true;
+    var ok = await post("user.message", { uid: target.uid, text: text }, "Sent", "General message + reply thread delivered to " + target.name);
+    if (ok) document.getElementById("msg-text").value = "";
+    this.disabled = !can("comms.notify");
   });
-  /* force poll builder */
   function forcePollInput() {
     var q = document.getElementById("force-poll-q").value.trim();
     var opts = [];
@@ -713,11 +985,7 @@
       if (t) opts.push(t.slice(0, 80));
     });
     if (!q || opts.length < 2) return null;
-    return {
-      question: q.slice(0, 140),
-      options: opts.slice(0, 6).map(function (t, i) { return { id: "o" + i, text: t }; }),
-      endsAt: 0
-    };
+    return { question: q.slice(0, 140), options: opts.slice(0, 6).map(function (t, i) { return { id: "o" + i, text: t }; }), endsAt: 0 };
   }
   function resetForcePoll() {
     document.getElementById("force-poll-q").value = "";
@@ -741,81 +1009,75 @@
     host.appendChild(i); i.focus();
   });
   document.getElementById("force-poll-clear").addEventListener("click", resetForcePoll);
-
-  document.getElementById("msg-force").addEventListener("click", function () {
+  document.getElementById("msg-force").addEventListener("click", async function () {
     if (!target) return;
     var text = document.getElementById("msg-text").value.trim();
     var poll = document.getElementById("force-poll-builder").style.display === "block" ? forcePollInput() : null;
     if (!text && !poll) return ui.toast("Empty", "Type a message or add a poll first");
-    startForce(text, poll);
-  });
-  function startForce(text, poll) {
-    var doc = {
-      title: document.getElementById("force-title").value.trim().slice(0, 120) || "A message for you",
-      text: text.slice(0, 1000), from: me.uid, fromName: "Admin", adminAt: Date.now(),
-      createdAt: Date.now(), expiresAt: 0, maxViews: 0,
-      views: 0, active: true, allowLeave: false, manualRelease: true, sentAt: Date.now()
-    };
-    if (poll) doc.poll = poll;
-    F.setDoc(F.doc(db, "forceMsgs", target.uid), doc).then(function () {
-      ui.toast("Force message live", target.name + " stays locked until you release it" + (poll ? " · poll included" : ""));
+    var ok = await post("user.force", {
+      uid: target.uid, text: text, title: document.getElementById("force-title").value.trim(),
+      poll: poll || undefined
+    }, "Force message live", target.name + " stays locked until you release it" + (poll ? " · poll included" : ""));
+    if (ok) {
       document.getElementById("force-end").style.display = "";
       document.getElementById("force-allow").style.display = "";
       document.getElementById("msg-text").value = "";
       document.getElementById("force-title").value = "";
       resetForcePoll();
       loadForceList();
-    }).catch(function () { ui.toast("Failed", "Write denied"); });
-  }
-  function stopForce(clearOnly) {
+    }
+  });
+  document.getElementById("force-end").addEventListener("click", function () {
     if (!target) return;
-    var p = clearOnly
-      ? F.setDoc(F.doc(db, "forceMsgs", target.uid), { active: false, allowLeave: true, releasedAt: Date.now() }, { merge: true })
-      : F.deleteDoc(F.doc(db, "forceMsgs", target.uid));
-    p.then(function () {
+    post("force.delete", { uid: target.uid }, "Ended", "User can leave now", function () {
       document.getElementById("force-end").style.display = "none";
       document.getElementById("force-allow").style.display = "none";
-      ui.toast(clearOnly ? "Released" : "Ended", "User can leave now");
-    }).catch(function () { ui.toast("Failed", "Write denied"); });
-  }
-  document.getElementById("force-end").addEventListener("click", function () { stopForce(false); });
+      loadForceList();
+    });
+  });
   document.getElementById("force-allow").addEventListener("click", function () {
     if (!target) return;
-    F.setDoc(F.doc(db, "forceMsgs", target.uid), { allowLeave: true, active: false, releasedAt: Date.now() }, { merge: true }).then(function () {
+    post("force.release", { uid: target.uid }, "Allowed", "User may leave the force page", function () {
       document.getElementById("force-end").style.display = "none";
       document.getElementById("force-allow").style.display = "none";
-      ui.toast("Allowed", "User may leave the force page");
-    }).catch(function () { ui.toast("Failed", "Write denied"); });
+      loadForceList();
+    });
   });
 
-  /* ---------- active force messages ---------- */
+  /* ---------------- force list ---------------- */
   async function loadForceList() {
     var host = document.getElementById("force-list");
     if (!host) return;
-    var rows = await fb.forceList(100).catch(function () { return []; });
-    renderForceList(rows);
+    try {
+      var r = await api.adminConsole("force");
+      renderForceList(r.rows || []);
+    } catch (e) {
+      host.innerHTML = '<div class="muted" style="font-size:.78rem">Could not load active messages. Check admin access and retry.</div>';
+    }
+  }
+  function forceActive(f) {
+    return f.active === true && !((Number(f.expiresAt) || 0) > 0 && Number(f.expiresAt) < Date.now());
   }
   function renderForceList(rows) {
     var host = document.getElementById("force-list");
     if (!host) return;
     rows.sort(function (a, b) {
-      var aa = fb.forceActive(a) ? 1 : 0, bb = fb.forceActive(b) ? 1 : 0;
+      var aa = forceActive(a) ? 1 : 0, bb = forceActive(b) ? 1 : 0;
       if (aa !== bb) return bb - aa;
       return (Number(b.adminAt) || 0) - (Number(a.adminAt) || 0);
     });
-    var live = rows.filter(function (f) { return fb.forceActive(f); });
+    var live = rows.filter(forceActive);
     document.getElementById("force-live-count").textContent = live.length ? "· " + live.length + " locked" : "· none locked";
     if (!rows.length) {
       host.innerHTML = '<div class="muted" style="font-size:.78rem">No force messages yet. Pick a learner above and send one.</div>';
       return;
     }
     host.innerHTML = "";
-    rows.filter(function (f) { return fb.forceActive(f); }).concat(rows.filter(function (f) { return !fb.forceActive(f); }).slice(0, 20)).forEach(function (f) {
-      var active = fb.forceActive(f);
-      var poll = fb.forcePollOf(f);
+    rows.filter(forceActive).concat(rows.filter(function (f) { return !forceActive(f); }).slice(0, 20)).forEach(function (f) {
+      var active = forceActive(f);
+      var poll = f.poll;
       var card = document.createElement("div");
-      card.className = "post-card";
-      card.style.padding = ".7rem .8rem";
+      card.className = "post-card"; card.style.padding = ".7rem .8rem";
       card.innerHTML =
         '<div class="post-head" style="gap:.55rem">' +
           '<div class="post-ava admin" style="width:2rem;height:2rem;font-size:.75rem">A</div>' +
@@ -830,7 +1092,7 @@
         '<div class="post-actions" style="margin-top:.55rem">' +
           (active ? '<button class="post-act" data-fa="release">Release</button>' : '') +
           '<button class="post-act" data-fa="delete" style="color:var(--danger)">Delete</button>' +
-        '</div>';
+        "</div>";
       card.querySelector(".nm").textContent = f.name || f.uid;
       card.querySelector(".post-time").textContent = f.email ? f.email + " · sent " + timeAgo(f.adminAt || f.createdAt) + " ago" : "Sent " + timeAgo(f.adminAt || f.createdAt) + " ago";
       card.querySelector("[data-viewed]").textContent = f.lastViewedAt ? "Last opened " + timeAgo(f.lastViewedAt) + " ago" : "Not opened yet";
@@ -838,93 +1100,76 @@
       card.querySelector(".post-body").textContent = f.text || (poll ? "(poll only)" : "");
       var rel = card.querySelector('[data-fa="release"]');
       if (rel) rel.addEventListener("click", function () {
-        F.setDoc(F.doc(db, "forceMsgs", f.uid), { active: false, allowLeave: true, releasedAt: Date.now() }, { merge: true })
-          .then(function () { ui.toast("Released", f.name + " can leave now"); loadForceList(); })
-          .catch(function () { ui.toast("Failed", "Write denied"); });
+        post("force.release", { uid: f.uid }, "Released", (f.name || f.uid) + " can leave now", loadForceList);
       });
       card.querySelector('[data-fa="delete"]').addEventListener("click", function () {
         if (!confirm("Delete this force message for " + (f.name || f.uid) + "?")) return;
-        F.deleteDoc(F.doc(db, "forceMsgs", f.uid))
-          .then(function () { ui.toast("Deleted", "Force message removed"); loadForceList(); })
-          .catch(function () { ui.toast("Failed", "Write denied"); });
+        post("force.delete", { uid: f.uid }, "Deleted", "Force message removed", loadForceList);
       });
-      if (poll) renderForcePollAdmin(card.querySelector("[data-fpoll]"), f.uid, poll);
+      if (poll) renderForcePollAdmin(card.querySelector("[data-fpoll]"), f, poll);
       host.appendChild(card);
     });
   }
-  function renderForcePollAdmin(host, uid, poll) {
-    host.innerHTML = '<div class="poll-meta">POLL · ' + ui.esc(poll.question) + '</div><div data-r style="display:grid;gap:.25rem"><span class="muted" style="font-size:.72rem">Loading answers…</span></div>';
-    fb.forcePollResults(uid).then(function (res) {
-      var total = res.total || 0;
-      var box = host.querySelector("[data-r]");
-      box.innerHTML = "";
-      poll.options.forEach(function (o) {
-        var n = (res.counts && res.counts[o.id]) || 0;
-        var pct = total ? Math.round(n / total * 100) : 0;
-        var row = document.createElement("div");
-        row.className = "poll-opt";
-        row.style.cursor = "default";
-        row.style.padding = ".35rem .55rem";
-        row.innerHTML = '<span class="fill" style="width:' + pct + '%"></span><span class="lbl" style="font-size:.74rem"><span></span><span></span></span>';
-        row.querySelector(".lbl span").textContent = o.text;
-        row.querySelector(".lbl span:last-child").textContent = n + " · " + pct + "%";
-        box.appendChild(row);
-      });
-      if (!total) box.innerHTML = '<span class="muted" style="font-size:.72rem">No answers yet.</span>';
-    }).catch(function () {});
+  function renderForcePollAdmin(host, f, poll) {
+    host.innerHTML = '<div class="poll-meta">POLL · ' + esc(poll.question) + '</div><div data-r style="display:grid;gap:.25rem"></div>';
+    var counts = f.pollVotes || {}, total = f.pollTotal || 0;
+    var box = host.querySelector("[data-r]");
+    box.innerHTML = "";
+    (poll.options || []).forEach(function (o) {
+      var n = counts[o.id] || 0;
+      var pct = total ? Math.round(n / total * 100) : 0;
+      var row = document.createElement("div");
+      row.className = "poll-opt"; row.style.cursor = "default"; row.style.padding = ".35rem .55rem";
+      row.innerHTML = '<span class="fill" style="width:' + pct + '%"></span><span class="lbl" style="font-size:.74rem"><span></span><span></span></span>';
+      row.querySelector(".lbl span").textContent = o.text;
+      row.querySelector(".lbl span:last-child").textContent = n + " · " + pct + "%";
+      box.appendChild(row);
+    });
+    if (!total) box.innerHTML = '<span class="muted" style="font-size:.72rem">No answers yet.</span>';
   }
   document.getElementById("force-list-reload").addEventListener("click", loadForceList);
   window.addEventListener("pagehide", function () {
-    if (forceUnsubscribe) forceUnsubscribe();
     if (presenceTimer) clearInterval(presenceTimer);
-    if (appPresenceTimer) clearInterval(appPresenceTimer);
+    if (appTimer) clearInterval(appTimer);
   });
 
-  /* ---------- announcements ---------- */
+  /* ---------------- announcements ---------------- */
   function resetAnnForm() {
-    editingId = null;
-    document.getElementById("ann-title").value = "";
-    document.getElementById("ann-body").value = "";
-    document.getElementById("ann-link").value = "";
-    document.getElementById("ann-image").value = "";
-    document.getElementById("ann-video").value = "";
+    editingAnn = null;
+    ["ann-title", "ann-body", "ann-link", "ann-image", "ann-video"].forEach(function (id) { document.getElementById(id).value = ""; });
     document.getElementById("ann-send").textContent = "Publish to home";
     document.getElementById("ann-cancel").style.display = "none";
   }
   document.getElementById("ann-cancel").addEventListener("click", resetAnnForm);
-  document.getElementById("ann-send").addEventListener("click", function () {
+  document.getElementById("ann-send").addEventListener("click", async function () {
     var title = document.getElementById("ann-title").value.trim();
     var body = document.getElementById("ann-body").value.trim();
-    var link = document.getElementById("ann-link").value.trim();
-    var image = document.getElementById("ann-image").value.trim();
-    var videoUrl = document.getElementById("ann-video").value.trim();
     if (!title || !body) return ui.toast("Missing fields", "Title and message required");
-    var p;
-    if (editingId) {
-      p = F.setDoc(F.doc(db, "announcements", editingId), { title: title, body: body, link: link || "", image: image || "", videoUrl: videoUrl || "", updatedAt: Date.now() }, { merge: true });
-    } else {
-      p = F.setDoc(F.doc(db, "announcements", Date.now().toString()), { title: title, body: body, link: link || "", image: image || "", videoUrl: videoUrl || "", createdAt: Date.now(), active: true });
-    }
-    p.then(function () { ui.toast("Published", "Live on home screen"); resetAnnForm(); loadAnns(); })
-      .catch(function () { ui.toast("Failed", "Write denied"); });
+    var ok = await post("announcement.save", {
+      id: editingAnn || undefined, title: title, body: body,
+      link: document.getElementById("ann-link").value.trim(),
+      image: document.getElementById("ann-image").value.trim(),
+      videoUrl: document.getElementById("ann-video").value.trim()
+    }, "Published", "Live on home screen");
+    if (ok) { resetAnnForm(); loadAnns(); }
   });
-  function loadAnns() {
+  async function loadAnns() {
     var list = document.getElementById("ann-list");
     if (!list) return;
     list.innerHTML = '<div class="muted" style="font-size:.75rem">Loading…</div>';
-    F.getDocs(F.query(F.collection(db, "announcements"), F.orderBy("createdAt", "desc"), F.limit(8))).then(function (snap) {
-      list.innerHTML = snap.empty ? '<div class="muted" style="font-size:.75rem">None yet — publish one above.</div>' : "";
-      snap.forEach(function (d) {
-        var a = Object.assign({ id: d.id }, d.data() || {});
+    try {
+      var r = await api.adminConsole("announcements");
+      var rows = r.announcements || [];
+      list.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.75rem">None yet — publish one above.</div>';
+      rows.forEach(function (a) {
         var el = document.createElement("div");
-        el.className = "row-card";
-        el.style.padding = ".6rem .8rem";
+        el.className = "row-card"; el.style.padding = ".6rem .8rem";
         el.innerHTML = '<div style="font-weight:700;font-size:.85rem"></div><div class="muted" style="font-size:.78rem;white-space:pre-wrap"></div>' +
           '<div class="act-bar"><button class="btn btn-ghost btn-sm" data-a="edit">Edit</button><button class="btn btn-ghost btn-sm" data-a="del">Delete</button></div>';
         el.querySelector("div").textContent = a.title || "(no title)";
         el.querySelectorAll("div")[1].textContent = (a.body || "") + (a.link ? " → " + a.link : "") + (a.image ? " · 🖼" : "") + (a.videoUrl ? " · 🎬" : "");
         el.querySelector("[data-a='edit']").addEventListener("click", function () {
-          editingId = a.id;
+          editingAnn = a.id;
           document.getElementById("ann-title").value = a.title || "";
           document.getElementById("ann-body").value = a.body || "";
           document.getElementById("ann-link").value = a.link || "";
@@ -936,15 +1181,927 @@
         });
         el.querySelector("[data-a='del']").addEventListener("click", function () {
           if (!confirm("Delete this announcement?")) return;
-          F.deleteDoc(F.doc(db, "announcements", a.id)).then(function () { ui.toast("Deleted", "Removed from home"); loadAnns(); })
-            .catch(function () { ui.toast("Failed", "Delete denied"); });
+          post("announcement.delete", { id: a.id }, "Deleted", "Removed from home", loadAnns);
         });
         list.appendChild(el);
       });
-    }).catch(function () { list.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load.</div>'; });
+    } catch (e) { list.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load.</div>'; }
   }
 
-  /* ---------- custom course content ---------- */
+  /* ---------------- notices ---------------- */
+  async function loadNotices() {
+    var host = document.getElementById("nt-list");
+    if (!host) return;
+    host.innerHTML = '<div class="muted" style="font-size:.75rem">Loading…</div>';
+    try {
+      var r = await api.adminConsole("notices");
+      var list = r.notices || [];
+      host.innerHTML = list.length ? "" : '<div class="muted" style="font-size:.75rem">No notices yet.</div>';
+      list.forEach(function (n) {
+        var row = document.createElement("div");
+        row.className = "row-card"; row.style.padding = ".55rem .75rem";
+        var meta = [n.audience === "user" ? "user " + String(n.uid || "").slice(0, 14) : "everyone",
+          n.maxViews ? n.maxViews + " views" : "unlimited views",
+          n.expiresAt ? "ends " + new Date(n.expiresAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "no timer"].join(" · ");
+        row.innerHTML = '<div class="row-head" style="justify-content:space-between"><b style="font-size:.82rem"></b>' +
+          '<button class="btn btn-ghost btn-sm" data-a="toggle">' + (n.active === false ? "Activate" : "Deactivate") + "</button></div>" +
+          '<div class="muted" style="font-size:.78rem;white-space:pre-wrap"></div><div class="mono muted" style="font-size:.62rem;margin-top:.2rem"></div>';
+        row.querySelector("b").textContent = n.title || "Notice";
+        row.querySelectorAll("div")[1].textContent = n.body || "";
+        row.querySelectorAll("div")[2].textContent = meta + " · " + timeAgo(n.createdAt);
+        row.querySelector("[data-a='toggle']").addEventListener("click", function () {
+          post("notice.toggle", { id: n.id, active: n.active === false }, "Updated", "Notice visibility changed", loadNotices);
+        });
+        host.appendChild(row);
+      });
+    } catch (e) { host.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load notices.</div>'; }
+  }
+  document.getElementById("nt-add").addEventListener("click", async function () {
+    var title = document.getElementById("nt-title").value.trim(), body = document.getElementById("nt-body").value.trim();
+    if (!title || !body) return ui.toast("Missing fields", "Add a title and message");
+    var uid = document.getElementById("nt-uid").value.trim();
+    var hours = Math.max(0, Math.min(8760, Number(document.getElementById("nt-hours").value) || 0));
+    var views = Math.max(0, Math.min(999, Number(document.getElementById("nt-views").value) || 0));
+    var ok = await post("notice.create", {
+      title: title, body: body,
+      image: document.getElementById("nt-image").value.trim(),
+      videoUrl: document.getElementById("nt-video").value.trim(),
+      audience: uid ? "user" : "all", uid: uid,
+      expiresAt: hours ? Date.now() + hours * 3600000 : 0, maxViews: views
+    }, "Published ✓", uid ? "Sent to one user" : "Sent to everyone");
+    if (ok) {
+      ["nt-title", "nt-body", "nt-uid", "nt-image", "nt-video"].forEach(function (id) { document.getElementById(id).value = ""; });
+      loadNotices();
+    }
+  });
+  document.getElementById("nt-reload").addEventListener("click", loadNotices);
+
+  /* ---------------- moderation ---------------- */
+  async function loadMod() {
+    var rlist = document.getElementById("report-list"), mlist = document.getElementById("mod-list");
+    if (!rlist || !mlist) return;
+    try {
+      var r = await api.adminConsole("moderation");
+      var reps = r.reports || [], posts = r.posts || [];
+      document.getElementById("mod-count").textContent = "(" + reps.length + " reports)";
+      rlist.innerHTML = reps.length ? "" : '<div class="muted" style="font-size:.78rem">No reports</div>';
+      reps.forEach(function (rep) {
+        var row = document.createElement("div");
+        row.className = "row-card"; row.style.padding = ".55rem .75rem";
+        row.innerHTML = '<div class="row-head"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:.8rem"></div><div class="mono muted" style="font-size:.62rem"></div></div><button class="btn btn-primary btn-sm" data-a="reply">Reply</button><button class="btn btn-ghost btn-sm" data-a="del">Del post</button><button class="btn btn-ghost btn-sm" data-a="dis">Dismiss</button></div>';
+        row.querySelector("div div").textContent = rep.reason || "Reported";
+        row.querySelector("div div + div").textContent = "post " + String(rep.postId || "").slice(0, 14) + "… · " + timeAgo(rep.at);
+        row.querySelector("[data-a='reply']").addEventListener("click", function () {
+          var text = prompt("Reply to " + (rep.by || "this user") + " — it lands in their inbox:");
+          if (!text || !text.trim()) return;
+          post("report.reply", { id: rep.id, text: text.trim() }, "Reply sent ✓", "It's in their inbox and notification bell", loadMod);
+        });
+        row.querySelector("[data-a='del']").addEventListener("click", function () {
+          if (!confirm("Delete the reported post?")) return;
+          post("post.delete", { postId: rep.postId, reportId: rep.id }, "Deleted", "Post + report removed", loadMod);
+        });
+        row.querySelector("[data-a='dis']").addEventListener("click", function () {
+          post("report.dismiss", { id: rep.id }, "Dismissed", "Report closed", loadMod);
+        });
+        rlist.appendChild(row);
+      });
+      mlist.innerHTML = posts.length ? "" : '<div class="muted" style="font-size:.78rem">No posts yet.</div>';
+      posts.forEach(function (p) {
+        var row = document.createElement("div");
+        row.className = "row-card"; row.style.padding = ".55rem .75rem";
+        row.innerHTML = '<div class="row-head"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:.8rem"></div><div class="mono muted" style="font-size:.62rem"></div></div><button class="btn btn-ghost btn-sm">Delete</button></div>';
+        row.querySelector("div div").textContent = p.title || "(no title)";
+        row.querySelector("div div + div").textContent = (p.authorName || "?") + " · " + (p.likeCount || 0) + " likes · " + timeAgo(p.at);
+        row.querySelector("button").addEventListener("click", function () {
+          if (!confirm("Delete this post?")) return;
+          post("post.delete", { postId: p.id }, "Deleted", "Post removed", loadMod);
+        });
+        mlist.appendChild(row);
+      });
+    } catch (e) {
+      rlist.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn\'t load reports.</div>';
+      mlist.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn\'t load posts.</div>';
+    }
+  }
+  document.getElementById("mod-reload").addEventListener("click", loadMod);
+
+  /* ---------------- contact inbox ---------------- */
+  async function loadInbox() {
+    var list = document.getElementById("inbox-list");
+    if (!list) return;
+    try {
+      var r = await api.adminConsole("contacts");
+      var items = r.messages || [];
+      document.getElementById("inbox-count").textContent = "(" + items.filter(function (m) { return m.status !== "resolved"; }).length + " open)";
+      list.innerHTML = items.length ? "" : '<div class="muted" style="font-size:.78rem">Inbox zero.</div>';
+      items.forEach(function (m) {
+        var el = document.createElement("div");
+        el.className = "row-card"; el.style.padding = ".55rem .75rem";
+        el.style.opacity = m.status === "resolved" ? ".55" : "1";
+        el.innerHTML = '<div style="font-weight:700;font-size:.82rem"></div><div class="muted" style="font-size:.78rem;white-space:pre-wrap"></div>' +
+          '<div class="act-bar">' +
+          (m.uid ? '<button class="btn btn-secondary btn-sm" data-a="reply">Reply in Messages</button>' : "") +
+          (!m.uid && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(m.email || "")) ? '<a class="btn btn-secondary btn-sm" data-a="email">Reply by email</a>' : "") +
+          (m.status !== "resolved" ? '<button class="btn btn-ghost btn-sm" data-a="ok">Resolve</button>' : "") +
+          '<button class="btn btn-ghost btn-sm" data-a="del">Delete</button></div>';
+        el.querySelector("div").textContent = m.subject || "(no subject)";
+        el.querySelectorAll("div")[1].textContent = (m.name || "User") + (m.email ? " · " + m.email : "") + " — " + (m.message || "");
+        var reply = el.querySelector("[data-a='reply']");
+        if (reply) reply.addEventListener("click", function () {
+          reply.disabled = true;
+          var composer = document.createElement("div");
+          composer.style.cssText = "display:flex;gap:.45rem;align-items:flex-end;margin-top:.6rem";
+          composer.innerHTML = '<textarea class="input" rows="2" maxlength="1000" aria-label="Reply message" placeholder="Write a reply…" style="font-size:.82rem;resize:vertical;flex:1"></textarea>' +
+            '<button class="btn btn-primary btn-sm" data-a="send">Send</button>' +
+            '<button class="btn btn-ghost btn-sm" data-a="cancel">Cancel</button>';
+          el.appendChild(composer);
+          var input = composer.querySelector("textarea");
+          input.focus();
+          composer.querySelector("[data-a='cancel']").addEventListener("click", function () {
+            composer.remove(); reply.disabled = false;
+          });
+          composer.querySelector("[data-a='send']").addEventListener("click", async function () {
+            var text = input.value.trim(), send = composer.querySelector("[data-a='send']");
+            if (!text) { input.focus(); return; }
+            send.disabled = true;
+            var ok = await post("contact.reply", { id: m.id, text: text }, "Reply sent", "The user can continue the conversation in Messages.");
+            if (ok) loadInbox();
+            else { send.disabled = false; }
+          });
+        });
+        var emailReply = el.querySelector("[data-a='email']");
+        if (emailReply) {
+          emailReply.href = "mailto:" + encodeURIComponent(String(m.email)) +
+            "?subject=" + encodeURIComponent("Re: " + String(m.subject || "Your StudiKitEZ message"));
+        }
+        var okBtn = el.querySelector("[data-a='ok']");
+        if (okBtn) okBtn.addEventListener("click", function () {
+          post("contact.resolve", { id: m.id }, "Resolved", "Marked as handled", loadInbox);
+        });
+        el.querySelector("[data-a='del']").addEventListener("click", function () {
+          if (!confirm("Delete?")) return;
+          post("contact.delete", { id: m.id }, "Deleted", "Message removed", loadInbox);
+        });
+        list.appendChild(el);
+      });
+    } catch (e) { list.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn\'t load.</div>'; }
+  }
+  document.getElementById("inbox-reload").addEventListener("click", loadInbox);
+
+  /* ---------------- lecture feedback ---------------- */
+  async function loadFeedback() {
+    var list = document.getElementById("fb-list");
+    if (!list) return;
+    list.innerHTML = '<div class="muted" style="font-size:.78rem">Loading feedback…</div>';
+    try {
+      var result = await api.contentFeedback("list");
+      var rows = result && Array.isArray(result.feedback) ? result.feedback : [];
+      document.getElementById("fb-count").textContent = "(" + rows.length + ")";
+      list.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.78rem">No lesson feedback has been submitted yet.</div>';
+      rows.forEach(function (f) {
+        var el = document.createElement("div");
+        el.className = "row-card"; el.style.padding = ".55rem .75rem";
+        el.innerHTML = '<div class="row-head"><div style="flex:1;min-width:0"><div class="fb-title" style="font-weight:700;font-size:.8rem"></div><div class="fb-meta mono muted" style="font-size:.62rem"></div></div><button class="btn btn-ghost btn-sm">Delete</button></div>' +
+          '<div class="stars" style="margin-top:.3rem;pointer-events:none">' + [1, 2, 3, 4, 5].map(function (i) { return '<span class="star' + (i <= (f.rating || 0) ? " on" : "") + '" style="font-size:.95rem">*</span>'; }).join("") + "</div>" +
+          '<div class="fb-comment muted" style="font-size:.78rem;margin-top:.3rem;white-space:pre-wrap"></div>';
+        el.querySelector(".fb-title").textContent = f.title || ("Content " + (f.contentId || "unknown"));
+        el.querySelector(".fb-meta").textContent = [
+          f.name || "Learner",
+          "batch " + (f.courseId || "—"),
+          "content " + (f.contentId || "—"),
+          timeAgo(f.at)
+        ].join(" · ");
+        el.querySelector(".fb-comment").textContent = f.comment || [f.improve, f.add].filter(Boolean).join(" · ") || "No written feedback";
+        el.querySelector("button").addEventListener("click", async function () {
+          if (!confirm("Delete this feedback?")) return;
+          try {
+            await api.contentFeedback("delete", { id: f.id });
+            ui.toast("Feedback deleted", "");
+            loadFeedback();
+          } catch (e) { ui.toast("Failed", e.message || "Could not delete feedback"); }
+        });
+        list.appendChild(el);
+      });
+    } catch (e) {
+      document.getElementById("fb-count").textContent = "";
+      list.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn’t load feedback: ' + esc(e.message || "request failed") + '</div>';
+    }
+  }
+  document.getElementById("fb-reload").addEventListener("click", loadFeedback);
+
+  /* ---------------- support conversations ---------------- */
+  async function loadSupport() {
+    var host = document.getElementById("sup-list");
+    if (!host) return;
+    host.innerHTML = '<div class="muted" style="font-size:.78rem">Loading…</div>';
+    try {
+      var r = await api.adminSupport();
+      var rows = r.rows || [];
+      document.getElementById("sup-count").textContent = "(" + rows.filter(function (x) { return x.status !== "closed"; }).length + " open)";
+      host.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.78rem">No support conversations yet.</div>';
+      rows.forEach(function (s) {
+        var el = document.createElement("div");
+        el.className = "row-card"; el.style.padding = ".6rem .8rem";
+        el.innerHTML =
+          '<div class="row-head" style="justify-content:space-between"><div style="min-width:0;flex:1"><b style="font-size:.84rem"></b><div class="mono muted" style="font-size:.62rem"></div></div>' +
+          '<span class="chip ' + (s.status === "open" ? "warm" : "on") + '"></span></div>' +
+          '<div class="muted" data-a="tags" style="font-size:.78rem;margin-top:.25rem"></div>' +
+          '<div data-a="summary" style="font-size:.78rem;margin-top:.4rem;white-space:pre-line;color:var(--ink)"></div>' +
+          '<div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem">' +
+            '<button class="btn btn-primary btn-sm" data-a="reply">Reply</button>' +
+            '<select class="input" data-a="status" style="min-height:34px;font-size:.75rem;padding:.2rem .4rem">' +
+              '<option value="open"' + (s.status === "open" ? " selected" : "") + '>open</option>' +
+              '<option value="pending"' + (s.status === "pending" ? " selected" : "") + '>pending</option>' +
+              '<option value="closed"' + (s.status === "closed" ? " selected" : "") + '>Closed (deletes chat)</option>' +
+            "</select>" +
+            '<button class="btn btn-ghost btn-sm" data-a="note">Note</button>' +
+            '<button class="btn btn-ghost btn-sm" data-a="summarize">AI summary</button>' +
+          "</div>" +
+          '<div data-a="replybox" style="display:none;flex-direction:column;gap:.4rem;margin-top:.5rem">' +
+            '<textarea class="input" data-a="replytext" rows="3" placeholder="Your message lands in their support chat (Messages) — always sent from here" style="font-size:.82rem"></textarea>' +
+            '<div style="display:flex;gap:.4rem">' +
+              '<button class="btn btn-primary btn-sm" data-a="replysend">Send reply</button>' +
+              '<button class="btn btn-ghost btn-sm" data-a="replycancel">Cancel</button>' +
+            "</div>" +
+          "</div>";
+        el.querySelector("b").textContent = s.name || s.uid;
+        el.querySelector(".mono.muted").textContent = s.lastText ? ("“" + String(s.lastText).slice(0, 90) + "” · " + timeAgo(s.lastAt)) : s.uid;
+        el.querySelector(".chip").textContent = s.status || "open";
+        var muted = el.querySelector("[data-a='tags']");
+        muted.textContent = [s.banned ? "banned" : "", s.suspended ? "suspended" : "", s.strikes ? s.strikes + " strikes" : "",
+          s.assignee ? "assigned: " + s.assignee : "", s.notes ? "notes: " + String(s.notes).slice(0, 120) : ""].filter(Boolean).join(" · ");
+        var sumEl = el.querySelector("[data-a='summary']");
+        if (s.aiSummary) {
+          sumEl.textContent = "AI summary: " + s.aiSummary + (s.aiPriority ? "\nPriority: " + s.aiPriority : "") + (s.aiStatus ? " · Status: " + s.aiStatus : "");
+        }
+        el.querySelector("[data-a='reply']").addEventListener("click", function () {
+          var box = el.querySelector("[data-a='replybox']");
+          var open = box.style.display === "flex";
+          box.style.display = open ? "none" : "flex";
+          if (!open) el.querySelector("[data-a='replytext']").focus();
+        });
+        el.querySelector("[data-a='replycancel']").addEventListener("click", function () {
+          el.querySelector("[data-a='replybox']").style.display = "none";
+        });
+        el.querySelector("[data-a='replysend']").addEventListener("click", function () {
+          var text = el.querySelector("[data-a='replytext']").value.trim();
+          if (!text) return;
+          api.adminSupport({ action: "reply", uid: s.uid, text: text })
+            .then(function () { ui.toast("Reply sent ✓", "Delivered to their Messages"); loadSupport(); })
+            .catch(function (e) { ui.toast("Failed", e.message || "Try again"); });
+        });
+        el.querySelector("[data-a='summarize']").addEventListener("click", function () {
+          sumEl.textContent = "Summarising with Sallie…";
+          api.adminSupport({ action: "summarize", uid: s.uid })
+            .then(function (r) { sumEl.textContent = "AI summary: " + (r.summary || "No summary generated."); ui.toast("Summary ready", "Saved to this ticket"); })
+            .catch(function (e) { sumEl.textContent = ""; ui.toast("Failed", e.message || "Try again"); });
+        });
+        el.querySelector("[data-a='status']").addEventListener("change", function () {
+          var newStatus = this.value;
+          if (newStatus === "closed" && !confirm("Close and delete this support conversation from Firestore?")) { loadSupport(); return; }
+          api.adminSupport({ action: "meta", uid: s.uid, status: newStatus })
+            .then(function () { ui.toast(newStatus === "closed" ? "Conversation deleted" : "Status saved", s.name || s.uid); loadSupport(); })
+            .catch(function (e) { ui.toast("Failed", e.message || "Try again"); });
+        });
+        el.querySelector("[data-a='note']").addEventListener("click", function () {
+          var note = prompt("Internal note about " + (s.name || s.uid) + " (admins only):", s.notes || "");
+          if (note === null) return;
+          api.adminSupport({ action: "meta", uid: s.uid, notes: note })
+            .then(function () { ui.toast("Note saved", ""); loadSupport(); })
+            .catch(function (e) { ui.toast("Failed", e.message || "Try again"); });
+        });
+        host.appendChild(el);
+      });
+    } catch (e) { host.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn\'t load support inbox: ' + esc(e.message || "request failed") + '</div>'; }
+  }
+  document.getElementById("sup-reload").addEventListener("click", loadSupport);
+
+  /* ---------------- appeals ---------------- */
+  async function loadAppeals() {
+    var host = document.getElementById("ap-list");
+    if (!host) return;
+    host.innerHTML = '<div class="muted" style="font-size:.78rem">Loading…</div>';
+    try {
+      var r = await api.adminAppeals();
+      var rows = r.appeals || [];
+      document.getElementById("ap-count").textContent = "(" + (r.pending != null ? r.pending : rows.filter(function (a) { return a.status === "pending"; }).length) + " pending)";
+      host.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.78rem">No appeals.</div>';
+      rows.forEach(function (a) {
+        var el = document.createElement("div");
+        el.className = "row-card"; el.style.padding = ".6rem .8rem";
+        el.style.opacity = a.status === "pending" ? "1" : ".6";
+        var canDecide = can("appeals.manage") && a.status === "pending";
+        el.innerHTML =
+          '<div class="row-head" style="justify-content:space-between"><div style="min-width:0;flex:1"><b style="font-size:.84rem"></b><div class="mono muted" style="font-size:.62rem"></div></div>' +
+          '<span class="chip ' + (a.status === "pending" ? "warm" : "on") + '"></span></div>' +
+          '<div class="muted" style="font-size:.8rem;margin-top:.3rem;white-space:pre-wrap"></div>' +
+          (canDecide ? '<div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem">' +
+            '<button class="btn btn-secondary btn-sm" data-a="unban">Accept + restore</button>' +
+            '<button class="btn btn-ghost btn-sm" data-a="warn">Warn + restore</button>' +
+            '<button class="btn btn-danger btn-sm" data-a="uphold">Decline</button></div>' : "");
+        el.querySelector("b").textContent = a.name || a.uid;
+        el.querySelector(".mono.muted").textContent = a.reason ? ("banned for: " + a.reason + " · " + timeAgo(a.at)) : timeAgo(a.at);
+        el.querySelector(".chip").textContent = a.status || "pending";
+        el.querySelectorAll(".muted")[1].textContent = (a.message || "(no appeal text)") + (a.banned ? " · banned" : "") + (a.strikes ? " · " + a.strikes + " strikes" : "");
+        if (canDecide) {
+          [["unban", "Accept"], ["warn", "Warn"], ["uphold", "Decline"]].forEach(function (pair) {
+            el.querySelector('[data-a="' + pair[0] + '"]').addEventListener("click", function () {
+              var note = prompt(pair[1] + " appeal from " + (a.name || a.uid) + " — note for the learner (optional):");
+              if (note === null) return;
+              api.adminAppeals({ id: a.id, action: pair[0], note: note })
+                .then(function () { ui.toast("Appeal " + (pair[0] === "uphold" ? "declined" : "reviewed"), a.name || a.uid); loadAppeals(); })
+                .catch(function (e) { ui.toast("Failed", e.message || "Try again"); });
+            });
+          });
+        }
+        host.appendChild(el);
+      });
+    } catch (e) { host.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn\'t load appeals: ' + esc(e.message || "request failed") + '</div>'; }
+  }
+  document.getElementById("ap-reload").addEventListener("click", loadAppeals);
+
+  /* ---------------- app versions ---------------- */
+  async function loadVersions() {
+    var list = document.getElementById("v-list");
+    if (!list) return;
+    try {
+      var r = await api.adminConsole("versions");
+      var rows = r.versions || [];
+      list.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.75rem">No versions published.</div>';
+      rows.forEach(function (v) {
+        var el = document.createElement("div");
+        el.className = "row-card"; el.style.padding = ".5rem .7rem";
+        el.innerHTML = '<div class="row-head"><span class="chip on">v</span><span class="mono muted" style="font-size:.65rem"></span><span class="muted" style="font-size:.72rem;flex:1;min-width:0"></span><button class="btn btn-ghost btn-sm">Delete</button></div>';
+        var chip = el.querySelector(".chip"); chip.textContent = "v" + (v.version || "?");
+        el.querySelector(".chip + span").textContent = "code " + (v.versionCode || "");
+        el.querySelector(".chip + span + span").textContent = v.notes || v.url || "";
+        el.querySelector("button").addEventListener("click", function () {
+          if (!confirm("Delete version " + v.version + "?")) return;
+          post("app.version-delete", { id: v.id }, "Deleted", "Version removed", loadVersions);
+        });
+        list.appendChild(el);
+      });
+    } catch (e) { list.innerHTML = ""; }
+  }
+  document.getElementById("v-add").addEventListener("click", async function () {
+    var name = document.getElementById("v-name").value.trim() || "StudiKitEZ";
+    var version = document.getElementById("v-version").value.trim();
+    var code = parseInt(document.getElementById("v-code").value.trim(), 10);
+    var url = document.getElementById("v-url").value.trim();
+    var size = document.getElementById("v-size").value.trim();
+    var notes = document.getElementById("v-notes").value.trim();
+    if (!version || !code || !url) return ui.toast("Missing", "Version, version code and URL required");
+    if (!/^https?:\/\//.test(url)) return ui.toast("Invalid URL", "Must start with https://");
+    var ok = await post("app.version-save", { name: name, version: version, versionCode: code, url: url, size: size, notes: notes }, "Published", "v" + version + " live on app page");
+    if (ok) {
+      ["v-name", "v-version", "v-code", "v-size", "v-url", "v-notes"].forEach(function (id) { document.getElementById(id).value = ""; });
+      loadVersions();
+    }
+  });
+
+  /* ---------------- Sallie AI dashboard ---------------- */
+  var aiData = null, aiTestHistory = [], aiUsageData = null, aiSupUid = "";
+
+  function aiVersionLabel(id, versions) {
+    var row = (versions || []).filter(function (v) { return v.id === id; })[0];
+    return row ? row.label : "Sallie " + String(id || "v1");
+  }
+  function aiTokens(n) {
+    n = Number(n) || 0;
+    return n >= 1000000 ? (n / 1000000).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
+  }
+  function aiEsc(s) { return esc(s == null ? "" : s); }
+
+  function renderAiVersions() {
+    var host = document.getElementById("ai-versions");
+    if (!host || !aiData) return;
+    var versions = aiData.versions || [];
+    host.innerHTML = "";
+    versions.forEach(function (v) {
+      var card = document.createElement("div");
+      card.className = "ai-vcard";
+      var chips = '<span class="ai-chip ' + (v.enabled ? "ok" : "") + '">' + (v.enabled ? "Live" : "Off") + '</span>' + (v.configured ? "" : ' <span class="ai-chip warn">Setup needed</span>');
+      card.innerHTML =
+        '<div class="ai-vcard-head"><div><div class="ai-vtitle">' + aiEsc(v.label) + ' <span class="muted" style="font-weight:600;font-size:.68rem">' + aiEsc(v.role || "") + '</span></div><div class="ai-vmeta">' + aiEsc(v.desc || "") + '</div></div><div style="text-align:right">' + chips + '</div></div>' +
+        '<label class="ai-switch"><input type="checkbox" class="ai-v-enabled"' + (v.enabled ? " checked" : "") + ' /> Enabled for learners</label>' +
+        (v.id === "v5" ? (
+          '<input class="input ai-c-name" placeholder="Display name" value="' + aiEsc((aiData.custom || {}).name || "Custom") + '" />' +
+          '<input class="input ai-c-url" placeholder="Endpoint URL (https://…)" value="' + aiEsc((aiData.custom || {}).baseUrl || "") + '" />' +
+          '<input class="input ai-c-model" placeholder="' + ((aiData.custom || {}).modelSet ? "Model is set — type to replace" : "Model name") + '" />' +
+          '<input class="input ai-c-key" placeholder="' + ((aiData.custom || {}).hasKey ? "API key saved (" + aiEsc((aiData.custom || {}).keyMasked || "set") + ") — type to replace" : "API key (optional)") + '" />'
+        ) : (
+          '<input class="input ai-v-model" placeholder="' + (v.modelOverride ? "Model override is set — type to replace" : "Model override (optional)") + '" />' +
+          ((v.id === "v1" || v.id === "v2" || v.id === "v4") ? '<textarea class="input ai-v-keys" rows="2" placeholder="API keys, one per line (optional, server-side only)"></textarea>' : "")
+        )) +
+        '<div class="ai-vmeta ai-v-state">' + aiEsc(v.id === "v5" ? ((aiData.custom || {}).enabled ? (v.enabled ? "Custom endpoint ready" : "Custom endpoint configured · switched off for learners") : (v.configured ? "Custom endpoint configured · not enabled" : "Add endpoint + model to go live")) : (v.configured ? "Ready" : "Add an API key to go live") + (v.keysCount ? " · " + v.keysCount + " extra key(s)" : "") + (v.hasEnvKey ? " · environment key active" : "")) + '</div>' +
+        '<div class="ai-vrow"><button class="btn btn-primary btn-sm ai-v-save" type="button">Save ' + aiEsc(v.label) + '</button>' + (v.configured && v.modelOverride ? '<label class="ai-switch"><input type="checkbox" class="ai-v-clear" /> Clear override</label>' : "") + '</div>';
+      card.querySelector(".ai-v-save").addEventListener("click", async function () {
+        var payload = { action: "ai.set-version", version: v.id, enabled: !!card.querySelector(".ai-v-enabled").checked };
+        if (v.id === "v5") {
+          var c = {
+            name: (card.querySelector(".ai-c-name").value || "").trim() || "Custom",
+            baseUrl: (card.querySelector(".ai-c-url").value || "").trim(),
+            enabled: payload.enabled
+          };
+          var cm = (card.querySelector(".ai-c-model").value || "").trim();
+          if (cm) c.model = cm;
+          var ck = (card.querySelector(".ai-c-key").value || "").trim();
+          if (ck) c.apiKey = ck;
+          payload.custom = c;
+          if (v.modelOverride && !cm && card.querySelector(".ai-v-clear") && card.querySelector(".ai-v-clear").checked) payload.model = "";
+        } else {
+          var model = (card.querySelector(".ai-v-model").value || "").trim();
+          var clear = card.querySelector(".ai-v-clear");
+          if (model) payload.model = model;
+          else if (clear && clear.checked) payload.model = "";
+          var keys = card.querySelector(".ai-v-keys");
+          if (keys && (keys.value || "").trim()) payload.keys = keys.value.trim();
+        }
+        card.classList.add("busy");
+        var ok = await post("ai.set-version", payload, "Saved", v.label + " updated", function () { loadAiSettings(); });
+        card.classList.remove("busy");
+        if (!ok) return;
+      });
+      host.appendChild(card);
+    });
+  }
+
+  function renderAiAccess() {
+    var data = aiData || {};
+    var access = data.access || {};
+    var versions = data.versions || [];
+    var allow = document.getElementById("ai-allow-switch");
+    if (allow) allow.checked = access.allowUserSwitch === true;
+    var def = document.getElementById("ai-default-version");
+    if (def) {
+      def.innerHTML = "";
+      versions.forEach(function (v) {
+        var o = document.createElement("option");
+        o.value = v.id; o.textContent = v.label + (v.enabled ? "" : " (off)");
+        def.appendChild(o);
+      });
+      if (access.defaultVersion) def.value = access.defaultVersion;
+    }
+    var lim = document.getElementById("ai-daily-limit");
+    if (lim) lim.value = Number(access.dailyLimit) || 0;
+    var testSel = document.getElementById("ai-test-version");
+    if (testSel) {
+      var prev = testSel.value || "v1";
+      testSel.innerHTML = "";
+      versions.forEach(function (v) {
+        var o = document.createElement("option"); o.value = v.id;
+        o.textContent = v.label + (v.enabled ? " · live" : (v.configured ? " · testable" : " · setup needed"));
+        testSel.appendChild(o);
+      });
+      testSel.value = versions.some(function (v) { return v.id === prev; }) ? prev : (access.defaultVersion || "v1");
+    }
+  }
+
+  var AI_PROVIDER_TYPES = { kira: "Kira AI adapter", nvidia: "NVIDIA adapter", oswaal: "Oswaal adapter", xkiro: "Kiro adapter", openai: "OpenAI-compatible" };
+  function aiTypeOptions(selected) {
+    return Object.keys(AI_PROVIDER_TYPES).map(function (t) {
+      return '<option value="' + t + '"' + (t === selected ? " selected" : "") + '>' + aiEsc(AI_PROVIDER_TYPES[t]) + '</option>';
+    }).join("");
+  }
+
+  function renderAiProviders() {
+    var host = document.getElementById("ai-providers");
+    if (!host || !aiData) return;
+    var versions = aiData.versions || [];
+    var providers = (aiData.providers || []).slice().sort(function (a, b) {
+      return (Number(a.priority) || 0) - (Number(b.priority) || 0) || String(a.id).localeCompare(String(b.id));
+    });
+    var newVer = document.getElementById("ai-p-new-version");
+    if (newVer) {
+      var keep = newVer.value;
+      newVer.innerHTML = versions.map(function (v) {
+        return '<option value="' + v.id + '">' + aiEsc(v.label) + '</option>';
+      }).join("");
+      if (keep && versions.some(function (v) { return v.id === keep; })) newVer.value = keep;
+      else if (versions.some(function (v) { return v.id === "v5"; })) newVer.value = "v5";
+    }
+    host.innerHTML = providers.length ? "" : '<div class="muted" style="font-size:.78rem">No endpoints configured yet — add one below.</div>';
+    providers.forEach(function (p, idx) {
+      var closed = !!(p.health && p.health.closed);
+      var card = document.createElement("div");
+      card.className = "ai-pcard" + (closed ? " closed" : "");
+      var chips = '<span class="ai-chip ' + (closed ? "bad" : "ok") + '">' + (closed ? "Closed today" : "Healthy") + '</span>' +
+        '<span class="ai-chip ' + (p.configured ? "ok" : "warn") + '">' + (p.configured ? (p.enabled ? "Active" : "Disabled") : "Setup needed") + '</span>';
+      var vOpts = versions.map(function (v) {
+        return '<option value="' + v.id + '"' + (v.id === p.version ? " selected" : "") + '>' + aiEsc(v.label) + '</option>';
+      }).join("");
+      var hint = [];
+      if (p.effectiveModel) hint.push("Model: " + p.effectiveModel);
+      hint.push(p.keysCount ? p.keysCount + " saved key(s)" : "no extra key");
+      if (p.hasEnvKey) hint.push("env key active");
+      if (closed) hint.push("Failed today" + (p.health.reason ? " (" + p.health.reason + ")" : "") + " — skipped for learners until tomorrow or reset");
+      card.innerHTML =
+        '<div class="ai-pcard-head">' +
+          '<span class="ai-porder"><button type="button" data-act="up" title="Move up"' + (idx === 0 ? " disabled" : "") + '>▲</button><button type="button" data-act="down" title="Move down"' + (idx === providers.length - 1 ? " disabled" : "") + '>▼</button></span>' +
+          '<div class="ai-pcard-title">' + aiEsc(p.name || p.id) + ' <span class="muted">#' + (idx + 1) + ' · ' + aiEsc(p.id) + (p.isBuiltin ? " · built-in" : " · custom") + '</span></div>' + chips +
+        '</div>' +
+        '<div class="ai-pgrid-fields">' +
+          '<input class="input ai-p-name" maxlength="60" placeholder="Display name" value="' + aiEsc(p.name || "") + '" />' +
+          '<select class="input ai-p-type" aria-label="Adapter type">' + aiTypeOptions(p.type) + '</select>' +
+          '<select class="input ai-p-version" aria-label="Sallie version">' + vOpts + '</select>' +
+        '</div>' +
+        '<div class="ai-pgrid-fields">' +
+          '<input class="input ai-p-base" placeholder="Base URL (https://…)" value="' + aiEsc(p.baseUrl || "") + '" style="grid-column:1/-1" />' +
+          '<input class="input ai-p-model" placeholder="Model (optional override)" value="' + aiEsc(p.model || "") + '" />' +
+          '<input class="input ai-p-keys" placeholder="' + (p.keysCount ? p.keysCount + " key(s) saved — type to replace/add" : "API keys, comma separated (optional)") + '" />' +
+        '</div>' +
+        '<div class="ai-vmeta">' + aiEsc(hint.join(" · ")) + '</div>' +
+        '<div class="ai-vrow">' +
+          '<button class="btn btn-primary btn-sm" data-act="save" type="button">Save</button>' +
+          '<button class="btn btn-ghost btn-sm" data-act="toggle" type="button">' + (p.enabled ? "Disable" : "Enable") + '</button>' +
+          '<button class="btn btn-ghost btn-sm" data-act="test" type="button">Test</button>' +
+          (closed ? '<button class="btn btn-secondary btn-sm" data-act="reopen" type="button">Reopen today</button>' : "") +
+          (!p.isBuiltin ? '<button class="btn btn-ghost btn-sm" data-act="delete" type="button" style="color:#b91c1c">Delete</button>' : "") +
+        '</div>';
+
+      card.addEventListener("click", async function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest("[data-act]") : null;
+        if (!btn) return;
+        var act = btn.getAttribute("data-act");
+        if (act === "up" || act === "down") {
+          var ids = providers.map(function (x) { return x.id; });
+          var j = idx + (act === "up" ? -1 : 1);
+          if (j < 0 || j >= ids.length) return;
+          var tmp = ids[j]; ids[j] = ids[idx]; ids[idx] = tmp;
+          await post("ai.provider-order", { order: ids }, "Order saved", "Fallback priority updated", loadAiSettings);
+          return;
+        }
+        if (act === "save") {
+          var payload = {
+            id: p.id,
+            name: (card.querySelector(".ai-p-name").value || "").trim() || p.name,
+            type: card.querySelector(".ai-p-type").value,
+            version: card.querySelector(".ai-p-version").value,
+            baseUrl: (card.querySelector(".ai-p-base").value || "").trim(),
+            model: (card.querySelector(".ai-p-model").value || "").trim(),
+            enabled: !!p.enabled
+          };
+          var keys = (card.querySelector(".ai-p-keys").value || "").trim();
+          if (keys) payload.keys = keys;
+          card.classList.add("busy");
+          var ok = await post("ai.provider-save", { provider: payload }, "Saved", (p.name || p.id) + " updated", loadAiSettings);
+          card.classList.remove("busy");
+          if (!ok) return;
+        } else if (act === "toggle") {
+          await post("ai.provider-save", { provider: { id: p.id, enabled: !p.enabled } }, "Saved", (p.name || p.id) + (p.enabled ? " disabled" : " enabled"), loadAiSettings);
+        } else if (act === "reopen") {
+          await post("ai.provider-health-reset", { id: p.id }, "Reopened", (p.name || p.id) + " is available again today", loadAiSettings);
+        } else if (act === "test") {
+          var ts = document.getElementById("ai-test-version");
+          if (ts) ts.value = p.version;
+          var ti = document.getElementById("ai-test-input");
+          if (ti) { try { ti.scrollIntoView({ block: "center", behavior: "smooth" }); ti.focus(); } catch (er) {} }
+          ui.toast("Testing " + aiVersionLabel(p.version, versions), "Type a message below — " + (p.name || p.id) + " will be used first");
+        } else if (act === "delete") {
+          if (!confirm("Delete endpoint \"" + (p.name || p.id) + "\"? This cannot be undone.")) return;
+          await post("ai.provider-delete", { id: p.id }, "Deleted", (p.name || p.id) + " removed", loadAiSettings);
+        }
+      });
+      host.appendChild(card);
+    });
+  }
+
+  function resetAiProviderForm() {
+    ["ai-p-new-name", "ai-p-new-base", "ai-p-new-model", "ai-p-new-keys", "ai-p-new-priority"].forEach(function (id) {
+      var el = document.getElementById(id); if (el) el.value = "";
+    });
+  }
+
+  async function addAiProvider() {
+    var name = (document.getElementById("ai-p-new-name").value || "").trim();
+    var type = document.getElementById("ai-p-new-type").value || "openai";
+    var version = document.getElementById("ai-p-new-version").value || "v5";
+    var baseUrl = (document.getElementById("ai-p-new-base").value || "").trim();
+    var model = (document.getElementById("ai-p-new-model").value || "").trim();
+    var keys = (document.getElementById("ai-p-new-keys").value || "").trim();
+    var prio = parseInt(document.getElementById("ai-p-new-priority").value, 10);
+    if (!name) name = "Endpoint";
+    if (!baseUrl) { ui.toast("URL needed", "Enter the endpoint base URL (https://…)"); return; }
+    var provider = { name: name, type: type, version: version, baseUrl: baseUrl, model: model };
+    if (keys) provider.keys = keys;
+    if (Number.isFinite(prio) && prio > 0) provider.priority = prio;
+    var ok = await post("ai.provider-save", { provider: provider }, "Endpoint added", name + " is ready", loadAiSettings);
+    if (ok) {
+      resetAiProviderForm();
+      var box = document.getElementById("ai-provider-add");
+      if (box) box.style.display = "none";
+    }
+  }
+
+  async function loadAiSettings() {
+    if (!document.getElementById("ai-versions")) return;
+    try {
+      aiData = await api.adminConsole("ai");
+      renderAiVersions();
+      renderAiAccess();
+      renderAiProviders();
+      var st = document.getElementById("ai-status");
+      if (st) st.textContent = "Default: " + aiVersionLabel((aiData.access || {}).defaultVersion, aiData.versions) + " · learners " + ((aiData.access || {}).allowUserSwitch ? "can" : "cannot") + " switch versions · " + Number((aiData.usage || {}).requests || 0) + " requests logged";
+    } catch (e) {
+      var host = document.getElementById("ai-versions");
+      if (host) host.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn\'t load Sallie settings: ' + aiEsc(e.message || "request failed") + '</div>';
+    }
+  }
+
+  async function saveAiAccess() {
+    var payload = {
+      action: "ai.set-access",
+      allowUserSwitch: !!document.getElementById("ai-allow-switch").checked,
+      defaultVersion: document.getElementById("ai-default-version").value,
+      dailyLimit: Math.max(0, parseInt(document.getElementById("ai-daily-limit").value, 10) || 0)
+    };
+    await post("ai.set-access", payload, "Saved", "Learner access updated", loadAiSettings);
+  }
+
+  function pushTestBubble(role, text, meta) {
+    var log = document.getElementById("ai-test-log");
+    if (!log) return;
+    var el = document.createElement("div");
+    el.className = "ai-bubble " + (role === "user" ? "me" : "bot");
+    var who = document.createElement("div"); who.className = "who";
+    who.textContent = role === "user" ? "You" : (meta || "Sallie");
+    var body = document.createElement("div"); body.textContent = String(text || "");
+    el.appendChild(who); el.appendChild(body);
+    log.appendChild(el); log.scrollTop = log.scrollHeight;
+  }
+
+  async function sendAiTest() {
+    var input = document.getElementById("ai-test-input");
+    var btn = document.getElementById("ai-test-send");
+    var text = (input.value || "").trim();
+    if (!text) return ui.toast("Type a message", "Ask Sallie something to test");
+    var version = document.getElementById("ai-test-version").value || "";
+    pushTestBubble("user", text);
+    input.value = "";
+    btn.disabled = true; btn.textContent = "Sallie is thinking…";
+    try {
+      var r = await api.adminConsole(null, { action: "ai.test", version: version, prompt: text, history: aiTestHistory.slice(-6) });
+      aiTestHistory.push({ role: "user", content: text }, { role: "assistant", content: String(r.reply || "") });
+      if (aiTestHistory.length > 12) aiTestHistory = aiTestHistory.slice(-12);
+      pushTestBubble("assistant", r.reply || "", (r.versionLabel || aiVersionLabel(version)) + " · " + (Number(r.seconds) || 0).toFixed(1) + "s" + (r.tokens ? " · " + aiTokens(r.tokens) + " tokens" : ""));
+    } catch (e) {
+      pushTestBubble("assistant", e.message || "Test failed", "Test failed");
+    }
+    btn.disabled = false; btn.textContent = "Send test message";
+    loadAiUsage();
+  }
+
+  function aiUsageStat(label, value) { return '<div class="ai-stat"><b>' + aiEsc(value) + '</b><span>' + aiEsc(label) + '</span></div>'; }
+
+  function renderAiUsage() {
+    var data = aiUsageData || {};
+    var sum = data.summary || {};
+    var stats = document.getElementById("ai-usage-stats");
+    if (stats) stats.innerHTML = aiUsageStat("Learners", sum.users || 0) + aiUsageStat("Requests", sum.requests || 0) + aiUsageStat("Tokens", aiTokens(sum.tokens)) + aiUsageStat("Today", sum.todayRequests || 0);
+    var host = document.getElementById("ai-usage-users");
+    if (host) {
+      var rows = data.users || [];
+      host.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.78rem">No Sallie usage yet. Usage appears as learners chat.</div>';
+      rows.forEach(function (u) {
+        var el = document.createElement("div"); el.className = "ai-urow";
+        var access = u.access || {};
+        var flag = access.blocked ? '<span class="ai-chip bad">paused</span>' : "";
+        if (access.allowedVersions && access.allowedVersions.length) flag += ' <span class="ai-chip warn">restricted</span>';
+        el.innerHTML =
+          '<div class="ai-uname">' + aiEsc(u.name || u.email || u.uid) + '<small>' + aiEsc(u.email || u.uid) + '</small></div>' +
+          '<div class="ai-umeta">' + flag + '<span>' + Number(u.requests || 0) + ' req</span><span>' + aiTokens(u.tokens) + ' tok</span><span>today ' + Number(u.todayRequests || 0) + '</span><span>' + (u.lastAt ? timeAgo(u.lastAt) : "—") + '</span></div>' +
+          '<div class="ai-vrow"><button class="btn btn-ghost btn-sm ai-u-sup" type="button">Supervise</button><button class="btn btn-ghost btn-sm ai-u-reset" type="button" title="Reset today\'s counter">Reset today</button></div>';
+        el.querySelector(".ai-u-sup").addEventListener("click", function () { openSallieSupervise(u); });
+        el.querySelector(".ai-u-reset").addEventListener("click", async function () {
+          if (!confirm("Reset today's Sallie request count for " + (u.name || u.email || u.uid) + "?")) return;
+          await post("ai.reset-usage", { uid: u.uid }, "Reset", "Today's counter cleared", loadAiUsage);
+        });
+        host.appendChild(el);
+      });
+    }
+    var lhost = document.getElementById("ai-usage-logs");
+    if (lhost) {
+      var logs = data.logs || [];
+      var vlist = (aiData && aiData.versions) || data.versions || [];
+      lhost.innerHTML = logs.length ? "" : '<div class="muted" style="font-size:.78rem">No activity recorded yet.</div>';
+      logs.forEach(function (l) {
+        var el = document.createElement("div"); el.className = "ai-urow";
+        el.innerHTML =
+          '<div class="ai-uname">' + aiEsc(l.name || l.email || l.uid || "System") + '<small>' + aiEsc(l.kind || "chat") + ' · ' + aiEsc(l.mode || "") + '</small></div>' +
+          '<div class="ai-umeta"><span class="ai-chip ' + (l.ok ? "ok" : "bad") + '">' + (l.ok ? "ok" : "failed") + '</span><span>' + aiEsc(aiVersionLabel(l.version, vlist)) + '</span><span>' + aiTokens(l.tokens) + ' tok</span><span>' + (Number(l.ms) || 0) + ' ms</span><span>' + (l.at ? timeAgo(l.at) : "—") + '</span></div>';
+        lhost.appendChild(el);
+      });
+    }
+  }
+
+  async function loadAiUsage() {
+    if (!document.getElementById("ai-usage-users")) return;
+    try {
+      aiUsageData = await api.adminConsole("ai.usage");
+      if (!aiData && can("ai.manage")) loadAiSettings();
+      renderAiUsage();
+    } catch (e) {
+      var host = document.getElementById("ai-usage-users");
+      if (host) host.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn\'t load usage: ' + aiEsc(e.message || "request failed") + '</div>';
+    }
+  }
+
+  function openSallieSupervise(u) {
+    var modal = document.getElementById("ai-sup-modal");
+    if (!modal) return;
+    aiSupUid = u.uid;
+    document.getElementById("ai-sup-who").textContent = (u.name || "Learner") + " · " + (u.email || u.uid);
+    var access = u.access || {};
+    document.getElementById("ai-sup-blocked").checked = access.blocked === true;
+    document.getElementById("ai-sup-limit").value = Number(access.dailyLimit) || 0;
+    document.getElementById("ai-sup-note").value = access.note || "";
+    var versions = (aiData && aiData.versions) || (aiUsageData && aiUsageData.versions) || [];
+    var vhost = document.getElementById("ai-sup-versions");
+    vhost.innerHTML = "";
+    versions.forEach(function (v) {
+      var lab = document.createElement("label");
+      lab.innerHTML = '<input type="checkbox" value="' + v.id + '"' + ((access.allowedVersions || []).indexOf(v.id) >= 0 ? " checked" : "") + ' /> ' + aiEsc(v.label);
+      vhost.appendChild(lab);
+    });
+    var pref = document.getElementById("ai-sup-prefer");
+    pref.innerHTML = '<option value="">Use global default</option>';
+    versions.forEach(function (v) {
+      var o = document.createElement("option"); o.value = v.id; o.textContent = v.label; pref.appendChild(o);
+    });
+    pref.value = access.preferVersion || "";
+    modal.hidden = false;
+  }
+
+  async function saveAiSupervise() {
+    if (!aiSupUid) return;
+    var allowed = [];
+    document.querySelectorAll("#ai-sup-versions input:checked").forEach(function (c) { allowed.push(c.value); });
+    var payload = {
+      action: "ai.supervise", uid: aiSupUid,
+      blocked: !!document.getElementById("ai-sup-blocked").checked,
+      allowedVersions: allowed,
+      dailyLimit: Math.max(0, parseInt(document.getElementById("ai-sup-limit").value, 10) || 0),
+      preferVersion: document.getElementById("ai-sup-prefer").value || "",
+      note: (document.getElementById("ai-sup-note").value || "").trim()
+    };
+    var ok = await post("ai.supervise", payload, "Saved", "Learner Sallie access updated");
+    if (ok) { document.getElementById("ai-sup-modal").hidden = true; aiSupUid = ""; loadAiUsage(); }
+  }
+
+  document.getElementById("ai-reload").addEventListener("click", loadAiSettings);
+  document.getElementById("ai-access-save").addEventListener("click", saveAiAccess);
+  document.getElementById("ai-test-send").addEventListener("click", sendAiTest);
+  document.getElementById("ai-test-clear").addEventListener("click", function () { aiTestHistory = []; document.getElementById("ai-test-log").innerHTML = ""; });
+  document.getElementById("ai-test-input").addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendAiTest(); } });
+  document.getElementById("ai-usage-reload").addEventListener("click", loadAiUsage);
+  document.getElementById("ai-logs-reload").addEventListener("click", loadAiUsage);
+  document.getElementById("ai-sup-close").addEventListener("click", function () { document.getElementById("ai-sup-modal").hidden = true; });
+  document.getElementById("ai-sup-cancel").addEventListener("click", function () { document.getElementById("ai-sup-modal").hidden = true; });
+  document.getElementById("ai-sup-save").addEventListener("click", saveAiSupervise);
+  document.getElementById("ai-sup-modal").addEventListener("click", function (e) { if (e.target === this) this.hidden = true; });
+  var aiProvReload = document.getElementById("ai-providers-reload");
+  if (aiProvReload) aiProvReload.addEventListener("click", loadAiSettings);
+  var aiProvAddToggle = document.getElementById("ai-provider-add-toggle");
+  if (aiProvAddToggle) aiProvAddToggle.addEventListener("click", function () {
+    var box = document.getElementById("ai-provider-add");
+    if (!box) return;
+    var show = box.style.display === "none";
+    box.style.display = show ? "flex" : "none";
+    aiProvAddToggle.textContent = show ? "− Close" : "＋ Add endpoint";
+  });
+  var aiProvCancel = document.getElementById("ai-p-new-cancel");
+  if (aiProvCancel) aiProvCancel.addEventListener("click", function () {
+    var box = document.getElementById("ai-provider-add");
+    if (box) box.style.display = "none";
+    if (aiProvAddToggle) aiProvAddToggle.textContent = "＋ Add endpoint";
+    resetAiProviderForm();
+  });
+  var aiProvSave = document.getElementById("ai-p-new-save");
+  if (aiProvSave) aiProvSave.addEventListener("click", addAiProvider);
+  var aiProvType = document.getElementById("ai-p-new-type");
+  if (aiProvType) aiProvType.addEventListener("change", function () {
+    var t = this.value;
+    var bases = { kira: "https://kiraai.vn/api/v1", nvidia: "https://integrate.api.nvidia.com/v1", oswaal: "https://oswaal.ai", xkiro: "https://api.xkiro.com/v1" };
+    var vers = { kira: "v1", nvidia: "v2", oswaal: "v3", xkiro: "v4", openai: "v5" };
+    var base = document.getElementById("ai-p-new-base");
+    if (base && !(base.value || "").trim() && bases[t]) base.value = bases[t];
+    var ver = document.getElementById("ai-p-new-version");
+    if (ver && vers[t]) ver.value = vers[t];
+  });
+
+  /* ---------------- referrals ---------------- */
+  async function loadRefs() {
+    var list = document.getElementById("ref-list");
+    if (!list) return;
+    try {
+      var r = await api.adminConsole("referrals");
+      var pend = r.claims || [];
+      document.getElementById("ref-count").textContent = "(" + pend.length + ")";
+      list.innerHTML = pend.length ? "" : '<div class="muted" style="font-size:.78rem">Nothing pending.</div>';
+      pend.forEach(function (c) {
+        var row = document.createElement("div");
+        row.className = "row-card"; row.style.padding = ".55rem .75rem";
+        row.innerHTML = '<div class="row-head"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:.82rem">Referral credit</div><div class="mono muted" style="font-size:.62rem"></div></div><button class="btn btn-primary btn-sm">Grant</button></div>';
+        var who = c.user ? ((c.user.displayName || c.user.email || "user") + " gets +1 day") : "referrer not found";
+        row.querySelector("div div + div").textContent = "new: " + String(c.id).slice(0, 10) + "… · ref: " + String(c.by || "").slice(0, 10) + "… · " + who + " · " + timeAgo(c.at);
+        row.querySelector("button").addEventListener("click", function () {
+          post("referral.grant", { id: c.id }, "Granted", "Referral credit added", loadRefs);
+        });
+        list.appendChild(row);
+      });
+    } catch (e) { list.innerHTML = ""; }
+  }
+  document.getElementById("ref-reload").addEventListener("click", loadRefs);
+
+  /* ---------------- audit log ---------------- */
+  async function loadAudit() {
+    var host = document.getElementById("aud-list");
+    if (!host) return;
+    try {
+      var q = document.getElementById("aud-q").value.trim();
+      var r = await api.adminConsole("audit", null, q ? { q: q } : null);
+      var rows = r.entries || [];
+      document.getElementById("aud-count").textContent = "(" + rows.length + ")";
+      host.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.78rem">No audit entries yet.</div>';
+      rows.forEach(function (a) {
+        var el = document.createElement("div");
+        el.className = "row-card"; el.style.padding = ".5rem .75rem";
+        var before = a.before && Object.keys(a.before).length ? JSON.stringify(a.before) : "";
+        var after = a.after && Object.keys(a.after).length ? JSON.stringify(a.after) : "";
+        el.innerHTML =
+          '<div class="row-head" style="justify-content:space-between;gap:.5rem"><div style="min-width:0"><b class="mono" style="font-size:.8rem"></b>' +
+          '<span class="chip adm" style="margin-left:.4rem;font-size:.64rem"></span>' +
+          '<div class="mono muted" style="font-size:.62rem;margin-top:.15rem"></div></div><span class="mono muted" style="font-size:.62rem"></span></div>' +
+          (a.reason ? '<div class="muted" style="font-size:.76rem;margin-top:.2rem"></div>' : "") +
+          ((before || after) ? '<div class="mono muted" style="font-size:.6rem;margin-top:.2rem;word-break:break-all"></div>' : "");
+        el.querySelector("b").textContent = a.action || "?";
+        el.querySelector(".chip").textContent = a.actorRole || "user";
+        el.querySelector(".mono.muted").textContent = (a.actorEmail || a.actorUid || "?") + " → " + (a.targetType || "") + " " + String(a.targetId || "").slice(0, 40);
+        el.children[0].children[1].textContent = timeAgo(a.at);
+        if (a.reason) el.querySelector(".muted").textContent = "reason: " + a.reason;
+        var ba = el.querySelector(".mono.muted:last-child");
+        if (ba && (before || after)) ba.textContent = (before ? "− " + before + " " : "") + (after ? "+ " + after : "");
+        host.appendChild(el);
+      });
+    } catch (e) { host.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn\'t load audit log: ' + esc(e.message || "request failed") + '</div>'; }
+  }
+  document.getElementById("aud-reload").addEventListener("click", loadAudit);
+  document.getElementById("aud-q").addEventListener("input", function () {
+    if (audTimer) clearTimeout(audTimer);
+    audTimer = setTimeout(loadAudit, 350);
+  });
+
+  /* ---------------- PW activity ---------------- */
+  var PWA_LABELS = { login: "login", logout: "logout", catalog: "catalog", search: "search", batch: "batch", subject: "subject", topic: "chapter", pdf: "notes", video: "video" };
+  async function loadPwActivity() {
+    var host = document.getElementById("pwa-list");
+    if (!host) return;
+    try {
+      var q = document.getElementById("pwa-q").value.trim();
+      var event = document.getElementById("pwa-event").value;
+      var params = {};
+      if (q) params.q = q;
+      if (event) params.event = event;
+      var r = await api.adminConsole("pw-activity", null, Object.keys(params).length ? params : null);
+      var rows = r.entries || [];
+      document.getElementById("pwa-count").textContent = "(" + rows.length + ")";
+      host.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.78rem">No PW activity recorded yet.</div>';
+      rows.forEach(function (a) {
+        var el = document.createElement("div");
+        el.className = "row-card"; el.style.padding = ".5rem .75rem";
+        el.innerHTML =
+          '<div class="row-head" style="justify-content:space-between;gap:.5rem"><div style="min-width:0"><b style="font-size:.82rem"></b>' +
+          '<span class="chip adm" style="margin-left:.4rem;font-size:.64rem"></span>' +
+          '<div class="mono muted" style="font-size:.62rem;margin-top:.15rem"></div></div><span class="mono muted" style="font-size:.62rem"></span></div>' +
+          '<div class="muted pwa-detail" style="font-size:.75rem;margin-top:.2rem"></div>';
+        el.querySelector("b").textContent = a.name || a.phone || a.uid || "PW user";
+        el.querySelector(".chip").textContent = PWA_LABELS[a.event] || a.event || "event";
+        var who = [a.phone ? "phone " + a.phone : "", a.uid ? "uid " + String(a.uid).slice(0, 18) : ""].filter(Boolean).join(" · ");
+        el.querySelector(".mono.muted").textContent = who || "anonymous";
+        el.children[0].children[1].textContent = timeAgo(a.at);
+        var detail = [];
+        if (a.title) detail.push(a.title);
+        if (a.query) detail.push('search "' + a.query + '"');
+        if (a.batchId) detail.push("batch " + a.batchId);
+        if (a.subjectId) detail.push("subject " + a.subjectId);
+        if (a.topicId) detail.push("topic " + a.topicId);
+        if (a.contentId) detail.push("item " + a.contentId);
+        if (a.detail && !a.title) detail.push(a.detail);
+        el.querySelector(".pwa-detail").textContent = detail.join(" · ");
+        host.appendChild(el);
+      });
+    } catch (e) {
+      host.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn\'t load PW activity: ' + esc(e.message || "request failed") + '</div>';
+    }
+  }
+  document.getElementById("pwa-reload").addEventListener("click", loadPwActivity);
+  document.getElementById("pwa-event").addEventListener("change", loadPwActivity);
+  document.getElementById("pwa-q").addEventListener("input", function () {
+    if (pwaTimer) clearTimeout(pwaTimer);
+    pwaTimer = setTimeout(loadPwActivity, 350);
+  });
+
+  /* ---------------- custom course content ---------------- */
   async function loadCustom() {
     var list = document.getElementById("cc-list");
     if (!list) return;
@@ -953,9 +2110,7 @@
       var r = await api.customAdmin({ action: "list" });
       var lessons = (r && r.lessons) || [];
       var courseId = document.getElementById("cc-course").value.trim();
-      var folders = lessons.filter(function (c) {
-        return c.kind === "folder" && String(c.courseId) === courseId;
-      });
+      var folders = lessons.filter(function (c) { return c.kind === "folder" && String(c.courseId) === courseId; });
       var parentSelect = document.getElementById("cc-parent");
       var selectedParent = parentSelect.value;
       parentSelect.innerHTML = '<option value="">Batch root</option>';
@@ -970,17 +2125,15 @@
       list.innerHTML = visible.length ? "" : '<div class="muted" style="font-size:.75rem">Nothing published yet.</div>';
       visible.forEach(function (c) {
         var el = document.createElement("div");
-        el.className = "row-card";
-        el.style.padding = ".55rem .75rem";
+        el.className = "row-card"; el.style.padding = ".55rem .75rem";
         var isFolder = c.kind === "folder";
-        var isPdf = c.contentType === "pdf" || Number(c.fileType) === 1;
-        el.innerHTML = '<div style="font-weight:700;font-size:.85rem"></div><div class="mono muted" style="font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>' +
-          '<div class="act-bar"><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener">Preview</a><button class="btn btn-ghost btn-sm" data-a="del">Delete</button></div>';
-        el.querySelector("div").textContent = c.title || "(no title)";
-        var isLive = c.isLive === true || (c.isLive === undefined && c.kind === "live");
         var contentUrl = c.contentUrl || c.videoUrl || c.pdfUrl || "";
         var isPdf = c.contentType === "pdf" || c.kind === "pdf" || c.sourceType === "pdf" ||
           Number(c.fileType) === 1 || /\.pdf(?:$|[?#])/i.test(contentUrl);
+        var isLive = c.isLive === true || (c.isLive === undefined && c.kind === "live");
+        el.innerHTML = '<div style="font-weight:700;font-size:.85rem"></div><div class="mono muted" style="font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>' +
+          '<div class="act-bar"><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener">Preview</a><button class="btn btn-ghost btn-sm" data-a="del">Delete</button></div>';
+        el.querySelector("div").textContent = c.title || "(no title)";
         el.querySelectorAll("div")[1].textContent = (isFolder ? "FOLDER" : (isPdf ? "PDF NOTES" : (isLive ? "LIVE NOW" : "VIDEO"))) +
           " · batch " + (c.courseId || "—") + (c.parentId ? " · nested" : "") +
           (isFolder ? "" : " · " + (isPdf ? "PDF" : (c.sourceType || "legacy")) + " · " + contentUrl);
@@ -1018,7 +2171,7 @@
         list.appendChild(el);
       });
     } catch (e) {
-      list.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load: ' + ui.esc(e.message || "request failed") + '</div>';
+      list.innerHTML = '<div class="muted" style="font-size:.75rem">Couldn\'t load: ' + esc(e.message || "request failed") + '</div>';
     }
   }
   document.getElementById("cc-course").addEventListener("change", loadCustom);
@@ -1076,6 +2229,7 @@
     } catch (e) { ui.toast("Failed", e.message || "Write denied"); }
   });
 
+  /* ---------------- profile effects ---------------- */
   async function loadProfileEffects() {
     var host = document.getElementById("effect-list");
     if (!host) return;
@@ -1109,10 +2263,9 @@
         host.appendChild(row);
       });
     } catch (error) {
-      host.innerHTML = '<div class="muted" style="font-size:.75rem">Could not load effects: ' + ui.esc(error.message || "request failed") + '</div>';
+      host.innerHTML = '<div class="muted" style="font-size:.75rem">Could not load effects: ' + esc(error.message || "request failed") + '</div>';
     }
   }
-  /* ---- live name-effect script preview (admin) ---- */
   var FX_PRESETS = {
     fire: { colors: ["#f97316", "#fde047", "#dc2626"], animation: "flicker", cls: "fx-fire" },
     water: { colors: ["#38bdf8", "#e0f2fe", "#0369a1"], animation: "wave", cls: "fx-water" },
@@ -1154,6 +2307,7 @@
   }
   window.skPreviewEffect = function () {
     var el = document.getElementById("effect-preview-name"); if (!el) return;
+    ensureFxStyle();
     var fx = currentFx();
     var spec = parseFxScript();
     var layers = String(spec.layers || "").split(/[,\s]+/).map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
@@ -1172,7 +2326,6 @@
   });
   var fxScriptEl = document.getElementById("effect-script");
   if (fxScriptEl) fxScriptEl.addEventListener("change", function () { window.skPreviewEffect(); });
-
   document.getElementById("effect-create").addEventListener("click", async function () {
     var name = document.getElementById("effect-name").value.trim();
     if (name.length < 2) return ui.toast("Name required", "Enter an effect name");
@@ -1197,309 +2350,28 @@
     }
   });
 
-  /* ---------- team notices ---------- */
-  async function loadNotices() {
-    var host = document.getElementById("nt-list");
-    if (!host) return;
-    host.innerHTML = '<div class="muted" style="font-size:.75rem">Loading…</div>';
-    var list = await fb.noticesAll(20).catch(function () { return []; });
-    host.innerHTML = list.length ? "" : '<div class="muted" style="font-size:.75rem">No notices yet.</div>';
-    list.forEach(function (n) {
-      var row = document.createElement("div");
-      row.className = "row-card";
-      row.style.padding = ".55rem .75rem";
-      var meta = [n.audience === "user" ? "user " + String(n.uid || "").slice(0, 14) : "everyone",
-        n.maxViews ? n.maxViews + " views" : "unlimited views",
-        n.expiresAt ? "ends " + new Date(n.expiresAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "no timer"].join(" · ");
-      row.innerHTML = '<div class="row-head" style="justify-content:space-between"><b style="font-size:.82rem"></b>' +
-        '<button class="btn btn-ghost btn-sm" data-a="toggle">' + (n.active === false ? "Activate" : "Deactivate") + "</button></div>" +
-        '<div class="muted" style="font-size:.78rem;white-space:pre-wrap"></div><div class="mono muted" style="font-size:.62rem;margin-top:.2rem"></div>';
-      row.querySelector("b").textContent = n.title || "Notice";
-      row.querySelectorAll("div")[1].textContent = n.body || "";
-      row.querySelectorAll("div")[2].textContent = meta + " · " + timeAgo(n.createdAt);
-      row.querySelector("[data-a='toggle']").addEventListener("click", function () {
-        fb.setNoticeActive(n.id, n.active === false).then(function () { ui.toast("Updated", "Notice visibility changed"); loadNotices(); })
-          .catch(function () { ui.toast("Failed", "Write denied"); });
-      });
-      host.appendChild(row);
-    });
-  }
-  document.getElementById("nt-add").addEventListener("click", async function () {
-    var title = document.getElementById("nt-title").value.trim(), body = document.getElementById("nt-body").value.trim();
-    if (!title || !body) return ui.toast("Missing fields", "Add a title and message");
-    var uid = document.getElementById("nt-uid").value.trim();
-    var hours = Math.max(0, Math.min(8760, Number(document.getElementById("nt-hours").value) || 0));
-    var views = Math.max(0, Math.min(999, Number(document.getElementById("nt-views").value) || 0));
-    try {
-      var image = document.getElementById("nt-image").value.trim();
-      var video = document.getElementById("nt-video").value.trim();
-      await fb.createNotice({
-        title: title, body: body, image: image, videoUrl: video,
-        audience: uid ? "user" : "all", uid: uid,
-        expiresAt: hours ? Date.now() + hours * 3600000 : 0, maxViews: views
-      });
-      ui.toast("Published ✓", uid ? "Sent to one user" : "Sent to everyone");
-      ["nt-title", "nt-body", "nt-uid", "nt-image", "nt-video"].forEach(function (id) { document.getElementById(id).value = ""; });
-      loadNotices();
-    } catch (e) { ui.toast("Failed", (e && e.message) || "Write denied"); }
-  });
-  document.getElementById("nt-reload").addEventListener("click", loadNotices);
-
-  /* ---------- moderation ---------- */
-  function loadMod() {
-    var rlist = document.getElementById("report-list"), mlist = document.getElementById("mod-list");
-    if (!rlist || !mlist) return;
-    F.getDocs(F.query(F.collection(db, "post_reports"), F.orderBy("at", "desc"), F.limit(15))).then(function (snap) {
-      var reps = [];
-      snap.forEach(function (d) { reps.push(Object.assign({ id: d.id }, d.data() || {})); });
-      document.getElementById("mod-count").textContent = "(" + reps.length + " reports)";
-      rlist.innerHTML = reps.length ? "" : '<div class="muted" style="font-size:.78rem">No reports </div>';
-      reps.forEach(function (r) {
-        var row = document.createElement("div");
-        row.className = "row-card";
-        row.style.padding = ".55rem .75rem";
-        row.innerHTML = '<div class="row-head"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:.8rem"></div><div class="mono muted" style="font-size:.62rem"></div></div><button class="btn btn-primary btn-sm" data-a="reply">Reply</button><button class="btn btn-ghost btn-sm" data-a="del">Del post</button><button class="btn btn-ghost btn-sm" data-a="dis">Dismiss</button></div>';
-        row.querySelector("div div").textContent = r.reason || "Reported";
-        row.querySelector("div div + div").textContent = "post " + String(r.postId || "").slice(0, 14) + "… · " + timeAgo(r.at);
-        row.querySelector("[data-a='reply']").addEventListener("click", function () {
-          var text = prompt("Reply to " + (r.by || "this user") + " — it lands in their inbox:");
-          if (!text || !text.trim()) return;
-          fb.replyReport(r, text.trim(), me.displayName || "Admin").then(function () {
-            ui.toast("Reply sent ✓", "It's in their inbox and notification bell"); loadMod();
-          }).catch(function (e) { ui.toast("Failed", (e && e.message) || "Try again"); });
-        });
-        row.querySelector("[data-a='del']").addEventListener("click", function () {
-          if (!confirm("Delete the reported post?")) return;
-          F.deleteDoc(F.doc(db, "posts", r.postId)).then(function () { return F.deleteDoc(F.doc(db, "post_reports", r.id)); })
-            .then(function () { ui.toast("Deleted", "Post + report removed"); loadMod(); })
-            .catch(function () { ui.toast("Failed", "Denied"); });
-        });
-        row.querySelector("[data-a='dis']").addEventListener("click", function () {
-          F.deleteDoc(F.doc(db, "post_reports", r.id)).then(function () { loadMod(); }).catch(function () {});
-        });
-        rlist.appendChild(row);
-      });
-    }).catch(function () { rlist.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn\'t load reports.</div>'; });
-    F.getDocs(F.query(F.collection(db, "posts"), F.orderBy("at", "desc"), F.limit(8))).then(function (snap) {
-      mlist.innerHTML = snap.empty ? '<div class="muted" style="font-size:.78rem">No posts yet.</div>' : "";
-      snap.forEach(function (d) {
-        var p = d.data() || {};
-        var row = document.createElement("div");
-        row.className = "row-card";
-        row.style.padding = ".55rem .75rem";
-        row.innerHTML = '<div class="row-head"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:.8rem"></div><div class="mono muted" style="font-size:.62rem"></div></div><button class="btn btn-ghost btn-sm">Delete</button></div>';
-        row.querySelector("div div").textContent = p.title || "(no title)";
-        row.querySelector("div div + div").textContent = (p.authorName || "?") + " · " + (p.likeCount || 0) + " likes · " + timeAgo(p.at);
-        row.querySelector("button").addEventListener("click", function () {
-          if (!confirm("Delete this post?")) return;
-          F.deleteDoc(F.doc(db, "posts", d.id)).then(function () { ui.toast("Deleted", "Post removed"); loadMod(); })
-            .catch(function () { ui.toast("Failed", "Denied"); });
-        });
-        mlist.appendChild(row);
-      });
-    }).catch(function () { mlist.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn\'t load posts.</div>'; });
-  }
-  document.getElementById("mod-reload").addEventListener("click", loadMod);
-
-  /* ---------- contacts ---------- */
-  function loadInbox() {
-    var list = document.getElementById("inbox-list");
-    if (!list) return;
-    F.getDocs(F.query(F.collection(db, "contact_messages"), F.orderBy("at", "desc"), F.limit(15))).then(function (snap) {
-      var items = [];
-      snap.forEach(function (d) { items.push(Object.assign({ id: d.id }, d.data() || {})); });
-      document.getElementById("inbox-count").textContent = "(" + items.filter(function (m) { return m.status !== "resolved"; }).length + " open)";
-      list.innerHTML = items.length ? "" : '<div class="muted" style="font-size:.78rem">Inbox zero.</div>';
-      items.forEach(function (m) {
-        var el = document.createElement("div");
-        el.className = "row-card";
-        el.style.padding = ".55rem .75rem";
-        el.style.opacity = m.status === "resolved" ? ".55" : "1";
-        el.innerHTML = '<div style="font-weight:700;font-size:.82rem"></div><div class="muted" style="font-size:.78rem;white-space:pre-wrap"></div>' +
-          '<div class="act-bar">' +
-          (m.uid ? '<button class="btn btn-secondary btn-sm" data-a="reply">Reply in Messages</button>' : "") +
-          (!m.uid && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(m.email || "")) ? '<a class="btn btn-secondary btn-sm" data-a="email">Reply by email</a>' : "") +
-          (m.status !== "resolved" ? '<button class="btn btn-ghost btn-sm" data-a="ok">Resolve</button>' : "") +
-          '<button class="btn btn-ghost btn-sm" data-a="del">Delete</button></div>';
-        el.querySelector("div").textContent = m.subject || "(no subject)";
-        el.querySelectorAll("div")[1].textContent = (m.name || "User") + (m.email ? " · " + m.email : "") + " — " + (m.message || "");
-        var reply = el.querySelector("[data-a='reply']");
-        if (reply) reply.addEventListener("click", function () {
-          reply.disabled = true;
-          var composer = document.createElement("div");
-          composer.style.cssText = "display:flex;gap:.45rem;align-items:flex-end;margin-top:.6rem";
-          composer.innerHTML = '<textarea class="input" rows="2" maxlength="1000" aria-label="Reply message" placeholder="Write a reply…" style="font-size:.82rem;resize:vertical;flex:1"></textarea>' +
-            '<button class="btn btn-primary btn-sm" data-a="send">Send</button>' +
-            '<button class="btn btn-ghost btn-sm" data-a="cancel">Cancel</button>';
-          el.appendChild(composer);
-          var input = composer.querySelector("textarea");
-          input.focus();
-          composer.querySelector("[data-a='cancel']").addEventListener("click", function () {
-            composer.remove();
-            reply.disabled = false;
-          });
-          composer.querySelector("[data-a='send']").addEventListener("click", function () {
-            var text = input.value.trim(), send = composer.querySelector("[data-a='send']");
-            if (!text) { input.focus(); return; }
-            send.disabled = true;
-            fb.sendMsg(fb.threadId(me.uid, String(m.uid)), text).then(function () {
-              return F.setDoc(F.doc(db, "contact_messages", m.id), { status: "resolved", repliedAt: Date.now() }, { merge: true });
-            }).then(function () {
-              ui.toast("Reply sent", "The user can continue the conversation in Messages.");
-              loadInbox();
-            }).catch(function () {
-              send.disabled = false;
-              ui.toast("Reply failed", "The message could not be delivered.");
-            });
-          });
-        });
-        var emailReply = el.querySelector("[data-a='email']");
-        if (emailReply) {
-          emailReply.href = "mailto:" + encodeURIComponent(String(m.email)) +
-            "?subject=" + encodeURIComponent("Re: " + String(m.subject || "Your StudiKitEZ message"));
-        }
-        var ok = el.querySelector("[data-a='ok']");
-        if (ok) ok.addEventListener("click", function () {
-          F.setDoc(F.doc(db, "contact_messages", m.id), { status: "resolved" }, { merge: true })
-            .then(function () { loadInbox(); })
-            .catch(function () { ui.toast("Update failed", "The message could not be resolved."); });
-        });
-        el.querySelector("[data-a='del']").addEventListener("click", function () {
-          if (!confirm("Delete?")) return;
-          F.deleteDoc(F.doc(db, "contact_messages", m.id)).then(function () { loadInbox(); })
-            .catch(function () { ui.toast("Delete failed", "The message could not be removed."); });
-        });
-        list.appendChild(el);
-      });
-    }).catch(function () { list.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn\'t load.</div>'; });
-  }
-  document.getElementById("inbox-reload").addEventListener("click", loadInbox);
-
-  /* ---------- app versions ---------- */
-  function loadVersions() {
-    var list = document.getElementById("v-list");
-    fb.appVersions().then(function (rows) {
-      list.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.75rem">No versions published.</div>';
-      rows.forEach(function (v) {
-        var el = document.createElement("div");
-        el.className = "row-card";
-        el.style.padding = ".5rem .7rem";
-        el.innerHTML = '<div class="row-head"><span class="chip on">v' + ui.esc(v.version || "?") + '</span><span class="mono muted" style="font-size:.65rem"></span><span class="muted" style="font-size:.72rem;flex:1;min-width:0"></span><button class="btn btn-ghost btn-sm">Delete</button></div>';
-        el.querySelector(".chip + span").textContent = "code " + (v.versionCode || "");
-        el.querySelector(".chip + span + span").textContent = v.notes || v.url || "";
-        el.querySelector("button").addEventListener("click", function () {
-          if (!confirm("Delete version " + v.version + "?")) return;
-          F.deleteDoc(F.doc(db, "app", v.id)).then(function () { ui.toast("Deleted", "Version removed"); loadVersions(); })
-            .catch(function () { ui.toast("Failed", "Denied"); });
-        });
-        list.appendChild(el);
-      });
-    }).catch(function () {});
-  }
-  document.getElementById("v-add").addEventListener("click", function () {
-    var name = document.getElementById("v-name").value.trim() || "StudiKitEZ";
-    var version = document.getElementById("v-version").value.trim();
-    var code = parseInt(document.getElementById("v-code").value.trim(), 10);
-    var url = document.getElementById("v-url").value.trim();
-    var size = document.getElementById("v-size").value.trim();
-    var notes = document.getElementById("v-notes").value.trim();
-    if (!version || !code || !url) return ui.toast("Missing", "Version, version code and URL required");
-    if (!/^https?:\/\//.test(url)) return ui.toast("Invalid URL", "Must start with https://");
-    var slug = name.toLowerCase().replace(/\W+/g, "_") + "_" + code;
-    F.setDoc(F.doc(db, "app", slug), { name: name, version: version, versionCode: code, url: url, size: size, notes: notes, createdAt: Date.now() })
-      .then(function () {
-        ui.toast("Published", "v" + version + " live on app page");
-        ["v-name", "v-version", "v-code", "v-size", "v-url", "v-notes"].forEach(function (id) { document.getElementById(id).value = ""; });
-        loadVersions();
-      }).catch(function () { ui.toast("Failed", "Write denied"); });
-  });
-
-  /* ---------- lecture feedback ---------- */
-  async function loadFeedback() {
-    var list = document.getElementById("fb-list");
-    if (!list) return;
-    list.innerHTML = '<div class="muted" style="font-size:.78rem">Loading feedback…</div>';
-    try {
-      var result = await api.contentFeedback("list");
-      var rows = result && Array.isArray(result.feedback) ? result.feedback : [];
-      document.getElementById("fb-count").textContent = "(" + rows.length + ")";
-      list.innerHTML = rows.length ? "" : '<div class="muted" style="font-size:.78rem">No lesson feedback has been submitted yet.</div>';
-      rows.forEach(function (f) {
-        var el = document.createElement("div");
-        el.className = "row-card";
-        el.style.padding = ".55rem .75rem";
-        el.innerHTML = '<div class="row-head"><div style="flex:1;min-width:0"><div class="fb-title" style="font-weight:700;font-size:.8rem"></div><div class="fb-meta mono muted" style="font-size:.62rem"></div></div><button class="btn btn-ghost btn-sm">Delete</button></div>' +
-          '<div class="stars" style="margin-top:.3rem;pointer-events:none">' + [1,2,3,4,5].map(function (i) { return '<span class="star' + (i <= (f.rating || 0) ? " on" : "") + '" style="font-size:.95rem">*</span>'; }).join("") + "</div>" +
-          '<div class="fb-comment muted" style="font-size:.78rem;margin-top:.3rem;white-space:pre-wrap"></div>';
-        el.querySelector(".fb-title").textContent = f.title || ("Content " + (f.contentId || "unknown"));
-        el.querySelector(".fb-meta").textContent = [
-          f.name || "Learner",
-          "batch " + (f.courseId || "—"),
-          "content " + (f.contentId || "—"),
-          timeAgo(f.at)
-        ].join(" · ");
-        el.querySelector(".fb-comment").textContent = f.comment || [f.improve, f.add].filter(Boolean).join(" · ") || "No written feedback";
-        el.querySelector("button").addEventListener("click", async function () {
-          if (!confirm("Delete this feedback?")) return;
-          try {
-            await api.contentFeedback("delete", { id: f.id });
-            ui.toast("Feedback deleted", "");
-            loadFeedback();
-          } catch (e) { ui.toast("Failed", e.message || "Could not delete feedback"); }
-        });
-        list.appendChild(el);
-      });
-    } catch (e) {
-      document.getElementById("fb-count").textContent = "";
-      list.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn’t load feedback: ' + ui.esc(e.message || "request failed") + '</div>';
-    }
-  }
-  document.getElementById("fb-reload").addEventListener("click", loadFeedback);
-
-  /* ---------- referrals ---------- */
-  function loadRefs() {
-    var list = document.getElementById("ref-list");
-    if (!list) return;
-    F.getDocs(F.query(F.collection(db, "referral_claims"), F.orderBy("at", "desc"), F.limit(20))).then(function (snap) {
-      var pend = [];
-      snap.forEach(function (d) { var v = d.data() || {}; if (v.granted !== true) pend.push(Object.assign({ id: d.id }, v)); });
-      document.getElementById("ref-count").textContent = "(" + pend.length + ")";
-      list.innerHTML = pend.length ? "" : '<div class="muted" style="font-size:.78rem">Nothing pending.</div>';
-      pend.forEach(function (c) {
-        var row = document.createElement("div");
-        row.className = "row-card";
-        row.style.padding = ".55rem .75rem";
-        row.innerHTML = '<div class="row-head"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:.82rem">Referral credit</div><div class="mono muted" style="font-size:.62rem"></div></div><button class="btn btn-primary btn-sm">Grant</button></div>';
-        row.querySelector("div div + div").textContent = "new: " + String(c.id).slice(0, 10) + "… · ref: " + String(c.by || "").slice(0, 10) + "… · " + timeAgo(c.at);
-        row.querySelector("button").addEventListener("click", function () {
-          var uref = F.doc(db, "users", c.by);
-          F.getDoc(uref).then(function (us) {
-            var old = us.exists() ? (us.data().freeUntil || 0) : 0;
-            return F.setDoc(uref, { freeUntil: Math.max(Date.now(), old) + 86400000 }, { merge: true });
-          }).then(function () { return F.setDoc(F.doc(db, "referral_claims", c.id), { granted: true }, { merge: true }); })
-            .then(function () { ui.toast("Granted", "Referral credit added"); loadRefs(); })
-            .catch(function () { ui.toast("Failed", "Denied"); });
-        });
-        list.appendChild(row);
-      });
-    }).catch(function () {});
-  }
-  document.getElementById("ref-reload").addEventListener("click", loadRefs);
-
-  /* ---------- admin section navigation ---------- */
+  /* ---------------- section navigation ---------------- */
   var SEC_META = {
     overview: ["Overview", "Live signals at a glance."],
-    users: ["Users", "Accounts, activity and moderation."],
-    content: ["Content", "Courses, lessons, effects and app releases."],
+    users: ["Users", "Accounts, activity, moderation and roles."],
+    moderation: ["Moderation", "Reports and community posts."],
     comms: ["Comms", "Announcements, notices and direct messages."],
     inbox: ["Inbox", "Contact messages and lesson feedback."],
+    support: ["Support", "Support conversations and appeals."],
+    content: ["Content", "Courses, lessons, effects and app releases."],
+    ai: ["Sallie AI", "Sallie versions, testing, learner usage and supervision."],
     community: ["Community", "Referrals and community health."],
-    api: ["API clients", "Partner websites, domains, quotas and tenant admins."]
+    api: ["API clients", "Partner websites, domains, quotas and tenant admins."],
+    "pw-activity": ["PW activity", "What learners open and watch inside the PW section."],
+    audit: ["Audit log", "Every privileged action, immutably recorded."]
   };
   function showSection(name) {
     if (!SEC_META[name]) name = "overview";
     var panels = document.querySelectorAll("[data-sec]");
-    for (var i = 0; i < panels.length; i++) panels[i].hidden = panels[i].getAttribute("data-sec") !== name;
+    for (var i = 0; i < panels.length; i++) {
+      var need = panels[i].getAttribute("data-need");
+      panels[i].hidden = panels[i].getAttribute("data-sec") !== name || (!!need && !can(need));
+    }
     var links = document.querySelectorAll("[data-sec-link]");
     for (var j = 0; j < links.length; j++) links[j].classList.toggle("active", links[j].getAttribute("data-sec-link") === name);
     var head = document.getElementById("admin-sec-head");
@@ -1508,13 +2380,18 @@
       head.querySelector("p").textContent = SEC_META[name][1];
     }
     if (name === "api" && !apiLoaded) loadApiClients();
+    if (name === "pw-activity") loadPwActivity();
+    if (name === "ai") {
+      if (can("ai.manage")) loadAiSettings();
+      if (can("ai.usage")) loadAiUsage();
+    }
   }
   document.querySelectorAll("[data-sec-link]").forEach(function (a) {
     a.addEventListener("click", function () { setTimeout(function () { showSection(a.getAttribute("data-sec-link")); }, 0); });
   });
   window.addEventListener("hashchange", function () { showSection(String(location.hash || "#overview").slice(1)); });
 
-  /* ---------- API clients (partner keys) ---------- */
+  /* ---------------- API clients (partner keys) ---------------- */
   var apiLoaded = false, apiClients = [], apiCurrent = "";
 
   async function adminHeaders() {
@@ -1533,7 +2410,7 @@
     apiClients.forEach(function (c) {
       var el = document.createElement("div");
       el.className = "api-row" + (c.clientId === apiCurrent ? " is-active" : "");
-      var status = c.status === "active" ? '<span class="chip on">active</span>' : '<span class="chip">' + ui.esc(c.status || "paused") + "</span>";
+      var status = c.status === "active" ? '<span class="chip on">active</span>' : '<span class="chip">' + esc(c.status || "paused") + "</span>";
       el.innerHTML =
         '<div class="row-head" style="justify-content:space-between;gap:.5rem">' +
           '<div style="min-width:0;flex:1"><div class="api-name" style="font-weight:700;font-size:.85rem"></div>' +
@@ -1576,7 +2453,7 @@
       renderApiClients();
     } catch (e) {
       apiLoaded = false;
-      if (list) list.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn’t load clients: ' + ui.esc(e.message || "request failed") + "</div>";
+      if (list) list.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn’t load clients: ' + esc(e.message || "request failed") + "</div>";
     }
   }
 
@@ -1608,7 +2485,7 @@
       var pct = q.limit ? Math.min(100, Math.round((q.used || 0) / q.limit * 100)) : 0;
       box.innerHTML =
         '<div style="display:grid;gap:.55rem">' +
-          '<div class="mono muted" style="font-size:.68rem">' + ui.esc(c.clientId || "") + " · " + ui.esc(c.prefix || "") + " · " + ui.esc(c.status || "") + "</div>" +
+          '<div class="mono muted" style="font-size:.68rem">' + esc(c.clientId || "") + " · " + esc(c.prefix || "") + " · " + esc(c.status || "") + "</div>" +
           '<div><div class="row-head" style="justify-content:space-between"><span style="font-size:.8rem">Today’s requests</span><span class="mono" style="font-size:.72rem">' + (q.used || 0) + " / " + (q.limit || 0) + '</span></div><div style="height:7px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:.3rem"><div style="height:100%;width:' + pct + '%;background:var(--primary)"></div></div></div>' +
           '<div class="mono muted" style="font-size:.66rem">members ' + (s.members || 0) + " · messages " + (s.messages || 0) + " · support " + (s.support || 0) + "</div>" +
         "</div>";
@@ -1619,32 +2496,31 @@
       if (dl) {
         dl.innerHTML = (users || []).slice(0, 300).map(function (u) {
           var label = [u.displayName || u.email || u.id, u.id].filter(Boolean).join(" · ");
-          return '<option value="' + ui.esc(u.id) + '">' + ui.esc(label) + "</option>";
+          return '<option value="' + esc(u.id) + '">' + esc(label) + "</option>";
         }).join("");
       }
-
       var extra = "";
       if (Array.isArray(r.members) && r.members.length) {
         extra += '<div style="margin-top:.8rem"><span class="kicker">Users</span><div style="display:flex;flex-direction:column;gap:.3rem;margin-top:.35rem">' +
           r.members.slice(0, 12).map(function (m) {
-            return '<div class="row-head" style="justify-content:space-between;font-size:.76rem"><span>' + ui.esc(m.name || "Learner") + '</span><span class="mono muted" style="font-size:.62rem">' + ui.esc(m.shortId || "") + " · " + timeAgo(m.lastSeen) + "</span></div>";
+            return '<div class="row-head" style="justify-content:space-between;font-size:.76rem"><span>' + esc(m.name || "Learner") + '</span><span class="mono muted" style="font-size:.62rem">' + esc(m.shortId || "") + " · " + timeAgo(m.lastSeen) + "</span></div>";
           }).join("") + "</div></div>";
       }
       if (Array.isArray(r.messages) && r.messages.length) {
         extra += '<div style="margin-top:.8rem"><span class="kicker">Lobby</span><div style="display:flex;flex-direction:column;gap:.3rem;margin-top:.35rem;max-height:14rem;overflow:auto">' +
           r.messages.slice(-8).map(function (m) {
-            return '<div style="font-size:.75rem"><b>' + ui.esc(m.name || "Learner") + "</b>" + (m.kind === "support" ? ' <span class="chip warm">support</span>' : "") + '<div class="muted" style="white-space:pre-wrap">' + ui.esc(m.text || "") + "</div></div>";
+            return '<div style="font-size:.75rem"><b>' + esc(m.name || "Learner") + "</b>" + (m.kind === "support" ? ' <span class="chip warm">support</span>' : "") + '<div class="muted" style="white-space:pre-wrap">' + esc(m.text || "") + "</div></div>";
           }).join("") + "</div></div>";
       }
       if (Array.isArray(r.audit) && r.audit.length) {
         extra += '<div style="margin-top:.8rem"><span class="kicker">Audit</span><div style="display:flex;flex-direction:column;gap:.2rem;margin-top:.35rem;max-height:12rem;overflow:auto">' +
           r.audit.slice(0, 10).map(function (a) {
-            return '<div class="mono muted" style="font-size:.62rem">' + timeAgo(a.at) + " · " + ui.esc(a.event || "") + (a.host ? " · " + ui.esc(a.host) : "") + (a.detail ? " · " + ui.esc(a.detail) : "") + "</div>";
+            return '<div class="mono muted" style="font-size:.62rem">' + timeAgo(a.at) + " · " + esc(a.event || "") + (a.host ? " · " + esc(a.host) : "") + (a.detail ? " · " + esc(a.detail) : "") + "</div>";
           }).join("") + "</div></div>";
       }
       box.insertAdjacentHTML("beforeend", extra);
     } catch (e) {
-      box.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn’t load: ' + ui.esc(e.message || "request failed") + "</div>";
+      box.innerHTML = '<div class="muted" style="font-size:.78rem">Couldn’t load: ' + esc(e.message || "request failed") + "</div>";
     }
   }
 

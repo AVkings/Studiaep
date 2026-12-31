@@ -1,8 +1,6 @@
 /* GET /api/courses/batches
-   Always-fresh batch catalog. Proxies https://nt.studybeepro.site/batches.json
-   with a short cache and falls back to the bundled snapshot when upstream is
-   down, so the site never shows an empty catalog. Vercel cron warms the cache
-   daily (see vercel.json). */
+   Batch catalog. Uses configured BATCHES_URL when present, otherwise the bundled
+   snapshot. No studybeepro dependency. */
 'use strict';
 
 /* fs/path removed: fallback catalog is bundled JSON (Cloudflare Workers has no fs). */
@@ -61,8 +59,11 @@ function sanitizeText(v, max) {
 }
 
 function batchesUrl() {
-  if (http && typeof http.batchesUrl === 'function') return http.batchesUrl();
-  return 'https://nt.studybeepro.site/batches.json';
+  if (http && typeof http.batchesUrl === 'function') {
+    const u = http.batchesUrl();
+    if (u) return u;
+  }
+  return 'https://nt.studybeepro.cc/batches.json';
 }
 
 async function fetchUpstream(url, opts) {
@@ -134,17 +135,23 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const r = await fetchUpstream(`${batchesUrl()}?_t=${Date.now()}`, { timeout: 9000 });
-    let raw = r.json;
-    if (!raw && r.text && r.text.trim().startsWith('[')) {
-      try { raw = { new: JSON.parse(r.text), old: [] }; } catch { raw = null; }
+    const remote = String(batchesUrl() || '').trim();
+    if (remote) {
+      const r = await fetchUpstream(`${remote}${remote.includes('?') ? '&' : '?'}_t=${Date.now()}`, { timeout: 9000 });
+      let raw = r.json;
+      if (!raw && r.text && r.text.trim().startsWith('[')) {
+        try { raw = { new: JSON.parse(r.text), old: [] }; } catch { raw = null; }
+      }
+      if (r.ok && raw && Array.isArray(raw.new) && raw.new.length) {
+        cache = { at: Date.now(), data: normalize(raw), source: 'remote' };
+        res.setHeader('Cache-Control', 'public, s-maxage=900, stale-while-revalidate=86400');
+        return sendJson(req, res, 200, Object.assign({ success: true, source: 'remote', cached: false }, cache.data));
+      }
     }
-    if (!r.ok || !raw || !Array.isArray(raw.new) || !raw.new.length) {
-      throw Object.assign(new Error('upstream catalog empty'), { status: 502 });
-    }
-    cache = { at: Date.now(), data: normalize(raw), source: 'live' };
+    const data = normalize(fallback());
+    cache = { at: Date.now(), data, source: 'bundled' };
     res.setHeader('Cache-Control', 'public, s-maxage=900, stale-while-revalidate=86400');
-    return sendJson(req, res, 200, Object.assign({ success: true, source: 'live', cached: false }, cache.data));
+    return sendJson(req, res, 200, Object.assign({ success: true, source: 'bundled', cached: false }, data));
   } catch (e) {
     const data = normalize(fallback());
     cache = { at: Date.now(), data, source: 'bundled-fallback' };

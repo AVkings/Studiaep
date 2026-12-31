@@ -3,6 +3,8 @@
 
 const { sendJson, sendOptions, requireMethod, readJsonBody, rateLimit, sanitizeText } = require('../../lib/http');
 const { requireAdmin } = require('../../lib/verify');
+const rbac = require('../../lib/rbac');
+const audit = require('../../lib/audit');
 const { decodeFirestoreValue, isPremiumActive } = require('../../lib/subscription');
 let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
@@ -22,7 +24,7 @@ module.exports = async function handler(req, res) {
   if (!firestore) return sendJson(req, res, 503, { success: false, error: 'Subscription service unavailable' });
 
   try {
-    const admin = await requireAdmin(req);
+    const admin = await requireAdmin(req, 'users.subscription');
     const body = await readJsonBody(req);
     const uid = sanitizeText(body.uid, 128);
     const plan = sanitizeText(body.plan, 20);
@@ -38,8 +40,9 @@ module.exports = async function handler(req, res) {
       return sendJson(req, res, 404, { success: false, error: 'User not found' });
     }
     const user = decodeFirestoreValue({ mapValue: { fields: document.fields } }) || {};
-    if (String(user.role || '').toLowerCase() === 'admin') {
-      return sendJson(req, res, 403, { success: false, error: 'Administrator access cannot be changed here' });
+    const targetRole = rbac.normalizeRole(user.role);
+    if (['owner', 'admin'].includes(targetRole) && admin.role !== 'owner') {
+      return sendJson(req, res, 403, { success: false, error: 'Staff access cannot be changed here' });
     }
 
     const now = Date.now();
@@ -82,6 +85,12 @@ module.exports = async function handler(req, res) {
     }
 
     await firestore.patchDocument('users', uid, fields, updateMask);
+    await audit.writeAudit(req, admin, {
+      action: revoked ? 'subscription.revoke' : 'subscription.grant',
+      targetType: 'user', targetId: uid, reason: sanitizeText(body.reason || '', 300),
+      before: { active: wasActive, plan: (user.subscription && user.subscription.plan) || '', expiry: (user.subscription && user.subscription.expiry) || null },
+      after: { active: subscription.active, plan: subscription.plan, expiry: subscription.expiry },
+    });
     return sendJson(req, res, 200, { success: true, uid, subscription });
   } catch (error) {
     const status = error.status || 500;

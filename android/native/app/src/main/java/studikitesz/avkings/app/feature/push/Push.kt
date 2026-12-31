@@ -1,5 +1,6 @@
 package studikitesz.avkings.app.feature.push
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -8,20 +9,20 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import studikitesz.avkings.app.MainActivity
-import studikitesz.avkings.app.R
-import studikitesz.avkings.app.feature.call.CallActivity
-import studikitesz.avkings.app.studi
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import studikitesz.avkings.app.MainActivity
+import studikitesz.avkings.app.R
+import studikitesz.avkings.app.feature.call.CallActivity
+import studikitesz.avkings.app.studi
 
-/** Notification channels. Ids match what the backend sends so every
- *  notification kind gets its own sound, vibration and priority. */
+/** Notification channels. Every notification kind gets its own importance. */
 object Channels {
     const val GENERAL = "general"
     const val CALLS = "calls"
@@ -38,14 +39,14 @@ object Channels {
         fun simple(id: String, name: String, importance: Int, description: String) {
             if (manager.getNotificationChannel(id) != null) return
             manager.createNotificationChannel(
-                NotificationChannel(id, name, importance).apply { this.description = description }
+                NotificationChannel(id, name, importance).apply { this.description = description },
             )
         }
-        simple(GENERAL, context.getString(R.string.channel_general), NotificationManager.IMPORTANCE_DEFAULT, "General updates")
+        simple(GENERAL, context.getString(R.string.channel_general), NotificationManager.IMPORTANCE_HIGH, "General updates")
         simple(LEARNING, context.getString(R.string.channel_learning), NotificationManager.IMPORTANCE_DEFAULT, "New lectures, notes and tests")
-        simple(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH, "Direct messages, groups and Sallie mentions")
-        simple(REMINDERS, "Study reminders", NotificationManager.IMPORTANCE_HIGH, "Reminders from Sallie")
-        simple(ANNOUNCEMENTS, "Announcements", NotificationManager.IMPORTANCE_DEFAULT, "Site and batch announcements")
+        simple(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH, "Direct messages and groups")
+        simple(REMINDERS, "Study reminders", NotificationManager.IMPORTANCE_HIGH, "Reminders")
+        simple(ANNOUNCEMENTS, "Announcements", NotificationManager.IMPORTANCE_HIGH, "Admin announcements and notices")
         simple(UPDATES, "App updates", NotificationManager.IMPORTANCE_LOW, "New app versions and maintenance")
         if (manager.getNotificationChannel(SUPER) == null) {
             manager.createNotificationChannel(
@@ -53,7 +54,7 @@ object Channels {
                     description = "Critical alerts"
                     enableVibration(true)
                     vibrationPattern = longArrayOf(0, 500, 200, 500, 200, 500)
-                }
+                },
             )
         }
         if (manager.getNotificationChannel(CALLS) == null) {
@@ -72,13 +73,12 @@ object Channels {
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build(),
                 )
-                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             manager.createNotificationChannel(calls)
         }
     }
 
-    /** Map a backend notification kind/type to a channel id. */
     fun channelFor(kind: String?): String = when ((kind ?: "").lowercase()) {
         "call", "calls", "incoming_call" -> CALLS
         "super", "critical", "urgent", "alert" -> SUPER
@@ -90,20 +90,6 @@ object Channels {
         else -> GENERAL
     }
 
-    /** Android 14+ needs the full-screen-intent permission for call screens. */
-    fun ensureCallPermission(context: Context) {
-        if (Build.VERSION.SDK_INT < 34) return
-        runCatching {
-            val manager = context.getSystemService(NotificationManager::class.java)
-            if (manager?.canUseFullScreenIntent() == true) return
-            val intent = Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT").apply {
-                data = android.net.Uri.parse("package:" + context.packageName)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        }
-    }
-
     fun canUseFullScreen(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < 34) return true
         return runCatching {
@@ -111,14 +97,35 @@ object Channels {
         }.getOrDefault(true)
     }
 
-    /** One stable notification id per call, so it can be cancelled reliably. */
     fun callNotificationId(callId: String): Int = callId.hashCode().let { if (it == 0) 1 else it }
 
     fun cancelCall(context: Context, callId: String) {
         if (callId.isBlank()) return
-        runCatching {
-            NotificationManagerCompat.from(context).cancel(callNotificationId(callId))
+        runCatching { NotificationManagerCompat.from(context).cancel(callNotificationId(callId)) }
+    }
+
+    /** Local Sallie nudge. Fires every 3 hours from the app. */
+    fun notifySallie(context: Context, text: String) {
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != 0) return
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("route", "sallie")
         }
+        val pending = PendingIntent.getActivity(
+            context,
+            7301,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = NotificationCompat.Builder(context, REMINDERS)
+            .setSmallIcon(R.drawable.ic_stat_s)
+            .setContentTitle("Sallie")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+        runCatching { NotificationManagerCompat.from(context).notify(7301, builder.build()) }
     }
 }
 
@@ -126,9 +133,8 @@ class PushService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         val context = applicationContext
-        context.getSharedPreferences("sk_ui", Context.MODE_PRIVATE)
-            .edit().putString("fcm_token", token).apply()
-        val session = context.studi.sessions.read() ?: return
+        context.studi.prefs.fcmToken = token
+        if (context.studi.sessions.read() == null) return
         CoroutineScope(Dispatchers.IO).launch {
             runCatching { context.studi.api.registerDevice(token) }
         }
@@ -144,12 +150,8 @@ class PushService : FirebaseMessagingService() {
         when {
             type == "call_cancelled" || type == "call_ended" || data["action"] == "cancel_call" ->
                 Channels.cancelCall(this, callId)
-            // A call push is recognised by any of the fields the backend sends,
-            // not just one exact key — a missing flag must never silently
-            // downgrade an incoming call to a plain notification.
-            type == "call" || data["call"] == "true" || callId.isNotBlank() ->
+            type == "call" || data["call"] == "true" || data["kind"] == "call" || callId.isNotBlank() ->
                 notifyCall(title, body, data)
-            type == "super" || data["super"] == "true" -> notifySuper(title, body, data)
             else -> notifyStandard(title, body, data)
         }
     }
@@ -161,31 +163,28 @@ class PushService : FirebaseMessagingService() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             data["route"]?.let { putExtra("route", it) }
         }
-        post(
-            title = title,
-            body = body,
-            channel = channel,
-            pending = PendingIntent.getActivity(
-                this, System.currentTimeMillis().toInt(), intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            ),
-            fullScreen = channel == Channels.SUPER,
-            data = data,
-        )
-    }
-
-    private fun notifySuper(title: String, body: String, data: Map<String, String>) {
-        val intent = Intent(this, SuperNotificationActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("title", title)
-            putExtra("body", body)
-            putExtra("route", data["route"].orEmpty())
-        }
         val pending = PendingIntent.getActivity(
-            this, (title + body).hashCode(), intent,
+            this,
+            System.currentTimeMillis().toInt(),
+            intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        post(title, body, Channels.SUPER, pending, fullScreen = true, data = data, extra = true)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != 0) return
+        val builder = NotificationCompat.Builder(this, channel)
+            .setSmallIcon(R.drawable.ic_stat_s)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .addExtras(Bundle().apply {
+                putBoolean("android.tickerText", true)
+                data["route"]?.let { putString("route", it) }
+            })
+        runCatching {
+            NotificationManagerCompat.from(this).notify(System.currentTimeMillis().toInt(), builder.build())
+        }
     }
 
     private fun notifyCall(title: String, body: String, data: Map<String, String>) {
@@ -210,21 +209,20 @@ class PushService : FirebaseMessagingService() {
                 decline = decline,
             )
 
-        val openIntent = callIntent(autoAccept = false, decline = false)
+        val baseId = Channels.callNotificationId(callId)
         val openPending = PendingIntent.getActivity(
-            this, Channels.callNotificationId(callId), openIntent,
+            this, baseId, callIntent(false, false),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val acceptPending = PendingIntent.getActivity(
-            this, Channels.callNotificationId(callId) + 1, callIntent(autoAccept = true, decline = false),
+            this, baseId + 1, callIntent(true, false),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val declinePending = PendingIntent.getActivity(
-            this, Channels.callNotificationId(callId) + 2, callIntent(autoAccept = false, decline = true),
+            this, baseId + 2, callIntent(false, true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val group = data["group"] == "true"
         val builder = NotificationCompat.Builder(this, Channels.CALLS)
             .setSmallIcon(R.drawable.ic_stat_s)
             .setContentTitle(callerName)
@@ -235,28 +233,21 @@ class PushService : FirebaseMessagingService() {
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(false)
-            .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
             .setTimeoutAfter(65_000L)
             .setContentIntent(openPending)
             .setFullScreenIntent(openPending, true)
             .addAction(0, "Decline", declinePending)
             .addAction(0, "Accept", acceptPending)
-            .addExtras(android.os.Bundle().apply {
+            .addExtras(Bundle().apply {
                 putBoolean("android.call", true)
                 putInt("android.callType", if (video) 1 else 0)
             })
-        if (group) builder.setSubText("Group call")
+        if (data["group"] == "true") builder.setSubText("Group call")
 
-        // Always attach the full-screen intent. On Android 14+ the system
-        // ignores it unless the user allowed it; in that case the HIGH
-        // channel still shows a heads-up with ringtone and vibration.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == 0
-        ) {
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == 0) {
             runCatching {
-                NotificationManagerCompat.from(this)
-                    .notify(Channels.callNotificationId(callId), builder.build())
+                NotificationManagerCompat.from(this).notify(baseId, builder.build())
             }
         }
         // Wake the screen so the incoming call is visible like a phone call.
@@ -267,39 +258,6 @@ class PushService : FirebaseMessagingService() {
                 "studi:incoming_call",
             )
             screen?.acquire(6000L)
-        }
-    }
-
-    private fun post(
-        title: String,
-        body: String,
-        channel: String,
-        pending: PendingIntent,
-        fullScreen: Boolean,
-        data: Map<String, String> = emptyMap(),
-        extra: Boolean = false,
-    ) {
-        val builder = NotificationCompat.Builder(this, channel)
-            .setSmallIcon(R.drawable.ic_stat_s)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(pending)
-            .addExtras(android.os.Bundle().apply {
-                putBoolean("android.tickerText", true)
-                data["route"]?.let { putString("route", it) }
-            })
-        if (fullScreen) {
-            builder.setFullScreenIntent(pending, true)
-            builder.setCategory(NotificationCompat.CATEGORY_CALL)
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == 0
-        ) {
-            val id = if (extra) (title + body).hashCode() else System.currentTimeMillis().toInt()
-            NotificationManagerCompat.from(this).notify(id, builder.build())
         }
     }
 }

@@ -18,12 +18,12 @@ val appApiKey = localProps.getProperty("APP_API_KEY")
 
 android {
     namespace = "studikitesz.avkings.app"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = maxOf(flutter.compileSdkVersion, 35)
     ndkVersion = flutter.ndkVersion
 
     defaultConfig {
         applicationId = "studikitesz.avkings.app"
-        minSdk = 24
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

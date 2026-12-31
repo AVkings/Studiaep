@@ -120,6 +120,7 @@ async function summarizeSupport(uid, opts) {
   const out = await ai.chat({
     system: SUMMARY_SYSTEM,
     message: 'Support conversation for learner ' + uid + ':\n' + transcript,
+    caller: 'admin', uid: uid, kind: 'support-summary', mode: 'summary',
   });
   const summary = String(out.reply || '').trim().replace(/\s+\n/g, '\n').slice(0, 1200);
   if (!summary) return '';
@@ -185,7 +186,8 @@ async function handleSupport(req, res, uid, body, threadId, admin) {
   try {
     const out = await ai.chat({
       system: SUMMARY_SYSTEM,
-      message: 'Support conversation for learner ' + uid + (userName ? ' (' + userName + ')' : '') + ':\n' + transcript,
+      message: 'Support conversation for learner ' + targetUid + (userName ? ' (' + userName + ')' : '') + ':\n' + transcript,
+      caller: 'admin', uid: targetUid, kind: 'support-summary', mode: 'summary',
     });
     summary = String((out && out.reply) || '').trim();
   } catch { summary = ''; }
@@ -245,6 +247,7 @@ async function handleChat(req, res, uid, body, threadId) {
   const out = await ai.chat({
     system: CHAT_SYSTEM + ' You are replying in the ' + (threadId === 'community' ? 'StudiKitEZ community room' : (tf.kind === 'group' || threadId.indexOf('grp_') === 0 ? 'group chat "' + clean(tf.name || 'Study group', 60) + '"' : 'direct message')) + '.',
     message: 'Recent conversation:\n' + transcript + '\n\n' + userName + ' mentioned you: ' + text + '\n\nWrite Sallie\'s reply now.',
+    uid: uid, kind: 'sallie-mention', mode: 'chat',
   });
   const reply = String(out.reply || '').trim().slice(0, 1600);
   if (!reply) return sendJson(req, res, 502, { success: false, error: 'Sallie could not reply right now' });

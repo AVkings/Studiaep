@@ -23,6 +23,8 @@ module.exports = async function handler(req, res) {
       rtdb: !!process.env.FIREBASE_STUDIKI_DATABASE_URL,
       adminEmails: !!process.env.ADMIN_EMAILS,
       xkiro: !!process.env.XKIRO_API_KEY,
+      kiraEnvKey: !!process.env.KIRA_API_KEY,
+      nvidiaEnvKey: !!process.env.NVIDIA_API_KEY,
     },
     keyCheck: {},
     checks: {},

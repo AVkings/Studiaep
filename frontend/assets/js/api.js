@@ -9,6 +9,9 @@ window.SK.api = (function () {
   var siteBootPromise = null;
   var siteToken = "";
   try { siteToken = localStorage.getItem("sk_site_token") || ""; } catch (e) { siteToken = ""; }
+  var pwSessionToken = "";
+  try { pwSessionToken = localStorage.getItem("sk_pw_session") || ""; } catch (e) { pwSessionToken = ""; }
+  function setPwSessionToken(t) { pwSessionToken = String(t || ""); try { if (pwSessionToken) localStorage.setItem("sk_pw_session", pwSessionToken); else localStorage.removeItem("sk_pw_session"); } catch (e) {} }
   function ensureSite(force) {
     if (force) siteBootPromise = null;
     if (siteBootPromise && !force) return siteBootPromise;
@@ -23,6 +26,9 @@ window.SK.api = (function () {
     }).catch(function () { siteBootPromise = null; return false; });
     return siteBootPromise;
   }
+  /* Start the first-party cookie bootstrap immediately so the first real
+     API call never waits for a serial round-trip it could have overlapped. */
+  try { if (!siteToken) ensureSite(); } catch (e) {}
 
   async function req(method, path, opts) {
     opts = opts || {};
@@ -38,11 +44,34 @@ window.SK.api = (function () {
       if (path.indexOf("/api/") === 0 || url.indexOf("/api/") >= 0) {
         try { await ensureSite(); } catch (e) {}
       }
+      var authHeaders = {};
+      try {
+        if (window.SK && window.SK.fb && window.SK.fb.phoneSession) {
+          var sess = window.SK.fb.phoneSession();
+          if (sess) authHeaders["x-sk-session"] = sess;
+        }
+        if (!authHeaders["x-sk-session"] && window.firebase && firebase.auth && firebase.auth().currentUser) {
+          authHeaders["Authorization"] = "Bearer " + await firebase.auth().currentUser.getIdToken();
+        }
+      } catch (e) {}
+      // The OTP login keeps the real Next Toppers token. Send it per request
+      // so the backend uses this learner's session first, then its shared one.
+      var ntToken = "";
+      try {
+        ntToken = localStorage.getItem("sk_nt_token") || "";
+        if (!ntToken) {
+          var sb = localStorage.getItem("studybee_token") || "";
+          if (sb.split(".").length === 3 && sb.length > 40) ntToken = sb;
+        }
+      } catch (e) { ntToken = ""; }
       var res = await fetch(url, {
         method: method,
         headers: Object.assign(
           { Accept: "application/json" },
           siteToken ? { "X-SK-Site": siteToken } : {},
+          pwSessionToken ? { "X-PW-Session": pwSessionToken } : {},
+          ntToken ? { "x-nt-token": ntToken } : {},
+          authHeaders,
           opts.body !== undefined ? { "Content-Type": "application/json" } : {},
           opts.headers || {}
         ),
@@ -56,9 +85,20 @@ window.SK.api = (function () {
         try {
           var txt = await res.clone().text();
           if (/invalid session/i.test(txt)) {
-            try { localStorage.removeItem("sk_session"); localStorage.removeItem("studybee_token"); localStorage.removeItem("studybee_mobile"); } catch (e) {}
+            try { localStorage.removeItem("sk_session"); } catch (e) {}
+          }
+          // PW login died upstream: drop the local PW token so the PW tab
+          // shows the OTP login again instead of an endless error loop.
+          if (/PW_AUTH_REQUIRED|authRequired/i.test(txt) && /\/api\/pw\//.test(path)) {
+            setPwSessionToken("");
           }
         } catch (e) {}
+        // 401 + not yet retried: re-boot site and retry once (covers expired/rotated sessions).
+        if (!opts._retried) {
+          try { await ensureSite(true); } catch (e) {}
+          clearTimeout(timer);
+          return req(method, path, Object.assign({}, opts, { _retried: true }));
+        }
       }
       // If rejected for missing site cookie, re-boot once and retry.
       if (res.status === 403 && !opts._retried) {
@@ -76,6 +116,10 @@ window.SK.api = (function () {
         err.status = res.status;
         err.code = (json && json.code) || "";
         err.detail = (json && json.detail) || "";
+        err.authRequired = !!(json && json.authRequired);
+        err.needsAuth = !!(json && (json.needsAuth || json.requires_auth));
+        err.needsVerification = !!(json && json.needsVerification);
+        err.verifyUrl = (json && json.verifyUrl) || "";
         err.retryable = res.status === 429 || res.status >= 502;
         throw err;
       }
@@ -151,7 +195,7 @@ window.SK.api = (function () {
     return attempt();
   }
 
-  function play(courseId, contentId, key, deviceId, headers, vdcId, title, forceRefresh) {
+  function play(courseId, contentId, key, deviceId, headers, vdcId, title, forceRefresh, legacy) {
     var attempts = 0, maxAttempts = 3;
     function attempt(refresh) {
       var params = {
@@ -163,15 +207,21 @@ window.SK.api = (function () {
         title: title || ""
       };
       if (refresh || forceRefresh) params.refresh = "1";
+      if (legacy) params.legacy = "1";
       params._t = String(Date.now());
       return req("GET", "/api/media/play", { params: params, headers: headers })
         .then(function (j) {
           var data = j.decryptedData || j;
-          if (!data || !data.file_url) throw new Error((j && j.error) || "No media link returned");
+          if (!data || !data.file_url) {
+            var err = new Error((j && j.error) || "No media link returned");
+            err.needsAuth = !!(j && (j.needsAuth || j.requires_auth));
+            err.payload = j;
+            throw err;
+          }
           return data;
         }).catch(function (e) {
           attempts++;
-          if (e.retryable && attempts < maxAttempts) {
+          if (!e.needsAuth && e.retryable && attempts < maxAttempts) {
             return new Promise(function (r) { setTimeout(r, attempts * 1200); }).then(function () { return attempt(true); });
           }
           throw e;
@@ -248,16 +298,31 @@ window.SK.api = (function () {
       body: Object.assign({}, data || {}, { action: action })
     });
   }
-  function aiChat(prompt, mode, history, headers, context) {
+  function sallieVersion() {
+    try {
+      var v = String(localStorage.getItem("sk_sallie_version") || "").trim().toLowerCase();
+      return /^v[1-5]$/.test(v) ? v : "";
+    } catch (e) { return ""; }
+  }
+  function aiChatMeta(headers) {
+    return req("GET", "/api/ai/chat", { headers: headers || {}, timeout: 15000 });
+  }
+  function aiChat(prompt, mode, history, headers, context, version, raw) {
+    var body = { prompt: prompt, mode: mode, history: history || [], context: context || {} };
+    if (version) body.version = version;
     return req("POST", "/api/ai/chat", {
-      body: { prompt: prompt, mode: mode, history: history || [], context: context || {} },
+      body: body,
       headers: headers, timeout: 30000
     }).then(function (j) {
-      if (!j.reply) throw new Error(j.error || "AI gave no answer");
+      if (!j.reply) throw new Error(j.error || "Sallie gave no answer");
+      if (raw === true) return j;
       return j.reply;
     });
   }
   /* Sallie Studio actions (notes, solver, summarize, flashcards, routine, reminders, library). */
+  function aiPdfContext(payload, headers) {
+    return req("POST", "/api/ai/pdf-context", { body: payload || {}, headers: headers || {}, timeout: 90000 });
+  }
   function aiStudio(payload, headers) {
     return req("POST", "/api/ai/studio", {
       body: payload || {},
@@ -266,6 +331,31 @@ window.SK.api = (function () {
     });
   }
   function brand() { return req("GET", "/api/avkings"); }
+
+  /* ---------- admin console (RBAC server API; never writes Firestore) ---------- */
+  async function staffHeaders() {
+    try { return window.SK.fb ? await window.SK.fb.authHeaders() : {}; } catch (e) { return {}; }
+  }
+  async function adminConsole(action, payload, params) {
+    var headers = await staffHeaders();
+    if (payload !== undefined && payload !== null) {
+      return req("POST", "/api/admin/console", { headers: headers, body: payload, timeout: 30000 });
+    }
+    return req("GET", "/api/admin/console", {
+      params: Object.assign({ action: String(action || "overview") }, params || {}),
+      headers: headers, timeout: 30000
+    });
+  }
+  async function adminAppeals(payload) {
+    var headers = await staffHeaders();
+    if (payload) return req("POST", "/api/admin/appeals", { headers: headers, body: payload, timeout: 25000 });
+    return req("GET", "/api/admin/appeals", { headers: headers, timeout: 25000 });
+  }
+  async function adminSupport(payload) {
+    var headers = await staffHeaders();
+    if (payload) return req("POST", "/api/admin/support", { headers: headers, body: payload, timeout: 25000 });
+    return req("GET", "/api/admin/support", { headers: headers, timeout: 25000 });
+  }
 
   /* Free preview: first file at root, else first file one folder down. */
   async function freePreviewId(courseId) {
@@ -353,6 +443,109 @@ window.SK.api = (function () {
     profileEffectsCache = null;
     return result;
   }
+  /* ---------- PW section (real PW API, server-side session) ---------- */
+  function pwSession() {
+    return req("GET", "/api/pw/session", { timeout: 15000 }).then(function (r) {
+      if (r && r.sessionToken) setPwSessionToken(r.sessionToken);
+      if (r && r.loggedIn === false) setPwSessionToken("");
+      return r;
+    });
+  }
+  function pwLogout() {
+    return req("POST", "/api/pw/session", { body: {}, timeout: 15000 }).then(function (r) {
+      setPwSessionToken("");
+      return r;
+    }).catch(function (e) { setPwSessionToken(""); throw e; });
+  }
+  function pwSendOtp(phoneNumber, smsType) { return req("POST", "/api/pw/auth-send-otp", { body: { phoneNumber: phoneNumber, smsType: smsType || "1" }, timeout: 25000 }); }
+  function pwResendOtp(phoneNumber, smsType) { return req("POST", "/api/pw/auth-resend-otp", { body: { phoneNumber: phoneNumber, smsType: smsType || "1" }, timeout: 25000 }); }
+  function pwVerifyOtp(phoneNumber, otp) {
+    return req("POST", "/api/pw/auth-verify-otp", { body: { phoneNumber: phoneNumber, otp: otp }, timeout: 25000 }).then(function (r) {
+      if (r && r.sessionToken) setPwSessionToken(r.sessionToken);
+      return r;
+    });
+  }
+  function pwBatches(page, q, refresh) {
+    var params = { page: String(page || 1) };
+    if (q) params.q = String(q);
+    if (refresh) params.refresh = "1";
+    return req("GET", "/api/pw/batches", { params: params, timeout: 25000 });
+  }
+  function pwBatch(batchId, type, page, refresh) {
+    var params = { batchId: String(batchId || ""), type: type === "announcement" ? "announcement" : "subjects", page: String(page || 1) };
+    if (refresh) params.refresh = "1";
+    return req("GET", "/api/pw/batch", { params: params, timeout: 25000 });
+  }
+  function pwSubject(batchId, subjectId, page, refresh) {
+    var params = { batchId: String(batchId || ""), subjectId: String(subjectId || ""), page: String(page || 1) };
+    if (refresh) params.refresh = "1";
+    return req("GET", "/api/pw/subject", { params: params, timeout: 25000 });
+  }
+  function pwTopic(batchId, subjectId, topicId, contentType, page, refresh) {
+    var params = { batchId: String(batchId || ""), subjectId: String(subjectId || ""), topicId: String(topicId || ""), contentType: String(contentType || "all"), page: String(page || 1) };
+    if (refresh) params.refresh = "1";
+    return req("GET", "/api/pw/topic", { params: params, timeout: 25000 });
+  }
+  function pwPdf(batchId, subjectId, pdfId, title, url) {
+    var params = { batchId: String(batchId || ""), subjectId: String(subjectId || ""), pdfId: String(pdfId || "") };
+    if (title) params.title = String(title);
+    if (url) params.url = String(url);
+    return req("GET", "/api/pw/pdf", { params: params, timeout: 20000 });
+  }
+  function pwVideo(payload) {
+    return req("POST", "/api/pw/video", { body: payload || {}, timeout: 30000 });
+  }
+  /* Fetch a PW note PDF as bytes through our same-origin proxy. PW's static
+     CDN sends no CORS headers, so pdf.js/download cannot read it directly. */
+  async function pwPdfBlob(batchId, subjectId, pdfId, title, url) {
+    var params = new URLSearchParams({
+      batchId: String(batchId || ""),
+      subjectId: String(subjectId || ""),
+      pdfId: String(pdfId || ""),
+      stream: "1"
+    });
+    if (title) params.set("title", String(title));
+    if (url) params.set("url", String(url));
+    var res = null;
+    for (var attempt = 0; attempt < 2; attempt += 1) {
+      try { await ensureSite(attempt > 0); } catch (e) {}
+      var headers = { Accept: "application/pdf,*/*" };
+      if (siteToken) headers["X-SK-Site"] = siteToken;
+      if (pwSessionToken) headers["X-PW-Session"] = pwSessionToken;
+      try {
+        if (window.SK && window.SK.fb && window.SK.fb.phoneSession) {
+          var sess = window.SK.fb.phoneSession();
+          if (sess) headers["x-sk-session"] = sess;
+        }
+        if (!headers["x-sk-session"] && window.firebase && firebase.auth && firebase.auth().currentUser) {
+          headers["Authorization"] = "Bearer " + await firebase.auth().currentUser.getIdToken();
+        }
+      } catch (e) {}
+      res = await fetch(base() + "/api/pw/pdf?" + params.toString(), {
+        method: "GET",
+        headers: headers,
+        credentials: "include",
+        cache: "no-store"
+      });
+      if ((res.status === 401 || res.status === 403) && attempt === 0) continue;
+      break;
+    }
+    var ct = res.headers.get("content-type") || "";
+    if (!res.ok || /json/i.test(ct)) {
+      var txt = await res.text().catch(function () { return ""; });
+      var json = null;
+      try { json = txt ? JSON.parse(txt) : null; } catch (e) { json = null; }
+      var err = new Error((json && (json.error || json.message)) || ("HTTP " + res.status));
+      err.status = res.status;
+      err.code = (json && json.code) || "";
+      err.authRequired = !!(json && json.authRequired);
+      throw err;
+    }
+    var blob = await res.blob();
+    if (!blob || !blob.size) throw new Error("The PDF file was empty.");
+    return { blob: blob, contentType: ct || "application/pdf", size: blob.size };
+  }
+
   async function contentFeedback(action, payload) {
     var headers = window.SK.fb ? await window.SK.fb.authHeaders().catch(function () { return {}; }) : {};
     return req("POST", "/api/auth/feedback", {
@@ -476,11 +669,13 @@ window.SK.api = (function () {
   return {
     request: req, ensureSite: ensureSite, getConfig: getConfig, catalog: catalog, allBatches: allBatches,
     content: content, play: play, live: live, liveSchedule: liveSchedule, session: session, trial: trial, customize: customize, profileEffects: profileEffects, manageProfileEffect: manageProfileEffect, contentFeedback: contentFeedback, appPresence: appPresence, like: like, custom: custom, customLesson: customLesson, customAdmin: customAdmin, qr: qr,
-    overview: overview, testInstructions: testInstructions, testData: testData, testSubmit: testSubmit, testResult: testResult, testSolution: testSolution,
+    overview: overview, pwSession: pwSession, pwLogout: pwLogout, pwSendOtp: pwSendOtp, pwResendOtp: pwResendOtp, pwVerifyOtp: pwVerifyOtp, pwBatches: pwBatches, pwBatch: pwBatch, pwSubject: pwSubject, pwTopic: pwTopic, pwPdf: pwPdf, pwPdfBlob: pwPdfBlob, pwVideo: pwVideo,
+    testInstructions: testInstructions, testData: testData, testSubmit: testSubmit, testResult: testResult, testSolution: testSolution,
     sendOtp: sendOtp, verifyOtp: verifyOtp, isAdmin: isAdmin, createTelegramLink: createTelegramLink,
     updateLeaderboardProfile: updateLeaderboardProfile, suspendLeaderboardUser: suspendLeaderboardUser,
     updateSubscriptionPlan: updateSubscriptionPlan,
-    phoneProfile: phoneProfile, aiChat: aiChat, aiStudio: aiStudio, brand: brand, strike: strike, streak: streak,
+    phoneProfile: phoneProfile, aiChat: aiChat, aiChatMeta: aiChatMeta, sallieVersion: sallieVersion, aiStudio: aiStudio, aiPdfContext: aiPdfContext, brand: brand, strike: strike, streak: streak,
+    adminConsole: adminConsole, adminAppeals: adminAppeals, adminSupport: adminSupport,
     freePreviewId: freePreviewId, isFreePreview: isFreePreview,
     deviceId: deviceId, validMobile: validMobile, fmtDur: fmtDur, parseLinks: parseLinks
   };

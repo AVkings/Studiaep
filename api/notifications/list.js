@@ -98,7 +98,36 @@ module.exports = async function handler(req, res) {
     } catch { /* broadcasts are optional */ }
 
     items.sort((a, b) => (b.at || 0) - (a.at || 0));
-    return sendJson(req, res, 200, { success: true, notifications: items.slice(0, 80), unread: items.filter((n) => !n.read).length });
+
+    // Announcements: a separate, admin-authored list (announcements collection).
+    const announcements = [];
+    try {
+      const adocs = await firestore.listDocuments('announcements', 30, 'createdAt desc');
+      for (const doc of adocs || []) {
+        const f = doc.fields || {};
+        if (value(f, 'active') === false) continue;
+        announcements.push({
+          id: String(doc.name || '').split('/').pop(),
+          title: value(f, 'title') || '',
+          body: value(f, 'body') || '',
+          kind: 'announcement',
+          route: value(f, 'route') || '',
+          image: value(f, 'image') || '',
+          link: value(f, 'link') || '',
+          read: true,
+          at: Number(value(f, 'createdAt') || value(f, 'updatedAt') || 0),
+          announcement: true,
+        });
+      }
+      announcements.sort((a, b) => (b.at || 0) - (a.at || 0));
+    } catch { /* announcements are optional */ }
+
+    return sendJson(req, res, 200, {
+      success: true,
+      notifications: items.slice(0, 80),
+      announcements: announcements.slice(0, 30),
+      unread: items.filter((n) => !n.read).length,
+    });
   } catch (err) {
     const status = err.status || 500;
     return sendJson(req, res, status, {

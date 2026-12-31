@@ -185,16 +185,13 @@
     var okPhone = /^[6-9]\d{9}$/.test(contact.replace(/\D/g, "").slice(-10));
     if (!okMail && !okPhone) { ui.toast("Invalid contact", "Enter an email or 10-digit mobile"); return; }
     try {
-      await fb.ensure();
-      var fs = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
-      var cfg = await SK.api.getConfig();
-      var appMod = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js");
-      var app = appMod.getApps().find(function (a) { return a.name === "studiki"; }) || appMod.initializeApp(cfg.STUDIKI, "studiki");
-      var db = fs.getFirestore(app);
-      await fs.addDoc(fs.collection(db, "waitlist"), { contact: contact, platform: document.getElementById("wl-platform").value, ref: ref || null, at: Date.now() });
+      await SK.api.request("POST", "/api/site/contact", {
+        body: { action: "waitlist", contact: contact, platform: document.getElementById("wl-platform").value, ref: ref || null },
+        timeout: 15000
+      });
       document.getElementById("waitlist-box").innerHTML = "<p style=\"font-weight:700\">You're on the list ✓</p><p class=\"muted\">We'll message you at launch.</p>";
       ui.toast("Joined ✓", "See you at launch");
-    } catch (e) { ui.toast("Couldn't join", "Try again when online"); }
+    } catch (e) { ui.toast("Couldn't join", (e && e.message) || "Try again when online"); }
   });
 })();
 </script>

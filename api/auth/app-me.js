@@ -76,6 +76,7 @@ module.exports = async function handler(req, res) {
       banned: full.banned === true,
       suspended: full.suspended === true,
       strikes: Number(full.strikes) || 0,
+      suspendedUntil: Number(full.suspendedUntil) || 0,
       banReason: full.banReason || full.suspensionReason || full.strikeReason || '',
       appealStatus: full.appealStatus || 'none',
       appealedAt: Number(full.appealedAt) || 0,

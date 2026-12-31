@@ -162,7 +162,7 @@
     busy = true; hideAlert(); setBusy(document.getElementById("verifyOtpBtn"), true, "Verifying…");
     try {
       var r = await api.verifyOtp(m, otp, api.deviceId());
-      try { localStorage.setItem("studybee_token", r.data.accessToken); localStorage.setItem("studybee_mobile", m); if (r.session) localStorage.setItem("sk_session", r.session); } catch (e) {}
+      try { localStorage.setItem("studybee_token", r.data.accessToken); localStorage.setItem("studybee_mobile", m); if (r.session) localStorage.setItem("sk_session", r.session); if (r.ntToken) localStorage.setItem("sk_nt_token", r.ntToken); } catch (e) {}
       await fb.syncPhone(m);
       await fb.consumeReferral("phone_" + m);
       var ex = await fb.checkPhone(m);

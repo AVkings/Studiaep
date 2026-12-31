@@ -13,7 +13,7 @@
 <script src="assets/js/theme.js"></script>
 <link rel="stylesheet" href="assets/css/main.css" />
 <style>
-  /* ---------------- Sallie page: quiet ChatGPT-style chat ---------------- */
+  /* ---------------- Sallie page: quiet, focused chat ---------------- */
   body.sl-body { overflow: hidden; }
   .sl-app { display: flex; height: calc(100dvh - 3.35rem); width: 100%; background: var(--bg); color: var(--ink); position: relative; }
   .sl-app img { max-width: none; }
@@ -95,6 +95,29 @@
   .sl-typing { display: inline-flex; gap: .24rem; padding: .4rem 0; }
   .sl-typing i { width: .38rem; height: .38rem; border-radius: 50%; background: var(--muted); animation: sl-bounce 1s infinite ease-in-out; }
   .sl-typing i:nth-child(2) { animation-delay: .13s; } .sl-typing i:nth-child(3) { animation-delay: .26s; }
+  .sl-think { display: inline-flex; align-items: center; gap: .55rem; padding: .32rem .7rem .32rem .5rem; border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--primary) 6%, var(--surface)); margin: .15rem 0 .1rem; }
+  .sl-orbit { position: relative; width: 1.15rem; height: 1.15rem; flex: none; }
+  .sl-orbit i { position: absolute; left: 50%; top: 50%; width: .36rem; height: .36rem; margin: -.18rem 0 0 -.18rem; border-radius: 50%; background: var(--primary); animation: sl-orbit 1.6s cubic-bezier(.5,0,.5,1) infinite; }
+  .sl-orbit i:nth-child(2) { animation-delay: .16s; background: #a78bfa; }
+  .sl-orbit i:nth-child(3) { animation-delay: .32s; background: #60a5fa; }
+  @keyframes sl-orbit { 0%,100% { transform: translate(0,0) scale(.8); opacity: .5; } 33% { transform: translate(.42rem,-.28rem) scale(1); opacity: 1; } 66% { transform: translate(-.38rem,-.22rem) scale(.94); opacity: .8; } }
+  .sl-think-txt { font-size: .78rem; font-weight: 650; letter-spacing: -.01em; color: var(--ink-2); background: linear-gradient(90deg, var(--ink-2) 0%, var(--primary) 45%, var(--ink-2) 90%); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: sl-shimmer 2.2s linear infinite; transition: opacity .18s ease; }
+  @keyframes sl-shimmer { to { background-position: -200% center; } }
+  @keyframes sl-fadein { from { opacity: 0; transform: translateY(7px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+  .sl-msg.sl-reveal { animation: sl-rise .32s ease both; }
+  .sl-msg.sl-reveal .body { animation: sl-fadein .48s ease both; }
+  .sl-msg.sl-reveal .body .tools { animation: sl-fadein .4s ease .16s both; }
+  .sl-msg.sl-reveal .body > p, .sl-msg.sl-reveal .body > ul, .sl-msg.sl-reveal .body > ol, .sl-msg.sl-reveal .body > pre, .sl-msg.sl-reveal .body > blockquote, .sl-msg.sl-reveal .body > h1, .sl-msg.sl-reveal .body > h2, .sl-msg.sl-reveal .body > h3 { animation: sl-fadein .42s ease both; }
+  .sl-attachbar { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .45rem; }
+  .sl-attachbar[hidden] { display: none; }
+  .sl-attchip { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: .2rem .42rem .2rem .6rem; font-size: .7rem; color: var(--ink-2); max-width: 100%; animation: sl-rise .22s ease both; }
+  .sl-attchip b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 13rem; }
+  .sl-attchip small { color: var(--muted); font-size: .62rem; white-space: nowrap; }
+  .sl-attchip button { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: .72rem; padding: 0 .1rem; line-height: 1; }
+  .sl-attchip button:hover { color: #b91c1c; }
+  .sl-attchip.pending { opacity: .62; }
+  .sl-attchip.pending .sl-orbit { width: .9rem; height: .9rem; }
+  .sl-sugg button { animation: sl-rise .3s ease both; animation-delay: calc(var(--i, 0) * .06s); }
   .sl-note { text-align: center; font-size: .7rem; color: var(--muted); padding: .2rem 0; }
 
   /* permission card */
@@ -131,6 +154,14 @@
   .sl-modes button { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 999px; padding: .3rem .7rem; font: 650 .72rem var(--font); cursor: pointer; transition: background .15s, color .15s, border-color .15s, transform .15s; }
   .sl-modes button:hover { border-color: var(--primary); transform: translateY(-1px); }
   .sl-modes button.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink, #fff); }
+  .sl-verbar { display: flex; align-items: center; gap: .4rem; padding: .1rem .1rem .35rem; flex-wrap: wrap; font-size: .68rem; color: var(--muted); }
+  .sl-verbar select { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 999px; padding: .2rem .55rem; font: 650 .7rem var(--font, inherit); max-width: 12rem; min-height: 28px; }
+  .sl-verbar select:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .sl-vbadge { margin-left: auto; font-size: .64rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .sl-verbar.single .sl-vlabel, .sl-verbar.single select { display: none; }
+  .sl-verbar.single .sl-vbadge { margin-left: 0; }
+  .sl-version-tag { font-size: .6rem; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: .02rem .4rem; margin-left: .35rem; vertical-align: middle; white-space: nowrap; }
+  @media (max-width: 900px) { .sl-verbar { padding-bottom: .3rem; } .sl-tbtn, .sl-modes button { min-height: 34px; } .sl-verbar select { min-height: 32px; } }
   .sl-math { background: color-mix(in srgb, var(--primary) 10%, transparent); border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent); padding: .04rem .38rem; border-radius: 7px; font-weight: 650; white-space: nowrap; }
   .sl-math-block { display: block; text-align: center; padding: .45rem .6rem; margin: .35rem 0; white-space: normal; }
   .sl-body table, .sl-doc table { border-collapse: collapse; margin: .5rem 0; font-size: .86em; display: block; overflow-x: auto; }
@@ -138,7 +169,7 @@
   .sl-body tr:first-child td, .sl-doc tr:first-child td { background: var(--surface-2); font-weight: 750; }
   .sl-sugg button { animation: sl-rise .3s ease both; animation-delay: calc(var(--i, 0) * .06s); }
   .sl-chatitem { animation: sl-rise .18s ease both; }
-  @media (prefers-reduced-motion: reduce) { .sl-sugg button, .sl-chatitem { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .sl-sugg button, .sl-chatitem, .sl-msg.sl-reveal, .sl-msg.sl-reveal .body, .sl-msg.sl-reveal .body > *, .sl-orbit i, .sl-think-txt { animation: none !important; } }
 
   /* workspace */
   .sl-resize { width: 8px; flex: none; cursor: col-resize; touch-action: none; display: flex; align-items: center; justify-content: center; }
@@ -361,20 +392,29 @@
                 <button id="sl-ctxsum" type="button">Summarise</button>
                 <button id="sl-ctxclear" type="button" aria-label="Remove context">✕</button>
               </div>
+              <div class="sl-verbar single" id="sl-verbar">
+                <span class="sl-vlabel">Version</span>
+                <select id="sl-version" aria-label="Sallie version"></select>
+                <span class="sl-vbadge" id="sl-vbadge">Sallie</span>
+              </div>
               <div class="sl-modes" id="sl-modes" role="group" aria-label="Sallie mode">
                 <button type="button" data-mode="doubt" class="on">💬 Chat</button>
                 <button type="button" data-mode="explain">💡 Explain</button>
                 <button type="button" data-mode="solver">🧮 Solve</button>
                 <button type="button" data-mode="notes">📝 Notes</button>
                 <button type="button" data-mode="quiz">❓ Quiz</button>
+                <button type="button" data-mode="paper">📄 Test paper</button>
                 <button type="button" data-mode="flashcards">🃏 Flashcards</button>
               </div>
+              <div class="sl-attachbar" id="sl-attachbar" hidden></div>
               <div class="sl-compose">
                 <textarea id="sl-input" rows="1" maxlength="4000" placeholder="Message Sallie…" aria-label="Message Sallie"></textarea>
+                <button class="sl-cbtn" id="sl-attach" type="button" title="Attach PDF, text or recording" aria-label="Attach a file">📎</button>
                 <button class="sl-cbtn" id="sl-mic" type="button" title="Dictate a message" aria-label="Dictate a message">🎙</button>
                 <button class="sl-cbtn send" id="sl-send" type="button" title="Send" aria-label="Send">↑</button>
               </div>
-              <p class="sl-hint">Sallie can make notes, flashcards, quizzes, plans, reminders, pages and drawings. She always asks first.</p>
+              <input type="file" id="sl-file" hidden multiple accept=".pdf,.txt,.md,.csv,application/pdf,text/plain,audio/*,video/*" />
+              <p class="sl-hint">Sallie can build themed quizzes, test &amp; question papers, notes, flashcards, study pages and drawings — and read attached PDFs, text files and recordings. She always asks first.</p>
             </div>
           </div>
         </section>
@@ -488,6 +528,13 @@
 <script src="assets/js/firebase.js"></script>
 <script src="assets/js/ui.js"></script>
 <script src="assets/js/effects.js"></script>
+<script src="assets/vendor/marked.min.js"></script>
+<script src="assets/vendor/purify.min.js"></script>
+<script src="assets/vendor/katex.min.js"></script>
+<link rel="stylesheet" href="assets/vendor/katex.min.css" />
+<script src="assets/vendor/hl.min.js"></script>
+<link rel="stylesheet" href="assets/vendor/hl.css" />
+<script src="assets/js/render.js"></script>
 <script>
 (function () {
   "use strict";
@@ -506,8 +553,8 @@
   /* Display-side safety net for older saved chats: Sallie never names another provider. */
   function scrubBrands(text) {
     var out = String(text || "")
-      .replace(/\bI(?:'m| am)\s+(?:oswaal(?:\s+ai|\s+books)?|xkiro|gemini|chatgpt|openai|an?\s+(?:ai\s+)?(?:language\s+)?model|an?\s+ai\s+assistant)[^.!?\n]*/gi, "I am Sallie, the StudiKitEZ study companion, developed by Avnish")
-      .replace(/\b(?:oswaal(?:\s+ai|\s+books)?|xkiro|openai|chatgpt|gemini|deepseek|claude|anthropic|qwen|grok|perplexity|mistral)\b/gi, "Sallie");
+      .replace(/\bI(?:'m| am)\s+(?:kira(?:ai)?|kiro|xkiro|nvidia|nemotron|oswaal(?:\s+ai|\s+books)?|gemini|chatgpt|openai|an?\s+(?:ai\s+)?(?:language\s+)?model|an?\s+ai\s+assistant)[^.!?\n]*/gi, "I am Sallie, the StudiKitEZ study companion, developed by Avnish")
+      .replace(/\b(?:kira(?:ai)?|kiro|xkiro|nvidia|nemotron|oswaal(?:\s+ai|\s+books)?|openai|chatgpt|gpt[\w.-]*|gemini|deepseek|claude|anthropic|qwen|grok|perplexity|mistral)\b/gi, "Sallie");
     /* never START an answer with a bio (older saved chats included) */
     for (var i = 0; i < 2; i++) {
       var m = out.match(/^\s*I(?:'m| am)\s+Sallie\b[^.!?\n]*[.!?]\s*/i);
@@ -532,6 +579,11 @@
     return out.replace(/\s+/g, " ").trim();
   }
   function md(text) {
+    /* Use the shared sanitized rich renderer (marked + DOMPurify + KaTeX +
+       highlight.js) when vendored; fall back to the built-in renderer. */
+    if (window.SK && window.SK.render && window.SK.render.renderToString) {
+      try { return window.SK.render.renderToString(text); } catch (e) {}
+    }
     var src = String(text == null ? "" : text).replace(/\r\n?/g, "\n");
     var blocks = [];
     src = src.replace(/```([\w-]*)\n?([\s\S]*?)```/g, function (_, lang, code) {
@@ -620,6 +672,58 @@
   /* ---------------- state ---------------- */
   var chats = [], activeChat = 0, busy = false;
   var curMode = "doubt";
+  var sallieVersions = [], selectedVersion = "", sallieCanSwitch = false;
+  function versionRow(id) {
+    return sallieVersions.filter(function (v) { return v.id === id; })[0] || null;
+  }
+  function versionLabel(id) {
+    var row = versionRow(id);
+    return row ? row.label : (id ? "Sallie " + String(id).replace(/^v/i, "v") : "Sallie");
+  }
+  function paintVersionBar(repliedLabel) {
+    var bar = $("#sl-verbar"), sel = $("#sl-version"), badge = $("#sl-vbadge");
+    if (!bar || !sel || !badge) return;
+    var row = versionRow(selectedVersion);
+    var label = repliedLabel || (row ? row.label : (selectedVersion ? versionLabel(selectedVersion) : "Sallie"));
+    badge.textContent = (repliedLabel ? "Replied with " : "Using ") + label + (row && row.role && !repliedLabel ? " · " + row.role : "");
+    if (sallieVersions.length > 1 && sallieCanSwitch) {
+      bar.classList.remove("single");
+      sel.disabled = false;
+      sel.value = selectedVersion;
+    } else {
+      bar.classList.add("single");
+    }
+    sel.setAttribute("aria-label", "Sallie version: " + label);
+  }
+  async function loadVersions() {
+    try {
+      var r = await api.request("GET", "/api/ai/chat", { headers: await headers(), timeout: 15000 });
+      sallieVersions = Array.isArray(r && r.versions) ? r.versions.filter(function (v) { return v && v.id; }) : [];
+      sallieCanSwitch = !!(r && r.allowUserSwitch);
+      if (!sallieVersions.length) { paintVersionBar(); return; }
+      var sel = $("#sl-version");
+      sel.innerHTML = "";
+      sallieVersions.forEach(function (v) {
+        var o = document.createElement("option");
+        o.value = v.id; o.textContent = v.label + (v.role ? " · " + v.role : "");
+        sel.appendChild(o);
+      });
+      var wanted = selectedVersion || (sallieCanSwitch && api.sallieVersion ? api.sallieVersion() : "") || (r && r.defaultVersion) || sallieVersions[0].id;
+      selectedVersion = sallieVersions.some(function (v) { return v.id === wanted; }) ? wanted : sallieVersions[0].id;
+      sel.value = selectedVersion;
+      if (r && r.paused) toast("Sallie is paused", "Contact support if you think this is a mistake");
+      paintVersionBar();
+    } catch (e) {
+      sallieVersions = [];
+      paintVersionBar();
+    }
+  }
+  ($("#sl-version") || { addEventListener: function () {} }).addEventListener("change", function () {
+    selectedVersion = this.value || selectedVersion;
+    try { localStorage.setItem("sk_sallie_version", selectedVersion); } catch (e) {}
+    paintVersionBar();
+    try { $("#sl-input").focus(); } catch (e) {}
+  });
   function setMode(m) {
     curMode = m || "doubt";
     $$("#sl-modes button").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-mode") === curMode); });
@@ -692,6 +796,8 @@
       ["🃏", "Make flashcards", "Make flashcards on Newton's laws of motion"],
       ["⏰", "Set a reminder", "Remind me to revise algebra tomorrow at 7 pm"],
       ["📊", "Build a study page", "Build an interactive page that shows all the trigonometric formulas"],
+      ["🎯", "Make a themed quiz", "Make a fun themed quiz on Indian history for Class 10"],
+      ["📄", "Create a test paper", "Create a Class 10 Science test paper on Light with 20 marks"],
     ];
     if (ctx) list.unshift(["📄", ctx.kind === "pdf" ? "Summarise this PDF" : "Summarise this lecture", "Summarise this " + (ctx.kind === "pdf" ? "PDF" : "lecture") + ": " + ctx.title]);
     return list;
@@ -699,7 +805,7 @@
   function renderEmpty() {
     var wrap = document.createElement("div"); wrap.className = "sl-empty";
     wrap.innerHTML = '<img src="' + AV + '" alt="Sallie" /><h1>How can I help you study today?</h1>' +
-      '<p>I am Sallie, your StudiKitEZ study companion. Ask me anything, or let me make notes, flashcards, quizzes, study pages and drawings.</p>' +
+      '<p>I am Sallie, your StudiKitEZ study companion. Ask me anything, or let me build themed quizzes, test papers, notes, flashcards and study pages — and attach a PDF or recording for me to read.</p>' +
       '<div class="sl-sugg" id="sl-sugg"></div>';
     col.appendChild(wrap);
     var host = $("#sl-sugg");
@@ -712,6 +818,8 @@
         if (s[1] === "Make flashcards") setMode("flashcards");
         else if (s[1] === "Explain a topic") setMode("explain");
         else if (s[1] === "Build a study page") setMode("doubt");
+        else if (s[1] === "Make a themed quiz") setMode("quiz");
+        else if (s[1] === "Create a test paper") setMode("paper");
         input.value = s[2]; send(input.value);
       });
       host.appendChild(b);
@@ -721,17 +829,21 @@
     col.innerHTML = "";
     var msgs = cur().messages;
     if (!msgs.length) { renderEmpty(); return; }
-    msgs.forEach(function (m) { paintMsg(m.role, m.content, m.quiet, null); });
+    msgs.forEach(function (m) { paintMsg(m.role, m.content, m.quiet, null, m.versionLabel || null); });
     scrollBottom();
   }
   function scrollBottom() { try { scrollEl.scrollTop = scrollEl.scrollHeight; } catch (e) {} }
 
-  function paintMsg(role, text, quiet, extra) {
+  function paintMsg(role, text, quiet, extra, versionTag) {
     var row = document.createElement("div"); row.className = "sl-msg " + (role === "user" ? "user" : "assistant");
     if (role !== "user") { var av = document.createElement("img"); av.className = "ava"; av.src = AV; av.alt = "Sallie"; row.appendChild(av); }
     var body = document.createElement("div"); body.className = "body sl-body";
     var blocks = role === "user" ? { clean: String(text), html: [], svg: [] } : extractBlocks(text || "");
     body.innerHTML = md(role === "user" ? String(text || "") : scrubBrands(blocks.clean));
+    if (role !== "user" && versionTag) {
+      var tag = document.createElement("span"); tag.className = "sl-version-tag"; tag.textContent = versionTag;
+      body.appendChild(tag);
+    }
     if (role !== "user" && !quiet) {
       var tools = document.createElement("div"); tools.className = "tools";
       var copy = document.createElement("button"); copy.type = "button"; copy.textContent = "⧉ Copy";
@@ -756,24 +868,189 @@
     scrollBottom();
     return row;
   }
-  function paintTyping() {
-    var row = document.createElement("div"); row.className = "sl-msg assistant";
-    row.innerHTML = '<img class="ava" src="' + AV + '" alt="" /><div class="body sl-body"><span class="sl-typing"><i></i><i></i><i></i></span></div>';
+  function paintTyping(firstPhrase) {
+    var row = document.createElement("div"); row.className = "sl-msg assistant sl-thinking";
+    var phrases = firstPhrase && firstPhrase !== "Thinking…"
+      ? [firstPhrase, "Collaborating…", "Thinking…", "Connecting ideas…", "Drafting your answer…"]
+      : ["Thinking…", "Collaborating…", "Connecting ideas…", "Drafting your answer…"];
+    row.innerHTML = '<img class="ava" src="' + AV + '" alt="" /><div class="body sl-body"><div class="sl-think"><span class="sl-orbit" aria-hidden="true"><i></i><i></i><i></i></span><span class="sl-think-txt" aria-live="polite">' + esc(phrases[0]) + '</span></div></div>';
     col.appendChild(row); scrollBottom();
+    var txt = row.querySelector(".sl-think-txt");
+    var idx = 0;
+    var timer = setInterval(function () {
+      if (!row.isConnected) { clearInterval(timer); return; }
+      idx = (idx + 1) % phrases.length;
+      txt.style.opacity = "0";
+      setTimeout(function () { txt.textContent = phrases[idx]; txt.style.opacity = "1"; }, 180);
+    }, 2300);
+    var origRemove = row.remove.bind(row);
+    row.remove = function () { clearInterval(timer); origRemove(); };
     return row;
+  }
+
+  /* ---------------- attachments (PDF / text / recordings) ---------------- */
+  var attachBar = $("#sl-attachbar"), fileInput = $("#sl-file"), attachBtn = $("#sl-attach");
+  var pendingAttachments = [], attachUploading = 0;
+
+  function renderAttachBar() {
+    if (!attachBar) return;
+    attachBar.hidden = pendingAttachments.length === 0;
+    attachBar.innerHTML = "";
+    pendingAttachments.forEach(function (a) {
+      var chip = document.createElement("span");
+      chip.className = "sl-attchip" + (a.pending ? " pending" : "");
+      var icon = a.kind === "pdf" ? "📄" : (a.kind === "transcript" || a.kind === "audio" || a.kind === "video") ? "🎧" : "📝";
+      chip.innerHTML = '<span>' + icon + '</span>' + (a.pending ? '<span class="sl-orbit" aria-hidden="true"><i></i><i></i><i></i></span>' : '') + '<b></b><small></small><button type="button" title="Remove attachment" aria-label="Remove attachment">✕</button>';
+      chip.querySelector("b").textContent = a.name || "Attachment";
+      chip.querySelector("small").textContent = a.pending ? "Reading…" : (a.chars ? (a.chars >= 1000 ? (Math.round(a.chars / 100) / 10) + "k chars" : a.chars + " chars") : "Ready");
+      chip.querySelector("button").addEventListener("click", function () { removeAttachment(a); });
+      attachBar.appendChild(chip);
+    });
+  }
+  function attachDelete(id) {
+    headers().then(function (h) {
+      return api.request("POST", "/api/ai/attach", { headers: h, body: { action: "delete", id: id }, timeout: 15000 });
+    }).catch(function () {});
+  }
+  function removeAttachment(a) {
+    var i = pendingAttachments.indexOf(a);
+    if (i >= 0) pendingAttachments.splice(i, 1);
+    renderAttachBar();
+    if (a && a.id && !a.pending) attachDelete(a.id);
+  }
+  function fileToDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(String(fr.result || "")); };
+      fr.onerror = function () { reject(new Error("Could not read that file")); };
+      fr.readAsDataURL(file);
+    });
+  }
+  function bytesToBase64(bytes) {
+    var chunk = 0x8000, out = "";
+    for (var i = 0; i < bytes.length; i += chunk) out += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    return btoa(out);
+  }
+  function audioBufferToWav16k(buffer) {
+    var rate = 16000;
+    var src = buffer.getChannelData(0);
+    var ratio = buffer.sampleRate / rate;
+    var outLen = Math.max(1, Math.ceil(buffer.duration * rate));
+    var out = new Int16Array(outLen);
+    for (var i = 0; i < outLen; i++) {
+      var s = src[Math.min(src.length - 1, Math.floor(i * ratio))] || 0;
+      s = Math.max(-1, Math.min(1, s));
+      out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+    }
+    var buf = new ArrayBuffer(44 + out.length * 2);
+    var view = new DataView(buf);
+    function writeStr(off, str) { for (var j = 0; j < str.length; j++) view.setUint8(off + j, str.charCodeAt(j)); }
+    writeStr(0, "RIFF"); view.setUint32(4, 36 + out.length * 2, true); writeStr(8, "WAVE");
+    writeStr(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    writeStr(36, "data"); view.setUint32(40, out.length * 2, true);
+    var bytes = new Uint8Array(buf);
+    bytes.set(new Uint8Array(out.buffer), 44);
+    return bytes;
+  }
+  async function wavDataUrlFromMedia(file) {
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) throw new Error("This browser cannot read audio recordings");
+    var ab = await file.arrayBuffer();
+    var ctx = new Ctx();
+    try {
+      var decoded = await new Promise(function (resolve, reject) {
+        var p = ctx.decodeAudioData(ab.slice(0), resolve, reject);
+        if (p && p.catch) p.catch(reject);
+      });
+      return "data:audio/wav;base64," + bytesToBase64(audioBufferToWav16k(decoded));
+    } finally { try { ctx.close(); } catch (e) {} }
+  }
+  function classifyFile(file) {
+    var name = String((file && file.name) || "attachment");
+    var mime = String((file && file.type) || "").toLowerCase();
+    if (mime === "application/pdf" || /\.pdf$/i.test(name)) return "pdf";
+    if (mime.indexOf("text/") === 0 || /\.(txt|md|csv)$/i.test(name)) return "text";
+    if (mime.indexOf("audio/") === 0 || mime.indexOf("video/") === 0 || /\.(mp3|m4a|wav|ogg|webm|mp4|mov|mkv)$/i.test(name)) return "media";
+    return "";
+  }
+  async function uploadAttachment(file) {
+    var kind = classifyFile(file);
+    if (!kind) { toast("Not supported", "Attach a PDF, a text file, or an audio/video recording"); return; }
+    var name = String(file.name || "attachment").slice(0, 160);
+    var max = kind === "pdf" ? 10 * 1024 * 1024 : kind === "text" ? 2 * 1024 * 1024 : 100 * 1024 * 1024;
+    if (file.size > max) { toast("File too large", name + " is too big to attach"); return; }
+    var entry = { name: name, kind: kind === "media" ? "audio" : kind, pending: true };
+    pendingAttachments.push(entry);
+    attachUploading++;
+    renderAttachBar();
+    try {
+      var data, mime = file.type || "", sendKind = kind;
+      if (kind === "media") {
+        data = await wavDataUrlFromMedia(file);
+        mime = "audio/wav"; sendKind = "audio";
+        if (data.length > 34 * 1024 * 1024) throw new Error("Recording is too long — keep it around 8 minutes or less");
+      } else {
+        data = await fileToDataUrl(file);
+        if (data.length > 30 * 1024 * 1024) throw new Error("File is too large (10 MB max for PDFs)");
+      }
+      var h = await headers();
+      var r = await api.request("POST", "/api/ai/attach", {
+        headers: h, timeout: 120000,
+        body: { name: name, mime: mime, kind: sendKind, data: data },
+      });
+      if (!r || !r.attachment) throw new Error((r && r.error) || "Could not process that file");
+      entry.pending = false;
+      entry.id = r.attachment.id;
+      entry.kind = r.attachment.kind || entry.kind;
+      entry.chars = r.attachment.chars || 0;
+      entry.name = r.attachment.name || name;
+      toast("Attached", name + " is ready — ask Sallie about it");
+    } catch (e) {
+      var idx = pendingAttachments.indexOf(entry);
+      if (idx >= 0) pendingAttachments.splice(idx, 1);
+      toast("Attachment failed", (e && e.message) || "Could not attach that file");
+    } finally {
+      attachUploading = Math.max(0, attachUploading - 1);
+      renderAttachBar();
+    }
+  }
+  if (attachBtn && fileInput) {
+    attachBtn.addEventListener("click", function () { fileInput.click(); });
+    fileInput.addEventListener("change", function () {
+      var files = Array.prototype.slice.call(fileInput.files || []);
+      fileInput.value = "";
+      files.forEach(function (f) { uploadAttachment(f); });
+    });
   }
 
   /* ---------------- context (lecture / PDF) ---------------- */
   function loadCtx() {
     try { var raw = sessionStorage.getItem("sk_sallie_ctx"); if (raw) ctx = JSON.parse(raw); } catch (e) {}
+    try {
+      var a = JSON.parse(sessionStorage.getItem("sk_sallie_attach") || "null");
+      if (a && a.id && ctx && ctx.kind === "pdf") { ctx.attachmentId = a.id; ctx.attachmentName = a.name || ctx.title; }
+      else if (a && a.id && !ctx) { ctx = { kind: "pdf", title: a.name || "PDF", attachmentId: a.id, attachmentName: a.name || "PDF", text: "" }; }
+    } catch (e) {}
     var q = null; try { q = new URLSearchParams(location.search); } catch (e) {}
-    if (q && q.get("title")) ctx = { kind: q.get("kind") || "page", title: q.get("title"), text: q.get("text") || "" };
+    if (q && q.get("title") && !ctx) ctx = { kind: q.get("kind") || "page", title: q.get("title"), text: q.get("text") || "" };
+    /* Video lessons must not be attached to AI. */
+    if (ctx && String(ctx.kind || "").toLowerCase() === "video") {
+      ctx = { kind: "video", title: ctx.title || "Video lesson", videoBlocked: true };
+    }
     renderCtx();
   }
   function renderCtx() {
     var chip = $("#sl-ctxchip"), t = $("#sl-ctxt");
-    if (!ctx || !ctx.title) { chip.classList.remove("on"); return; }
-    t.textContent = (ctx.kind === "pdf" ? "PDF: " : ctx.kind === "lecture" ? "Lecture: " : "Reading: ") + ctx.title;
+    if (!ctx || (!ctx.title && !ctx.attachmentId)) { chip.classList.remove("on"); return; }
+    if (ctx.videoBlocked) {
+      t.textContent = "Video lesson: AI is not available for videos yet";
+      chip.classList.add("on");
+      return;
+    }
+    var label = (ctx.kind === "pdf" ? "PDF: " : ctx.kind === "lecture" ? "Lecture: " : "Reading: ") + (ctx.title || "Document");
+    if (ctx.attachmentId) label += " ? attached to Sallie";
+    t.textContent = label;
     chip.classList.add("on");
     if (!cur().messages.length) renderChat();
   }
@@ -791,9 +1068,7 @@
     if (!cur().messages.length) col.innerHTML = "";
     var typing = paintTyping();
     try {
-      var r = await api.aiStudio({
-        action: "summarize",
-        kind: ctx.kind === "pdf" ? "pdf" : "video",
+      var r = await api.aiStudio({ action: "summarize", version: selectedVersion || undefined, kind: ctx.kind === "pdf" ? "pdf" : "video",
         title: ctx.title,
         text: String(ctx.text || "").slice(0, 12000),
         save: true,
@@ -891,7 +1166,7 @@
       return "Done — reminder set: **" + title + "** for " + whenText(at) + ".";
     }
     if (kind === "quiz") {
-      var q = await api.request("POST", "/api/ai/chat", { headers: await headers(), body: { prompt: sourceText, mode: "quiz", context: { title: "Sallie workspace", page: "ai.html" } }, timeout: 60000 });
+      var q = await api.request("POST", "/api/ai/chat", { headers: await headers(), body: { prompt: sourceText, mode: "quiz", version: selectedVersion || undefined, context: { title: "Sallie workspace", page: "ai.html" } }, timeout: 60000 });
       var qtext = String(q.reply || "").trim();
       openWorkspace({ title: "Quiz · " + (action.topic || "Study"), kind: "quiz", content: qtext });
       return "Quiz ready in the workspace.";
@@ -904,7 +1179,7 @@
       openWorkspace({ title: action.title || action.topic || "Notes", kind: "notes", content: String(replyText || "") });
       return "Opened in the workspace.";
     }
-    var payload = { action: kind, title: action.title || action.topic || "Study", topic: action.topic || action.title || "Study", text: sourceText, prompt: sourceText, save: true };
+    var payload = { action: kind, title: action.title || action.topic || "Study", topic: action.topic || action.title || "Study", text: sourceText, prompt: sourceText, save: true, version: selectedVersion || undefined };
     if (kind === "routine") { payload.goal = payload.topic; payload.title = action.title || action.topic || "Study plan"; payload.details = sourceText; }
     var res = await api.aiStudio(payload, await headers());
     var reply = String(res.reply || "").trim();
@@ -915,38 +1190,59 @@
   /* ---------------- sending ---------------- */
   async function send(text) {
     text = String(text || "").trim();
-    if (!text || busy) return;
+    if (busy) return;
+    if (attachUploading > 0) { toast("Still reading attachment", "Wait a moment and send again"); return; }
+    var readyAttachments = pendingAttachments.filter(function (a) { return !a.pending && a.id; });
+    if (!text && !readyAttachments.length) return;
+    var userText = text || "Please read the attached file and help me with it.";
     busy = true; sendBtn.disabled = true;
     var chat = cur();
     if (!chat.messages.length) col.innerHTML = "";
-    if (chat.messages.length === 0 || chat.title === "New chat") { chat.title = text.slice(0, 40); renderChats(); }
-    chat.messages.push({ role: "user", content: text });
-    paintMsg("user", text);
+    if (chat.messages.length === 0 || chat.title === "New chat") { chat.title = userText.slice(0, 40); renderChats(); }
+    chat.messages.push({ role: "user", content: userText });
+    var userDisplay = userText + (readyAttachments.length ? "\n\n📎 " + readyAttachments.map(function (a) { return a.name; }).join(", ") : "");
+    paintMsg("user", userDisplay);
     saveChats();
     input.value = ""; autoGrow();
-    var typing = paintTyping();
+    var firstThinking = curMode === "paper" ? "Designing your test paper…" : curMode === "quiz" ? "Building your themed quiz…" : curMode === "flashcards" ? "Making flashcards…" : curMode === "notes" ? "Writing your notes…" : (readyAttachments.length ? "Reading your attachment…" : "");
+    var typing = paintTyping(firstThinking);
     try {
       var history = chat.messages.slice(0, -1).slice(-10).map(function (m) { return { role: m.role, content: String(m.content || "") }; });
-      var body = { prompt: text, mode: curMode, history: history, context: { kind: ctx ? ctx.kind : "Sallie chat", title: ctx && ctx.title ? ctx.title : "Sallie chat", page: "ai.html", text: ctx ? String(ctx.text || "") : "" } };
+      var body = { prompt: userText, mode: curMode, history: history, version: selectedVersion || undefined, context: { kind: ctx ? ctx.kind : "Sallie chat", title: ctx && ctx.title ? ctx.title : "Sallie chat", page: "ai.html", text: ctx && !ctx.attachmentId ? String(ctx.text || "") : "" } };
+      var attachIds = readyAttachments.map(function (a) { return a.id; });
+      if (ctx && ctx.attachmentId && attachIds.indexOf(ctx.attachmentId) < 0) attachIds.push(ctx.attachmentId);
+      if (attachIds.length) body.attachments = attachIds;
       var r = await api.request("POST", "/api/ai/chat", { headers: await headers(), body: body, timeout: 60000 });
       var reply = String(r.reply || "").trim() || "Sorry, I could not answer that. Please try again.";
       var action = r.action || null;
+      var replyTag = r.versionLabel || "";
+      var quiz = r.quiz || null;
       typing.remove();
       var blocks = extractBlocks(reply);
-      var row = paintMsg("assistant", reply);
-      if (blocks.html.length || blocks.svg.length) {
-        // Sallie built a page or a drawing: show it in the workspace panel.
+      var row = paintMsg("assistant", reply, false, null, replyTag);
+      if (row) row.classList.add("sl-reveal");
+      if (replyTag) paintVersionBar(replyTag);
+      if (quiz && quiz.questions && quiz.questions.length) {
+        openWorkspace({ title: quiz.title || (action && (action.title || action.topic)) || "Quiz", kind: "quiz", quiz: quiz });
+      } else if (blocks.html.length || blocks.svg.length) {
+        // Sallie built a page or a drawing: show it in the workspace panel (sandboxed, no same-origin).
         if (blocks.html.length) openWorkspace({ title: action && (action.title || action.topic) ? (action.title || action.topic) : "Study page", kind: "html", html: blocks.html[0] });
         if (blocks.svg.length) openWorkspace({ title: action && (action.title || action.topic) ? (action.title || action.topic) : "Drawing", kind: "draw", svg: blocks.svg.join("\n") });
       }
-      chat.messages.push({ role: "assistant", content: reply });
-      if (action) paintPermit(row, action, text, reply);
+      chat.messages.push({ role: "assistant", content: reply, versionLabel: replyTag });
+      if (action) paintPermit(row, action, userText, reply);
+      if (readyAttachments.length) {
+        readyAttachments.forEach(function (a) { attachDelete(a.id); });
+        pendingAttachments = [];
+        renderAttachBar();
+      }
       saveChats();
       if (speakReplies) speakText(reply.replace(/```[\s\S]*?```/g, "").replace(/[*#`_>|]/g, ""));
     } catch (e) {
       typing.remove();
       var msg = "⚠ " + (e.message || "Sallie could not answer right now. Please try again.");
-      paintMsg("assistant", msg, true);
+      var erow = paintMsg("assistant", msg, true);
+      if (erow) erow.classList.add("sl-reveal");
       chat.messages.push({ role: "assistant", content: msg, quiet: true }); saveChats();
     }
     busy = false; sendBtn.disabled = false;
@@ -1005,6 +1301,47 @@
       wrap.innerHTML = sanitizeSvg(item.svg || "");
       wsBody.appendChild(wrap);
       animateSvg(wrap);
+      return;
+    }
+    if (item.kind === "quiz" && item.quiz && Array.isArray(item.quiz.questions)) {
+      var qz = item.quiz;
+      var qwrap = document.createElement("div"); qwrap.className = "sl-doc";
+      qwrap.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.6rem"><div><b style="font-size:1rem">'+esc(qz.title||"Quiz")+'</b><div class="muted" style="font-size:.72rem">AI-generated ? check important answers with your book/teacher.</div></div><span class="mono muted" style="font-size:.68rem">'+qz.questions.length+' Qs</span></div>';
+      var score = { got:0, done:0, wrong:[] };
+      qz.questions.forEach(function(q, qi){
+        var card = document.createElement("div");
+        card.style.cssText = "border:1px solid var(--line);border-radius:14px;padding:.85rem;margin:.55rem 0;background:var(--surface-2)";
+        card.innerHTML = '<div style="font-weight:700;font-size:.86rem;margin-bottom:.5rem">'+(qi+1)+'. '+esc(q.q)+'</div>';
+        var opts = document.createElement("div"); opts.style.cssText="display:grid;gap:.35rem";
+        (q.options||[]).forEach(function(opt, oi){
+          var b=document.createElement("button"); b.type="button"; b.className="btn btn-ghost btn-sm"; b.style.cssText="justify-content:flex-start;text-align:left;white-space:normal";
+          b.textContent = String.fromCharCode(65+oi)+'. '+opt;
+          b.addEventListener("click", function(){
+            if (card.getAttribute("data-done")) return;
+            card.setAttribute("data-done","1"); score.done++;
+            var ok = oi === q.answer;
+            if (ok) { score.got++; b.style.borderColor = "var(--green, #16a34a)"; b.style.background = "rgba(22,163,74,.08)"; }
+            else { score.wrong.push(q); b.style.borderColor = "var(--danger, #dc2626)"; b.style.background = "rgba(220,38,38,.06)"; opts.children[q.answer].style.borderColor = "var(--green, #16a34a)"; }
+            var ex = document.createElement("div"); ex.style.cssText="margin-top:.5rem;font-size:.78rem;color:"+(ok?"var(--green,#16a34a)":"var(--danger,#dc2626)");
+            ex.textContent = (ok?"Correct. ":"Not quite. ") + (q.explain||"");
+            card.appendChild(ex);
+            res.textContent = "Score: "+score.got+" / "+score.done+"  ("+qz.questions.length+" total)";
+            if (score.done === qz.questions.length && score.wrong.length) {
+              var again = document.createElement("button"); again.type="button"; again.className="btn btn-secondary btn-sm"; again.style.marginTop=".6rem"; again.textContent = "Practice wrong answers ("+score.wrong.length+")";
+              again.onclick = function(){ openWorkspace({ title: "Practice ? "+(qz.title||"Quiz"), kind:"quiz", quiz:{ title:"Practice: "+(qz.title||"Quiz"), questions: score.wrong.slice(), tips:"Focus on the ones you missed." } }); };
+              card.parentNode.appendChild(again);
+            }
+          });
+          opts.appendChild(b);
+        });
+        card.appendChild(opts); qwrap.appendChild(card);
+      });
+      var res = document.createElement("div"); res.className="mono muted"; res.style.cssText="margin-top:.6rem;font-size:.74rem"; res.textContent = "Score: 0 / 0 ("+qz.questions.length+" total)";
+      qwrap.appendChild(res);
+      var report = document.createElement("button"); report.type="button"; report.className="btn btn-ghost btn-sm"; report.style.marginTop=".5rem"; report.textContent = "Report a wrong answer";
+      report.onclick = function(){ try { window.open("contact.html?topic="+encodeURIComponent("Wrong AI answer: "+(qz.title||"Quiz")),'_blank'); } catch(e) { location.href='contact.html'; } };
+      qwrap.appendChild(report);
+      wsBody.appendChild(qwrap);
       return;
     }
     if (item.kind === "flashcards") {
@@ -1321,7 +1658,7 @@
     setPhase("live", "Sallie is thinking…");
     stopCallRecog();
     try {
-      var r = await api.aiStudio({ action: "talker", text: text, history: call.hist.slice(-8), title: "Sallie call" }, await headers());
+      var r = await api.aiStudio({ action: "talker", text: text, history: call.hist.slice(-8), title: "Sallie call", version: selectedVersion || undefined }, await headers());
       var reply = String(r && r.reply || "").trim() || "Sorry, I did not catch that. Please say it again.";
       if (!call || call.phase !== "live") return;
       callAddLine("ai", reply);
@@ -1417,6 +1754,7 @@
   fb.currentUser().then(function (u) {
     if (!u) { $("#sl-guest").style.display = "block"; return; }
     $("#sl-guest").style.display = "none";
+    loadVersions();
     loadReminders();
     fb.isAdmin(u.uid).catch(function () { return false; }).then(function (isAdmin) {
       if (isAdmin) { var nb = $("#sl-notify-btn"); if (nb) nb.style.display = "flex"; }

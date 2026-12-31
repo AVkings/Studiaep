@@ -91,15 +91,19 @@ module.exports = async function handler(req, res) {
         const admins = rows
           .filter((row) => row.role === 'admin' || row.role === 'owner')
           .sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeenAt - a.lastSeenAt);
+        const onlineAdmins = admins.filter((admin) => admin.online);
+        // Privacy: signed-in learners only learn WHETHER help is available
+        // and one display name to address — never a staff roster, emails or
+        // phone numbers.
         return sendJson(req, res, 200, {
           success: true,
-          admins,
-          onlineCount: admins.filter((admin) => admin.online).length,
-          totalCount: admins.length,
+          admins: onlineAdmins.slice(0, 1).map((admin) => ({ displayName: admin.displayName, online: true })),
+          onlineCount: onlineAdmins.length,
+          supportAvailable: onlineAdmins.length > 0,
           onlineWindowMs: ONLINE_WINDOW_MS,
         });
       }
-      await requireAdmin(req);
+      await requireAdmin(req, 'users.view');
       const docs = await firestore.listDocuments('app_presence', 200, 'lastSeenAt desc');
       const now = Date.now();
       const users = docs.map((doc) => {

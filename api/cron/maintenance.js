@@ -4,8 +4,13 @@
    - Removes used/expired Telegram link tokens (`telegram_links`).
    - Removes stale presence heartbeats.
    - Sweeps expired lecture chats.
-   Protected by CRON_SECRET. Firestore-native TTL can additionally be enabled
-   on app_auth_codes.expiresAt / telegram_links.expiresAt for defense in depth. */
+   - Deletes support conversations 15 hours after they were resolved
+     (learner is warned; replies reopen the ticket and cancel the timer).
+   - Deletes ai_logs detail rows older than 30 days (daily totals are kept).
+   - Backfills `members` on legacy DM threads for the tightened Firestore rules.
+   Protected by CRON_SECRET (fail closed). A separate scheduled Worker
+   (cloudflare/janitor.js) calls this endpoint every 15 minutes so support
+   chats are removed promptly; the daily trigger is the safety net. */
 'use strict';
 
 const { sendJson, sendOptions, requireMethod, rateLimit } = require('../../lib/http');
@@ -14,6 +19,8 @@ let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
 let fcm = null;
 try { fcm = require('../../lib/fcm'); } catch { fcm = null; }
+let janitor = null;
+try { janitor = require('../../lib/support-janitor'); } catch { janitor = null; }
 
 const APP_AUTH_TTL_MS = 30 * 60 * 1000; // delete app auths after 30 min
 
@@ -99,6 +106,14 @@ module.exports = async function handler(req, res) {
         await firestore.deleteDocument('presence', docId(document)).catch(() => {});
         presence++;
       }
+    }
+
+    // ---- Support lifecycle + AI log retention (see lib/support-janitor.js).
+    //      A separate scheduled Worker hits this endpoint every 15 minutes;
+    //      the daily trigger here is the safety net.
+    let sweeps = { supportSwept: 0, supportMessages: 0, aiLogsRemoved: 0, threadMembersBackfilled: 0 };
+    if (janitor) {
+      try { sweeps = await janitor.runAllSweeps(now); } catch { /* best effort */ }
     }
 
     // ---- Scheduled notification jobs ----
@@ -192,6 +207,7 @@ module.exports = async function handler(req, res) {
     return sendJson(req, res, 200, {
       success: true,
       removed: { appAuths, telegramLinks: links, presence, chats },
+      sweeps,
       notifications: { jobsDone },
       appAuthTtlMinutes: APP_AUTH_TTL_MS / 60000,
     });

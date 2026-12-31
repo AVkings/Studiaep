@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 const { sendJson, sendOptions, requireMethod, readJsonBody, rateLimit, sanitizeText } = require('../../lib/http');
 const { requireAdmin } = require('../../lib/verify');
+const audit = require('../../lib/audit');
 
 let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
@@ -39,7 +40,7 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return sendOptions(req, res);
   if (!requireMethod(req, res, ['GET', 'POST'])) return;
   try {
-    await requireAdmin(req);
+    const actor = await requireAdmin(req, req.method === 'POST' ? 'appeals.manage' : 'appeals.view');
     if (!firestore) return sendJson(req, res, 503, { success: false, error: 'Appeals service unavailable' });
     if (!rateLimit(req, res, 'admin-appeals', 90, 60_000)) return;
 
@@ -100,6 +101,11 @@ module.exports = async function handler(req, res) {
           lastRole: { stringValue: 'admin' },
         }, ['lastText', 'lastAt', 'lastBy', 'lastRole']).catch(() => {});
       } catch { /* decision is already stored */ }
+      await audit.writeAudit(req, actor, {
+        action: 'appeal.' + action, targetType: 'appeal', targetId: id, reason: note,
+        before: { status: appeal.status, banned: appeal.banned, strikes: appeal.strikes },
+        after: { status: action === 'uphold' ? 'rejected' : 'accepted', adminAction: action, uid: appeal.uid },
+      });
 
       return sendJson(req, res, 200, { success: true, action });
     }

@@ -1,12 +1,10 @@
 package studikitesz.avkings.app
 
 import android.Manifest
-import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,40 +12,41 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.lifecycleScope
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowCompat
 import studikitesz.avkings.app.feature.push.Channels
 import studikitesz.avkings.app.ui.AppRoot
-import studikitesz.avkings.app.ui.theme.StudioTheme
-import kotlinx.coroutines.launch
+import studikitesz.avkings.app.ui.theme.MonoTheme
+import studikitesz.avkings.app.ui.theme.LocalMonoColors
 
 class MainActivity : ComponentActivity() {
 
-    private var captureCallback: Any? = null
-
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* granted or not, the app still runs; calls fall back to heads-up */ }
+    ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Paid lessons, chats and profile screens must not appear in screenshots.
-        // This flag is app-wide for this activity's life: nothing may clear it
-        // (the player used to clear it on dispose, unprotecting every screen).
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         requestNotificationPermission()
-        askCallPermissionOnce()
-        registerPushToken()
+        askFullScreenPermissionOnce()
         readDeepLink(intent)
+        readRoute(intent)
         setContent {
-            val theme by studi.prefs.themeId.collectAsState()
-            val serverThemes by studi.prefs.serverThemes.collectAsState()
-            val pack by studi.prefs.premiumPack.collectAsState()
-            StudioTheme(themeId = theme, serverThemes = serverThemes, pack = pack) {
+            val theme by studi.prefs.theme.collectAsState()
+            MonoTheme(themeMode = theme) {
+                val colors = LocalMonoColors.current
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                androidx.compose.runtime.SideEffect {
+                    controller.isAppearanceLightStatusBars = !colors.isDark
+                    controller.isAppearanceLightNavigationBars = !colors.isDark
+                    window.decorView.setBackgroundColor(colors.bg.toArgb())
+                }
                 AppRoot()
             }
         }
-        registerCaptureWatch()
     }
 
     override fun onResume() {
@@ -55,59 +54,39 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
-    override fun onDestroy() {
-        val callback = captureCallback as? android.app.Activity.ScreenCaptureCallback
-        if (Build.VERSION.SDK_INT >= 34 && callback != null) {
-            runCatching { unregisterScreenCaptureCallback(callback) }
-        }
-        super.onDestroy()
-    }
-
-    /**
-     * Android 13+ needs POST_NOTIFICATIONS granted at runtime or incoming
-     * call notifications are silently dropped. Ask once per cold start.
-     */
-    /** Ask once for full-screen incoming call UI on Android 14+. */
-    private fun askCallPermissionOnce() {
-        if (Build.VERSION.SDK_INT < 34) return
-        val prefs = getSharedPreferences("sk_ui", MODE_PRIVATE)
-        if (prefs.getBoolean("fullscreen_asked", false)) return
-        prefs.edit().putBoolean("fullscreen_asked", true).apply()
-        Channels.ensureCallPermission(this)
-    }
-
-    private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT < 33) return
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    /**
-     * onNewToken only fires when FCM rotates a token — usually *before*
-     * sign-in, when there is no session to register it under. Re-register
-     * the current token on every cold start once signed in, or call pushes
-     * have nowhere to go.
-     */
-    private fun registerPushToken() {
-        if (studi.sessions.read() == null) return
-        runCatching {
-            com.google.firebase.messaging.FirebaseMessaging.getInstance().token
-                .addOnCompleteListener { task ->
-                    val token = task.result ?: return@addOnCompleteListener
-                    lifecycleScope.launch {
-                        runCatching { studi.api.registerDevice(token) }
-                    }
-                }
-        }
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         readDeepLink(intent)
+        readRoute(intent)
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            runCatching { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+    }
+
+    /** Android 14+ needs permission for the full-screen incoming call overlay. */
+    private fun askFullScreenPermissionOnce() {
+        if (Build.VERSION.SDK_INT < 34) return
+        val prefs = getSharedPreferences("mono_prefs", MODE_PRIVATE)
+        if (prefs.getBoolean("fullscreen_asked", false)) return
+        prefs.edit().putBoolean("fullscreen_asked", true).apply()
+        if (Channels.canUseFullScreen(this)) return
+        runCatching {
+            val intent = Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT").apply {
+                data = android.net.Uri.parse("package:$packageName")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        }
+    }
+
+    private fun readRoute(intent: Intent?) {
+        val route = intent?.getStringExtra("route")?.trim().orEmpty()
+        if (route.isNotBlank()) studi.pendingRoute.value = route
     }
 
     /** studikitesz://auth?code=...&state=... */
@@ -117,52 +96,5 @@ class MainActivity : ComponentActivity() {
         val code = data.getQueryParameter("code").orEmpty()
         if (code.isBlank()) return
         studi.authLink.value = AuthLink(code, data.getQueryParameter("state").orEmpty())
-    }
-
-    /**
-     * Android 14 reports screenshot attempts even when FLAG_SECURE hides the
-     * picture. That report becomes one strike. Three strikes ban the account on
-     * the server. Older versions cannot detect an attempt; FLAG_SECURE stops
-     * the capture itself.
-     */
-    private fun registerCaptureWatch() {
-        if (Build.VERSION.SDK_INT < 34) return
-        val callback = object : android.app.Activity.ScreenCaptureCallback {
-            override fun onScreenCaptured() {
-                reportScreenshot()
-            }
-        }
-        captureCallback = callback
-        runCatching { registerScreenCaptureCallback(mainExecutor, callback) }
-    }
-
-    private fun reportScreenshot() {
-        lifecycleScope.launch {
-            val result = runCatching { studi.api.securityEvent("screenshot", "android_capture") }.getOrNull()
-            val strikes = result?.optInt("strikes", 0) ?: 0
-            val banned = result?.optBoolean("banned", false) ?: false
-            studi.securityAlert.value = SecurityAlert(
-                strikes = strikes,
-                banned = banned,
-                reason = result?.optString("reason").orEmpty().ifBlank { "Screenshot attempt" },
-            )
-        }
-    }
-
-    /** Called by the player's "Widget" button. */
-    fun enterFloatingPlayer() {
-        if (Build.VERSION.SDK_INT < 26) return
-        runCatching {
-            enterPictureInPictureMode(
-                PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
-                    .build()
-            )
-        }
-    }
-
-    companion object {
-        /** Kept for callers that need the channel id without the push service. */
-        fun generalChannel(): String = Channels.GENERAL
     }
 }

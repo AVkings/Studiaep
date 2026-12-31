@@ -107,12 +107,19 @@
 (function () {
   var ui = SK.ui, api = SK.api, fb = SK.fb;
   var qp = function (k) { return new URLSearchParams(location.search).get(k) || ""; };
+  /* PW player mode is opt-in via ?pw=1; keep the flags defined so normal
+     course lectures never hit a ReferenceError. */
+  var pwMode = qp("pw") === "1";
+  var pwBatch = pwMode ? qp("batch") : "";
+  var pwSubject = pwMode ? qp("subject") : "";
+  var pwTopic = pwMode ? qp("topic") : "";
+  var pwBack = pwMode ? qp("back") : "";
   /* IDs stay in the address bar only until the lecture opens. The context is
      cached per tab so refresh/share keeps working with a clean, readable URL. */
   var savedCtx = null;
   try { savedCtx = JSON.parse(sessionStorage.getItem("sk_play_ctx") || "null"); } catch (e) { savedCtx = null; }
-  var courseId = qp("course") || qp("courseId") || (savedCtx && savedCtx.courseId) || "";
-  var contentId = qp("content") || qp("contentId") || (savedCtx && savedCtx.contentId) || "";
+  var courseId = pwMode ? pwBatch : (qp("course") || qp("courseId") || (savedCtx && savedCtx.courseId) || "");
+  var contentId = pwMode ? (qp("id") || qp("content") || qp("contentId") || "") : (qp("content") || qp("contentId") || (savedCtx && savedCtx.contentId) || "");
   var folderId = qp("folder") || (savedCtx && savedCtx.folderId) || "0";
   var user = null, play = null, hls = null;
   var video = document.getElementById("video");
@@ -152,7 +159,7 @@
   }
   if (!courseId || !contentId) {
     ui.toast("Missing lecture", "Open a lecture from your course first");
-    setTimeout(function () { location.href = "dashboard.html"; }, 800);
+    setTimeout(function () { location.href = pwMode ? "pw.html" : "dashboard.html"; }, 800);
   }
   function setTitle(t) {
     var name = String(t || "").trim();
@@ -163,7 +170,9 @@
   if (hintedTitle) setTitle(hintedTitle);
   ui.boot({ status: "Loading lecture…" }).catch(function () {});
   ui.nav(); ui.telegram(); ui.telegramNag();
+  document.getElementById("back-btn").textContent = pwMode ? "← PW" : "← Course";
   document.getElementById("back-btn").addEventListener("click", function () {
+    if (pwMode) { location.href = pwBack || ('pw.html?batch=' + encodeURIComponent(pwBatch) + (pwSubject ? '&subject=' + encodeURIComponent(pwSubject) : '') + (pwTopic ? '&topic=' + encodeURIComponent(pwTopic) : '')); return; }
     location.href = SK.ui.courseUrl("", courseId, folderId && folderId !== "0" ? folderId : "");
   });
   function fmt(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
@@ -174,11 +183,43 @@
     return;
   }
   ui.load(true);
-  fb.ensure().then(bootWithKey).then(function () { ui.load(false); }).catch(function () {
-    ui.load(false);
-    document.getElementById("stage").innerHTML = '<div style="position:absolute;inset:0;display:flex;flex-direction:column;gap:.6rem;align-items:center;justify-content:center;padding:2rem;text-align:center"><h2>Backend unreachable</h2><p class="muted">Set the backend URL and check connection, then retry.</p><button class="btn btn-primary btn-sm" onclick="location.reload()">Retry</button></div>';
-  });
-  async function bootWithKey(forceRefresh) {
+  if (pwMode) {
+    bootPw().then(function () { ui.load(false); }).catch(function (e) {
+      ui.load(false);
+      stageError('PW video unavailable', (e && e.message) || 'Please try again.', pwBack || 'pw.html');
+    });
+  } else {
+    fb.ensure().then(bootWithKey).then(function () { ui.load(false); }).catch(function () {
+      ui.load(false);
+      document.getElementById("stage").innerHTML = '<div style="position:absolute;inset:0;display:flex;flex-direction:column;gap:.6rem;align-items:center;justify-content:center;padding:2rem;text-align:center"><h2>Backend unreachable</h2><p class="muted">Set the backend URL and check connection, then retry.</p><button class="btn btn-primary btn-sm" onclick="location.reload()">Retry</button></div>';
+    });
+  }
+
+  async function bootPw() {
+    try {
+      var payload = { batchId: pwBatch, subjectId: pwSubject, topicId: pwTopic, contentId: contentId, videoId: qp('videoId') || '', title: hintedTitle };
+      var res = await api.pwVideo(payload);
+      play = { file_url: res.url, title: res.title || hintedTitle || 'PW Lecture', file_type: res.fileType || 2, thumbnail: res.thumbnail || qp('thumb') || '' };
+      if (!play.file_url) throw new Error('No playable video URL was returned.');
+      var finalTitle = String(play.title || hintedTitle || 'PW Lecture').trim();
+      hintedTitle = finalTitle;
+      setTitle(finalTitle);
+      if (SK.contentFeedback) SK.contentFeedback.start({ courseId: 'pw-' + pwBatch, contentId: contentId, title: finalTitle });
+      try { cleanUrl(); } catch (e) {}
+      attach(play.file_url);
+      loadNotes(); loadChat(); setInterval(loadChat, 8000);
+    } catch (e) {
+      var msg = String((e && e.message) || 'Could not load this PW lecture.');
+      var authIssue = e && (e.status === 401 || e.code === 'PW_AUTH_REQUIRED');
+      var verifyIssue = e && (e.code === 'PW_VERIFY_REQUIRED' || e.needsVerification);
+      if (verifyIssue && e.verifyUrl) {
+        stageError('Verification required', msg, e.verifyUrl, 'Verify on PW →', true);
+      } else {
+        stageError(authIssue ? 'Sign in to PW' : 'PW video unavailable', msg, authIssue ? ('pw-login.html?next=' + encodeURIComponent('pw.html' + (pwBatch ? '?batch=' + encodeURIComponent(pwBatch) + (pwSubject ? '&subject=' + encodeURIComponent(pwSubject) : '') + (pwTopic ? '&topic=' + encodeURIComponent(pwTopic) : '') : ''))) : (pwBack || 'pw.html'));
+      }
+    }
+  }
+  async function bootWithKey(forceRefresh, legacy) {
     var key;
     try { key = await fb.mintKey(); }
     catch (e) {
@@ -201,13 +242,30 @@
     try {
       var headers = await fb.authHeaders().catch(function () { return {}; });
       var vdcId = qp("vdc_id") || "";
-      play = await api.play(courseId, contentId, key.key, key.deviceId, headers, vdcId, hintedTitle, !!forceRefresh);
-      console.log("[PLAY] API result:", play);
-      if (!play || !play.file_url) throw new Error(play && play.error ? play.error : "No video URL returned");
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          play = await api.play(courseId, contentId, key.key, key.deviceId, headers, vdcId, hintedTitle, !!forceRefresh || attempt > 0, !!legacy);
+          console.log("[PLAY] API result:", play);
+          if (!play || !play.file_url) throw new Error(play && play.error ? play.error : "No video URL returned");
+          break;
+        } catch (e) {
+          var needsLogin = !!(e && (e.needsAuth || /Next Toppers session|login via OTP/i.test(String(e.message || ""))));
+          if (needsLogin && attempt === 0 && ui.nextToppersLogin) {
+            var ok = await ui.nextToppersLogin("This video needs a Next Toppers login on the server. Login once and we’ll retry.");
+            if (ok) { continue; }
+          }
+          throw e;
+        }
+      }
     } catch (e) {
       console.error("[PLAY] Failed:", e.message);
       var reason = String(e.message || "Lecture source unavailable");
       var authIssue = e.status === 401 || /sign in|auth|session/i.test(reason);
+      var needsLogin = !!(e && (e.needsAuth || /Next Toppers session|login via OTP/i.test(reason)));
+      if (needsLogin) {
+        stageError("Login needed", reason || "Login with your Next Toppers number to load this video.", null);
+        return;
+      }
       stageError(
         authIssue ? "Sign in to continue" : "Lecture link expired",
         authIssue ? "Your session ended. Sign in again and this lecture will resume." : reason,
@@ -235,7 +293,7 @@
 
   /* Inline player error — NEVER navigate away and never show a false failure
      while the browser still has buffered video it can play. */
-  function stageError(title, msg, link) {
+  function stageError(title, msg, link, linkLabel, newTab) {
     var veil = document.getElementById("veil");
     if (veil) veil.classList.add("hide");
     var stage = document.getElementById("stage");
@@ -247,7 +305,7 @@
     box.innerHTML = '<div style="font-size:2rem"></div><h2 style="margin:0">' + ui.esc(title) + "</h2>" +
       '<p class="muted" style="margin:0;max-width:34ch">' + ui.esc(msg || "Please try again.") + "</p>" +
       '<div style="display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center;margin-top:.5rem">' +
-      (link ? '<a class="btn btn-primary btn-sm" href="' + ui.esc(link) + '">Sign in →</a>' :
+      (link ? '<a class="btn btn-primary btn-sm" href="' + ui.esc(link) + '"' + (newTab ? ' target="_blank" rel="noopener"' : '') + '>' + ui.esc(linkLabel || 'Sign in →') + '</a>' :
         '<button class="btn btn-primary btn-sm" id="stage-retry">Resume</button>') +
       '<button class="btn btn-secondary btn-sm" id="stage-fresh">Get fresh link</button>' +
       '<button class="btn btn-ghost btn-sm" id="stage-reload">Reload</button></div>';
@@ -260,14 +318,22 @@
     });
     box.querySelector("#stage-fresh").addEventListener("click", function () {
       box.remove(); ui.load(true);
-      bootWithKey(true).catch(function () {}).then(function () { ui.load(false); });
+      (pwMode ? bootPw() : bootWithKey(true)).catch(function () {}).then(function () { ui.load(false); });
     });
     box.querySelector("#stage-reload").addEventListener("click", function () { location.reload(); });
   }
+  var _legacyTried = false;
   function playerError(msg) {
     /* A fatal HLS segment 404 often means just one chunk expired. If we still
        have playable buffered data, keep playing instead of blanking the page. */
     if (video.readyState >= 3 && !video.ended && !video.paused) return;
+    // If our proxy stream failed, retry via legacy vendor once.
+    if (!_legacyTried && play && play.file_url && /\/api\/media\/stream\?/.test(play.file_url)) {
+      _legacyTried = true;
+      ui.toast('Retrying', 'Trying alternate source...');
+      bootWithKey(true, true).catch(function(){ stageError("Stream hiccup", msg || "The lecture stream stopped responding.", null); });
+      return;
+    }
     stageError("Stream hiccup", msg || "The lecture stream stopped responding.", null);
   }
 

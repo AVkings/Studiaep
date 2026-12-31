@@ -75,6 +75,8 @@
       <a class="btn btn-primary" id="continue-btn" href="index.html?browse=1">Continue learning →</a>
       <button class="btn btn-secondary" id="change-batches" type="button">Change my batches</button>
       <a class="btn btn-ghost" href="index.html?browse=1">Browse catalog</a>
+      <a class="btn btn-ghost" href="pw.html">PW library</a>
+      <a class="btn btn-ghost" href="songs.html">Study songs</a>
       <span class="day-pill" id="streak-pill">0 day streak</span>
     </div>
     <div class="dash-stat-row">
@@ -165,6 +167,7 @@
         <div class="divider"></div>
         <div id="focus-mini" class="row-head"><span class="muted" style="font-size:.82rem">Checking focus rooms…</span></div>
         <a class="btn btn-secondary btn-sm btn-block" style="margin-top:.7rem" href="focus.html">Open focus rooms →</a>
+        <a class="btn btn-ghost btn-sm btn-block" style="margin-top:.45rem" href="songs.html">Ad-free study songs ♫</a>
       </section>
 
       <section class="dash-section anim-rise" aria-labelledby="remind-title">
@@ -615,7 +618,8 @@
     return base + "?ref=" + encodeURIComponent(slug || user.uid);
   }
   async function refs() {
-    fb.claimRewards().catch(function () {});
+    /* claimRewards is server‑side (RBAC) — request via API and keep local cache */
+(async () => { try { var r = await window.SK.api.request("POST", "/api/auth/referral", { body: { action: "claim" } }, { timeout: 15000 }); if (r && Number(r.granted)) { localStorage.setItem("sk_my_batches", JSON.stringify(r.batches || [])); localStorage.setItem("sk_sk_goal", String(r.goal || "")); } } catch (e) {} })();
     var r = await fb.myReferrals().catch(function () { return { count: 0, freeDaysLeft: 0 }; });
     var d = await fb.userDoc(user.uid).catch(function () { return null; });
     var slug = (d && d.username) || "";

@@ -8,6 +8,12 @@
   "engines": {
     "node": ">=18"
   },
+  "scripts": {
+    "deploy:api": "wrangler deploy -c wrangler.jsonc",
+    "deploy:proxy": "wrangler deploy -c wrangler.api.jsonc",
+    "deploy:web": "wrangler pages deploy frontend --project-name studikitesz",
+    "deploy:rules": "node tools/deploy-rules.js"
+  },
   "dependencies": {
     "qrcode": "^1.5.4"
   }

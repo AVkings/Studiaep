@@ -130,18 +130,12 @@
     var isLive = c.isLive === true || (c.isLive === undefined && c.kind === "live");
     document.getElementById("meta").textContent = (isLive ? "Live now" : "Video lesson") + " · batch " + (c.courseId || "—");
     var sallieBtn = document.getElementById("ask-sallie-btn");
-    if (sallieBtn) sallieBtn.addEventListener("click", function () {
-      var bodyText = String(document.body.innerText || "").replace(/\s+/g, " ").slice(0, 2200);
-      var lessonText = [title, document.getElementById("meta").textContent, bodyText].join("\n");
-      try {
-        sessionStorage.setItem("sk_sallie_ctx", JSON.stringify({
-          kind: "lecture", title: title, courseId: c.courseId || "", contentId: c.id || id,
-          text: lessonText.slice(0, 4000)
-        }));
-      } catch (e) {}
-      if (window.SK && SK.ui && SK.ui.aiPanel) { SK.ui.aiPanel(true); return; }
-      location.href = "ai.html?ctx=1";
-    });
+    if (sallieBtn) {
+      sallieBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        ui.toast("Not available for videos", "AI is not available for videos yet. Open a PDF or text lesson to study with Sallie.");
+      });
+    }
     document.getElementById("back-btn").addEventListener("click", function () {
       var back = new URL("content.html?id=" + encodeURIComponent(c.courseId || ""), location.href);
       if (c.parentId) back.searchParams.set("customPath", c.parentId);

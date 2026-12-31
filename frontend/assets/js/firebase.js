@@ -33,7 +33,25 @@ window.SK.fb = (function () {
       await S.anon;
     }
     S.ready = true; S._auth = auth; S._fs = fs;
+    /* Phone learners have no Google sign-in, so give them a REAL Firebase
+       identity (same uid) via a short-lived custom token. Firestore security
+       rules then apply uniformly to Google + phone users. Refreshed every
+       45 minutes; a refresh failure degrades gracefully. */
+    try { await syncFirebaseIdentity(); } catch (e) {}
+    setInterval(function () { syncFirebaseIdentity().catch(function () {}); }, 45 * 60 * 1000);
     return S;
+  }
+
+  async function syncFirebaseIdentity() {
+    var p = phoneLocal();
+    if (!p) return false;
+    var want = String(p.uid);
+    if (S.sAuth && S.sAuth.currentUser && S.sAuth.currentUser.uid === want) return true;
+    var result = await window.SK.api.request("POST", "/api/auth/firebase-token", { body: {}, timeout: 15000 });
+    var token = result && result.customToken;
+    if (!token) return false;
+    await S._auth.signInWithCustomToken(S.sAuth, token);
+    return true;
   }
 
   function phoneLocal() {
@@ -114,7 +132,7 @@ window.SK.fb = (function () {
     var ref = S._fs.doc(S.sDb, "users", u.uid), snap = await S._fs.getDoc(ref);
     if (snap.exists() && snap.data().banned === true) { location.href = "banned.html"; throw new Error("banned"); }
     if (!snap.exists()) {
-      var base = { banned: false, createdAt: S._fs.serverTimestamp(), lastLoginAt: S._fs.serverTimestamp() };
+      var base = { createdAt: S._fs.serverTimestamp(), lastLoginAt: S._fs.serverTimestamp() };
       var uname = "";
       if (u.provider === "phone") await S._fs.setDoc(ref, Object.assign({}, base, { mobile: u.mobile, email: "", displayName: "", provider: "phone", username: uname }));
       else { var f = S.sAuth.currentUser || {}; var dn = f.displayName || u.displayName || ""; uname = String(dn).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); await S._fs.setDoc(ref, Object.assign({}, base, { email: f.email || u.email || "", displayName: dn, photoURL: f.photoURL || "", provider: "google", username: uname })); }
@@ -162,7 +180,7 @@ window.SK.fb = (function () {
   async function syncGoogle(fbUser) {
     await ensure();
     var ref = S._fs.doc(S.sDb, "users", fbUser.uid), snap = await S._fs.getDoc(ref);
-    if (!snap.exists()) { var _dn = fbUser.displayName || ""; var _un = String(_dn).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); await S._fs.setDoc(ref, { email: fbUser.email || "", displayName: _dn, photoURL: fbUser.photoURL || "", provider: "google", banned: false, createdAt: S._fs.serverTimestamp(), lastLoginAt: S._fs.serverTimestamp(), username: _un }); }
+    if (!snap.exists()) { var _dn = fbUser.displayName || ""; var _un = String(_dn).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); await S._fs.setDoc(ref, { email: fbUser.email || "", displayName: _dn, photoURL: fbUser.photoURL || "", provider: "google", createdAt: S._fs.serverTimestamp(), lastLoginAt: S._fs.serverTimestamp(), username: _un }); }
     else await S._fs.setDoc(ref, { lastLoginAt: S._fs.serverTimestamp() }, { merge: true });
   }
   async function saveProfile(mobile, name, email) {
@@ -446,20 +464,12 @@ window.SK.fb = (function () {
   }
   async function claimRewards() {
     try {
-      var me = await currentUser(); if (!me || me.provider !== "google") return 0;
-      await ensure();
-      var q = S._fs.query(S._fs.collection(S.sDb, "referral_claims"), S._fs.where("by", "==", me.uid));
-      var snap = await S._fs.getDocs(q), n = 0;
-      for (var i = 0; i < snap.docs.length; i++) {
-        var d = snap.docs[i];
-        if ((d.data() || {}).granted === true) continue;
-        var uref = S._fs.doc(S.sDb, "users", me.uid), us = await S._fs.getDoc(uref);
-        var old = (us.exists() && (us.data().referralFreeUntil || us.data().freeUntil)) || 0;
-        await S._fs.setDoc(uref, { referralFreeUntil: Math.max(Date.now(), old) + 86400000 }, { merge: true });
-        await S._fs.setDoc(S._fs.doc(S.sDb, "referral_claims", d.id), { granted: true }, { merge: true });
-        n++;
-      }
-      return n;
+      var me = await currentUser(); if (!me) return 0;
+      var headers = await authHeaders().catch(function () { return {}; });
+      var result = await window.SK.api.request("POST", "/api/auth/referral", {
+        headers: headers, body: { action: "claim" }, timeout: 15000
+      });
+      return (result && Number(result.granted)) || 0;
     } catch (e) { return 0; }
   }
   async function myReferrals() {
@@ -984,9 +994,11 @@ window.SK.fb = (function () {
     }
   }
   async function resetStrikes(uid) {
+    /* Strikes/bans are server-side (RBAC) — reset via the admin console API. */
     try {
-      await ensure();
-      await S._fs.setDoc(S._fs.doc(S.sDb, "users", uid), { strikes: 0, lastStrikeAt: 0, strikeReason: "" }, { merge: true });
+      if (!window.SK || !window.SK.api || !window.SK.api.adminConsole) return false;
+      var r = await window.SK.api.adminConsole("user.reset-strikes", { uid: uid });
+      if (r && r.success === false) return false;
       try { localStorage.removeItem("sk_strikes_" + uid); } catch (e) {}
       return true;
     } catch (e) { return false; }
@@ -997,21 +1009,12 @@ window.SK.fb = (function () {
     if (!report || !report.by) throw new Error("No reporter on this report");
     var clean = String(text || "").trim().slice(0, 500);
     if (!clean) throw new Error("Write a reply first");
-    var now = Date.now();
-    await pushInbox(report.by, {
-      fromName: String(adminName || "Studio team").slice(0, 40),
-      kind: "report_reply",
-      text: clean,
-      link: "msgs.html",
-      reportId: report.id || "",
-      postId: report.postId || "",
-      read: false,
-      at: now
-    });
+    /* Report status + reporter notification are server-side (RBAC): the
+       admin console report.reply action updates post_reports and writes
+       the reporter's inbox/thread message. */
     try {
-      await ensure();
-      if (report.id) {
-        await S._fs.setDoc(S._fs.doc(S.sDb, "post_reports", report.id), { status: "replied", reply: clean, repliedAt: now }, { merge: true });
+      if (window.SK && window.SK.api && window.SK.api.adminConsole && report.id) {
+        await window.SK.api.adminConsole("report.reply", { id: report.id, text: clean });
       }
     } catch (e) {}
     return true;
@@ -1136,9 +1139,17 @@ window.SK.fb = (function () {
       maxViews: Math.max(0, Math.min(999, Number(data && data.maxViews) || 0)),
       expiresAt: Number(data && data.expiresAt) || 0
     };
-    var id = "nt_" + now + "_" + Math.random().toString(36).slice(2, 7);
-    await S._fs.setDoc(S._fs.doc(S.sDb, "notices", id), n);
-    return Object.assign({ id: id }, n);
+    /* Notices are server-only; create via the admin console API. */
+    if (window.SK && window.SK.api && window.SK.api.adminConsole) {
+      try {
+        await window.SK.api.adminConsole("notice.create", {
+          title: n.title, body: n.body, image: n.image, videoUrl: n.videoUrl,
+          link: n.link, audience: n.audience, uid: n.uid,
+          maxViews: n.maxViews, expiresAt: n.expiresAt
+        });
+      } catch (e) {}
+    }
+    return Object.assign({ id: "nt_" + now + "_" + Math.random().toString(36).slice(2, 7) }, n);
   }
   async function noticesAll(n) {
     try {
@@ -1150,12 +1161,20 @@ window.SK.fb = (function () {
     } catch (e) { return []; }
   }
   async function setNoticeActive(id, active) {
-    await ensure();
-    await S._fs.setDoc(S._fs.doc(S.sDb, "notices", id), { active: !!active, updatedAt: Date.now() }, { merge: true });
+    /* Notices are server-only; toggle via the admin console API. */
+    try {
+      if (window.SK && window.SK.api && window.SK.api.adminConsole) {
+        await window.SK.api.adminConsole("notice.toggle", { id: id, active: !!active });
+      }
+    } catch (e) {}
   }
   async function deleteNotice(id) {
-    await ensure();
-    await S._fs.deleteDoc(S._fs.doc(S.sDb, "notices", id));
+    /* Notices are server-only; delete via the admin console API. */
+    try {
+      if (window.SK && window.SK.api && window.SK.api.adminConsole) {
+        await window.SK.api.adminConsole("notice.delete", { id: id });
+      }
+    } catch (e) {}
   }
   async function forceViews(n) {
     try {

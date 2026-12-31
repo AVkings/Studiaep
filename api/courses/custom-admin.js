@@ -2,7 +2,8 @@
    Admin-only, uses the service account so Firestore rules stay strict. */
 'use strict';
 const { sendJson, sendOptions, requireMethod, rateLimit } = require('../../lib/http');
-const { authorize } = require('../../lib/verify');
+const { authorize, requireAdmin: requireStaff } = require('../../lib/verify');
+const audit = require('../../lib/audit');
 const crypto = require('crypto');
 let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
@@ -80,14 +81,13 @@ function storedFields(courseId, title, contentType, sourceType, isLive, fallback
   };
 }
 
-async function requireAdmin(req, res, who) {
-  const doc = await firestore.getDocument('users', who.uid).catch(() => null);
-  const role = doc && doc.fields && doc.fields.role && doc.fields.role.stringValue;
-  if (role !== 'admin') {
-    sendJson(req, res, 403, { success: false, error: 'Admin access required' });
-    return false;
+async function checkAdmin(req, res) {
+  try {
+    return await requireStaff(req, 'content.manage');
+  } catch (e) {
+    sendJson(req, res, e.status || 403, { success: false, error: e.status && e.status < 500 ? e.message : 'Admin access required' });
+    return null;
   }
-  return true;
 }
 
 module.exports = async function handler(req, res) {
@@ -98,7 +98,8 @@ module.exports = async function handler(req, res) {
     if (!firestore) return sendJson(req, res, 503, { success: false, error: 'Content service unavailable' });
     const who = await authorize(req, {});
     if (!who || !who.uid) return sendJson(req, res, 401, { success: false, error: 'Sign in required' });
-    if (!(await requireAdmin(req, res, who))) return;
+    const actor = await checkAdmin(req, res);
+    if (!actor) return;
 
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const action = String(body.action || 'list');
@@ -114,6 +115,7 @@ module.exports = async function handler(req, res) {
       if (!id) return sendJson(req, res, 400, { success: false, error: 'Missing lesson id' });
       const deleted = await deleteTree(id, '', new Set());
       if (!deleted) return sendJson(req, res, 404, { success: false, error: 'Custom content not found' });
+      await audit.writeAudit(req, actor, { action: 'content.delete', targetType: 'custom_content', targetId: id, reason: '', before: null, after: { deleted } });
       return sendJson(req, res, 200, { success: true, deleted });
     }
 
@@ -128,6 +130,7 @@ module.exports = async function handler(req, res) {
       let deleted = 0;
       const seen = new Set();
       for (const item of courseItems) deleted += await deleteTree(idOf(item), courseId, seen, docs);
+      await audit.writeAudit(req, actor, { action: 'content.delete-course', targetType: 'course', targetId: courseId, reason: '', before: null, after: { deleted } });
       return sendJson(req, res, 200, { success: true, deleted });
     }
 
@@ -153,6 +156,7 @@ module.exports = async function handler(req, res) {
         active: { booleanValue: true },
         createdAt: { integerValue: String(Date.now()) },
       });
+      await audit.writeAudit(req, actor, { action: 'content.create-folder', targetType: 'custom_content', targetId: id, reason: '', before: null, after: { courseId, title, parentId } });
       return sendJson(req, res, 200, { success: true, id });
     }
 
@@ -176,6 +180,7 @@ module.exports = async function handler(req, res) {
         kind: { stringValue: kind },
         liveState: { stringValue: liveState },
       }, ['isLive', 'kind', 'liveState']);
+      await audit.writeAudit(req, actor, { action: 'content.set-live', targetType: 'custom_content', targetId: id, reason: '', before: { isLive: wasLive }, after: { isLive: body.isLive, liveState } });
       return sendJson(req, res, 200, { success: true, isLive: body.isLive, liveState });
     }
 
@@ -216,6 +221,7 @@ module.exports = async function handler(req, res) {
           : { videoUrl: { stringValue: contentUrl } }),
         ...storedFields(courseId, title, contentType, sourceType, isLive, contentType === 'pdf' ? '' : fallbackUrl, parentId),
       });
+      await audit.writeAudit(req, actor, { action: 'content.create', targetType: 'custom_content', targetId: id, reason: '', before: null, after: { courseId, title, contentType, sourceType, isLive } });
       return sendJson(req, res, 200, { success: true, id });
     }
 

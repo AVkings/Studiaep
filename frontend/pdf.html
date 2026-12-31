@@ -88,13 +88,24 @@
 (function () {
   var ui = SK.ui, api = SK.api, fb = SK.fb;
   var qp = function (k) { return new URLSearchParams(location.search).get(k) || ""; };
+  /* PW PDF mode is opt-in via ?pw=1; always define the flags so normal
+     site PDFs never throw "pwMode is not defined". */
+  var pwMode = qp("pw") === "1";
+  var pwBatch = pwMode ? qp("batch") : "";
+  var pwSubject = pwMode ? qp("subject") : "";
+  var pwTopic = pwMode ? qp("topic") : "";
+  var pwPdfId = pwMode ? (qp("pdf") || qp("id") || "") : "";
+  var pwName = pwMode ? (qp("name") || qp("title") || "") : "";
+  var pwUrl = pwMode ? qp("url") : "";
+  var pwBack = pwMode ? qp("back") : "";
   var customId = qp("custom");
   var savedCtx = null;
   try { savedCtx = JSON.parse(sessionStorage.getItem("sk_pdf_ctx") || "null"); } catch (e) { savedCtx = null; }
-  var courseId = qp("course") || qp("courseId") || (savedCtx && savedCtx.courseId) || "";
-  var contentId = qp("content") || qp("contentId") || (savedCtx && savedCtx.contentId) || "";
+  var courseId = pwMode ? pwBatch : (qp("course") || qp("courseId") || (savedCtx && savedCtx.courseId) || "");
+  var contentId = pwMode ? pwPdfId : (qp("content") || qp("contentId") || (savedCtx && savedCtx.contentId) || "");
   var vdcId = qp("vdc_id") || (savedCtx && savedCtx.vdcId) || "";
   var user = null, pdfUrl = "", pdf = null, page = 1, scale = null, lastPageSave = 0;
+  var pwBlobUrl = "";
   var customParentId = "";
   var customBackUrl = "";
   /* Title comes from the grid link, else the cached list item, else the
@@ -119,7 +130,7 @@
       }
     } catch (e) {}
   }
-  if (courseId && contentId) saveCtx();
+  if (courseId && contentId && !pwMode) saveCtx();
   var pdfTitle = hintedTitle || "Document";
   function setDocTitle(t) {
     var name = String(t || "").trim();
@@ -132,13 +143,94 @@
   ui.boot({ status: "Opening notes…" }).catch(function () {});
   ui.nav(); ui.telegram(); ui.telegramNag();
   document.getElementById("back-btn").addEventListener("click", function () {
+    if (pwMode) {
+      location.href = pwBack || ('pw.html?batch=' + encodeURIComponent(pwBatch)
+        + (pwSubject ? '&subject=' + encodeURIComponent(pwSubject) : '')
+        + (pwTopic ? '&topic=' + encodeURIComponent(pwTopic) : ''));
+      return;
+    }
     location.href = customBackUrl || SK.ui.courseUrl("", courseId);
   });
+  window.addEventListener("pagehide", function () { if (pwBlobUrl) { try { URL.revokeObjectURL(pwBlobUrl); } catch (e) {} } });
   if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
   fb.ensure().then(function () { return boot(false); }).catch(function () { fail("Sign-in service unreachable. Check connection and retry."); });
   ui.load(true);
+  var attachedPdf = null;
+  function renderPdfChip() {
+    var host = document.getElementById('pdf-attach-chip');
+    if (!host) {
+      host = document.createElement('div'); host.id = 'pdf-attach-chip';
+      host.style.cssText = 'display:none;align-items:center;gap:.5rem;margin:.6rem 0 0;padding:.55rem .75rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:.8rem';
+      var card = document.getElementById('meta') && document.getElementById('meta').closest('.card, .panel, section') || document.querySelector('.pdf-shell') || document.body;
+      (card.parentNode || card).insertBefore(host, card.nextSibling);
+    }
+    if (!attachedPdf) { host.style.display='none'; host.innerHTML=''; return; }
+    host.style.display='flex';
+    host.innerHTML = '<span style="font-weight:700">?? Attached to Sallie:</span><span class="name" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><button type="button" class="btn btn-ghost btn-sm" id="pdf-chip-remove">Remove</button>';
+    host.querySelector('.name').textContent = attachedPdf.name || 'PDF';
+    host.querySelector('#pdf-chip-remove').onclick = function(){
+      attachedPdf = null;
+      try { sessionStorage.removeItem('sk_sallie_ctx'); sessionStorage.removeItem('sk_sallie_attach'); } catch(e){}
+      renderPdfChip();
+      ui.toast('Removed', 'PDF removed from Sallie context');
+    };
+  }
+  async function autoAttachPdf() {
+    if (!user || !pdfUrl) return;
+    try {
+      var payload = customId ? { customId: customId, title: pdfTitle, page: page } : { courseId: courseId, contentId: contentId, folderId: folderId, title: pdfTitle, page: page, pdfUrl: pdfUrl };
+      var headers = await fb.authHeaders().catch(function(){ return {}; });
+      var r = await api.aiPdfContext(payload, headers);
+      if (r && r.success && r.attachment) {
+        attachedPdf = r.attachment;
+        try {
+          sessionStorage.setItem('sk_sallie_attach', JSON.stringify({ id: attachedPdf.id, name: attachedPdf.name, kind: 'pdf' }));
+          sessionStorage.setItem('sk_sallie_ctx', JSON.stringify({ kind:'pdf', title: pdfTitle, page: (page||1)+'/'+((pdf&&pdf.numPages)||'?'), attachmentId: attachedPdf.id, attachmentName: attachedPdf.name, text: '' }));
+        } catch(e){}
+        renderPdfChip();
+      }
+    } catch(e) {
+      /* non-fatal: user can still use manual Study with Sallie */
+      console.warn('PDF auto-attach failed', e && e.message);
+    }
+  }
   async function boot(forceRefresh) {
+    if (pwMode) {
+      try {
+        user = await fb.currentUser().catch(function () { return null; });
+        var info = await api.pwPdf(pwBatch, pwSubject, pwPdfId, hintedTitle || pwName, pwUrl);
+        if (!info || !info.url) throw new Error('Could not resolve this PW PDF.');
+        pdfTitle = String(info.title || hintedTitle || pwName || 'PW Notes');
+        setDocTitle(pdfTitle);
+        /* Fetch bytes through our backend proxy: the PW static CDN has no
+           CORS headers, so pdf.js and the download button cannot read it
+           cross-origin. A same-origin blob URL fixes both. */
+        var bytesRes = await api.pwPdfBlob(pwBatch, pwSubject, pwPdfId, pdfTitle, info.url);
+        if (pwBlobUrl) { try { URL.revokeObjectURL(pwBlobUrl); } catch (e0) {} }
+        pwBlobUrl = URL.createObjectURL(bytesRes.blob);
+        pdfUrl = pwBlobUrl;
+        var data = new Uint8Array(await bytesRes.blob.arrayBuffer());
+        if (!pdfjsLib) throw new Error('PDF viewer is still loading. Please retry.');
+        pdf = await pdfjsLib.getDocument({
+          data: data,
+          cMapUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/", cMapPacked: true,
+          standardFontDataUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/",
+          wasmUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/wasm/",
+          useSystemFonts: true, disableAutoFetch: true
+        }).promise;
+        await renderAll();
+        if (SK.contentFeedback) SK.contentFeedback.start({ courseId: 'pw-' + pwBatch, contentId: contentId, title: pdfTitle });
+        ui.load(false);
+      } catch (e) {
+        if (e && (e.status === 401 || e.authRequired || e.code === 'PW_AUTH_REQUIRED')) {
+          location.href = 'pw-login.html?next=' + encodeURIComponent('pdf.html' + location.search);
+          return;
+        }
+        fail((e && e.message) || 'Could not load this PW PDF.');
+      }
+      return;
+    }
     user = await fb.currentUser().catch(function () { return null; });
     if (!user) {
       if (customId) {
@@ -191,11 +283,23 @@
       catch (e) { fail("Playback keys need the backend + Firebase."); return; }
       try {
         var headers = await fb.authHeaders().catch(function () { return {}; });
-        d = await api.play(courseId, contentId, key.key, key.deviceId, headers, vdcId, hintedTitle, !!forceRefresh);
+        for (var attempt = 0; attempt < 2; attempt++) {
+          try {
+            d = await api.play(courseId, contentId, key.key, key.deviceId, headers, vdcId, hintedTitle, !!forceRefresh || attempt > 0);
+            break;
+          } catch (e) {
+            var needsLogin = !!(e && (e.needsAuth || /Next Toppers session|login via OTP/i.test(String(e.message || ""))));
+            if (needsLogin && attempt === 0 && ui.nextToppersLogin) {
+              var ok = await ui.nextToppersLogin("This PDF needs a Next Toppers login on the server. Login once and we'll retry.");
+              if (ok) continue;
+            }
+            throw e;
+          }
+        }
       }
       catch (e) {
         var auth = e.status === 401 || /sign in|auth|session/i.test(String(e.message || ""));
-        fail(auth ? "Your session ended — sign in again to open this document." : (e.message || "The document link expired. Get a fresh link below."));
+        fail((e && e.message) || (auth ? "Your session ended - sign in again to open this document." : "The document link expired. Get a fresh link below."));
         return;
       }
     }

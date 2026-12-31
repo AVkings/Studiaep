@@ -11,9 +11,6 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <!-- Opening the system installer for a downloaded update still needs
-         the user's confirmation tap; Android has no silent install. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
@@ -40,9 +37,6 @@
             android:resizeableActivity="true"
             android:theme="@style/Theme.StudiKitEZ"
             android:windowSoftInputMode="adjustResize">
-            <meta-data
-                android:name="io.flutter.embedding.android.NormalTheme"
-                android:resource="@style/Theme.StudiKitEZ" />
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -58,68 +52,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Per-pack launcher icons (enabled/disabled by IconSwitcher). -->
-        <activity-alias
-            android:name=".MainActivityManga"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@drawable/ic_launcher_manga"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".MainActivityBubble"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@drawable/ic_launcher_bubble"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".MainActivity3d"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@drawable/ic_launcher_3d"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".MainActivityPixar"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@drawable/ic_launcher_pixar"
-            android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity
-            android:name=".feature.push.SuperNotificationActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:showWhenLocked="true"
-            android:theme="@style/Theme.StudiKitEZ"
-            android:turnScreenOn="true" />
-
         <activity
             android:name=".feature.call.CallActivity"
             android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|screenLayout|uiMode"
@@ -130,18 +62,6 @@
             android:theme="@style/Theme.StudiKitEZ"
             android:turnScreenOn="true" />
 
-        <receiver
-            android:name=".feature.widget.StudiWidget"
-            android:exported="false"
-            android:label="@string/app_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info" />
-        </receiver>
-
         <service
             android:name=".feature.push.PushService"
             android:exported="false">
@@ -149,17 +69,6 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
-
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="general" />
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@drawable/ic_stat_s" />
-
-        <meta-data
-            android:name="flutterEmbedding"
-            android:value="2" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -170,5 +79,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="general" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_s" />
     </application>
 </manifest>

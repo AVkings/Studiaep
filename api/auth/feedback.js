@@ -3,7 +3,8 @@
 
 const crypto = require('crypto');
 const { sendJson, sendOptions, requireMethod, rateLimit, readJsonBody } = require('../../lib/http');
-const { authorize } = require('../../lib/verify');
+const { authorize, requireAdmin } = require('../../lib/verify');
+const audit = require('../../lib/audit');
 let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
 
@@ -50,11 +51,7 @@ async function authenticatedUser(req) {
   try { return await authorize(req, {}); } catch { return null; }
 }
 
-async function isAdmin(uid) {
-  const doc = await firestore.getDocument('users', uid);
-  const role = doc && doc.fields && doc.fields.role && doc.fields.role.stringValue;
-  return role === 'admin';
-}
+
 
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return sendOptions(req, res);
@@ -68,9 +65,9 @@ module.exports = async function handler(req, res) {
     const user = await authenticatedUser(req);
 
     if (action === 'list' || action === 'delete') {
-      if (!user || !user.uid || !(await isAdmin(user.uid))) {
-        return sendJson(req, res, user && user.uid ? 403 : 401, { success: false, error: 'Admin access required' });
-      }
+      let actor;
+      try { actor = await requireAdmin(req, 'feedback.manage'); }
+      catch (e) { return sendJson(req, res, e.status || 403, { success: false, error: e.status && e.status < 500 ? e.message : 'Admin access required' }); }
       if (action === 'list') {
         const docs = await firestore.listDocuments('feedback', 100, 'at desc');
         const feedback = docs.map((doc) => Object.assign(
@@ -84,6 +81,7 @@ module.exports = async function handler(req, res) {
         return sendJson(req, res, 400, { success: false, error: 'Invalid feedback ID' });
       }
       await firestore.deleteDocument('feedback', id);
+      await audit.writeAudit(req, actor, { action: 'feedback.delete', targetType: 'feedback', targetId: id, reason: '', before: null, after: { deleted: true } });
       return sendJson(req, res, 200, { success: true });
     }
 

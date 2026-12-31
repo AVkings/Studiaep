@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "studikitesz-janitor",
+  "main": "cloudflare/janitor.js",
+  "compatibility_date": "2025-09-01",
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "vars": {
+    "MAINTENANCE_URL": "https://studikitesz.studikitesz.workers.dev"
+  }
+  // Set the secret (must match the main API worker):
+  //   npx wrangler secret put CRON_SECRET -c wrangler.janitor.jsonc
+  // Deploy:
+  //   npx wrangler deploy -c wrangler.janitor.jsonc
+}

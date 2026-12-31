@@ -1,4 +1,4 @@
-/* GET /api/partner/content
+﻿/* GET /api/partner/content
  * Partner-facing catalogue. Whole catalogue by default; if the client has an
  * allowlist, only those batch ids are returned.
  * Auth: Bearer skp1… (or x-sk-partner).
@@ -6,39 +6,20 @@
 'use strict';
 
 const partner = require('../../lib/partner');
-
-const UPSTREAM = 'https://nt.studybeepro.site/batches.json';
-const CACHE_MS = 5 * 60 * 1000;
-let cache = { at: 0, data: null };
+let bundled = null;
+try { bundled = require('../../lib/batches.json'); } catch { bundled = { new: [], old: [] }; }
 
 function cleanBatch(b) {
   const id = String(b && b.id != null ? b.id : '').replace(/[^0-9]/g, '').slice(0, 8);
   const title = String((b && b.title) || '').trim().slice(0, 200);
   const thumbnail = String((b && b.thumbnail) || '');
-  if (!id || !title || !/^https:\/\//i.test(thumbnail)) return null;
-  return { id: Number(id), title, thumbnail };
+  if (!id || !title) return null;
+  return { id: Number(id), title, thumbnail: /^https:\/\//i.test(thumbnail) ? thumbnail : '' };
 }
 
-async function loadCatalog() {
-  if (cache.data && Date.now() - cache.at < CACHE_MS) return cache.data;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 8000);
-  try {
-    const r = await fetch(`${UPSTREAM}?_t=${Date.now()}`, {
-      headers: { Accept: 'application/json', 'User-Agent': 'StudiKitEZ-Partner/1.0' },
-      signal: ctrl.signal,
-    });
-    const j = await r.json().catch(() => null);
-    const raw = j && Array.isArray(j.new) ? j.new : (Array.isArray(j) ? j : []);
-    const list = raw.map(cleanBatch).filter(Boolean);
-    if (list.length) cache = { at: Date.now(), data: list };
-    else if (!cache.data) cache = { at: Date.now(), data: [] };
-    return cache.data;
-  } catch {
-    return cache.data || [];
-  } finally {
-    clearTimeout(timer);
-  }
+function loadCatalog() {
+  const raw = bundled && Array.isArray(bundled.new) ? bundled.new : (Array.isArray(bundled) ? bundled : []);
+  return raw.map(cleanBatch).filter(Boolean);
 }
 
 module.exports = async function handler(req, res) {
@@ -62,7 +43,7 @@ module.exports = async function handler(req, res) {
     }
     partner.meter(req, client);
 
-    const all = await loadCatalog();
+    const all = loadCatalog();
     const restricted = Array.isArray(client.contentAllowlist) && client.contentAllowlist.length > 0;
     const list = restricted
       ? all.filter((b) => partner.contentAllowed(client, b.id))

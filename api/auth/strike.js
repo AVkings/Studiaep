@@ -38,21 +38,33 @@ module.exports = async function handler(req, res) {
     if (String(field(fields, 'role') || '') === 'admin') {
       return sendJson(req, res, 200, { success: true, strikes: Number(field(fields, 'strikes')) || 0, banned: false, ignored: true });
     }
+    const reason = sanitizeText(body.reason || 'devtools', 80);
+    const usb = /usb/i.test(reason);
     const strikes = (Number(field(fields, 'strikes')) || 0) + 1;
     const now = Date.now();
     const patch = {
       strikes: { integerValue: String(strikes) },
       lastStrikeAt: { integerValue: String(now) },
-      strikeReason: { stringValue: sanitizeText(body.reason || 'devtools', 80) },
+      strikeReason: { stringValue: reason },
     };
     const banned = strikes >= MAX_STRIKES;
+    let suspended = false;
+    let suspendedUntil = 0;
     if (banned) {
       patch.banned = { booleanValue: true };
-      patch.banReason = { stringValue: 'Automatic: developer tools opened' };
+      patch.banReason = { stringValue: usb ? 'Automatic: USB debugging on 3 times' : 'Automatic: developer tools opened' };
       patch.bannedAt = { integerValue: String(now) };
+      patch.suspended = { booleanValue: false };
+    } else if (usb) {
+      // USB debugging: 1st and 2nd time = 24 hour suspension, 3rd = ban.
+      suspended = true;
+      suspendedUntil = now + 24 * 3600 * 1000;
+      patch.suspended = { booleanValue: true };
+      patch.suspensionReason = { stringValue: 'USB debugging was on' };
+      patch.suspendedUntil = { integerValue: String(suspendedUntil) };
     }
     await firestore.patchDocument('users', who.uid, patch, Object.keys(patch));
-    return sendJson(req, res, 200, { success: true, strikes, banned });
+    return sendJson(req, res, 200, { success: true, strikes, banned, suspended, suspendedUntil });
   } catch (err) {
     const status = err.status || 500;
     return sendJson(req, res, status, {

@@ -1,34 +1,51 @@
-/* GET /api/media/live?course_id=249&_t=...
-   Public live-class schedule. Proxies the upstream `livex.php` feed and
-   normalizes to:
-     { success, course_id, counts:{live,upcoming}, data:{live_classes, upcoming_classes} }
-   Cache-busted (`_t`); mirror fallback; rate-limited; origin-checked by gate.
-   `type` (1 live / 0 upcoming / 2 completed) filters which list is returned
-   when present; without it both lists are returned. `key`/`device_id`, when
-   supplied, are forwarded to upstream for any premium gating. */
-const { sendJson, sendOptions, requireMethod, asId, rateLimit, fetchUpstream, mirrorNig, assertHttpsUrl } = require('../../lib/http');
+﻿/* GET /api/media/live?course_id=264&type=1
+   Live/upcoming classes via Next Toppers (requires configured NEXTTOPPERS_TOKEN for now). */
+'use strict';
 
-const DEFAULT_LIVE_UPSTREAM = 'https://nt.studybeepro.site/livex.php';
-
-function liveUpstream() {
-  return assertHttpsUrl(process.env.LIVE_UPSTREAM || DEFAULT_LIVE_UPSTREAM, 'LIVE_UPSTREAM');
-}
+const { sendJson, sendOptions, requireMethod, rateLimit } = require('../../lib/http');
+let nt = null;
+try { nt = require('../../lib/nexttoppers'); } catch { nt = null; }
 
 function pick(arr) { return Array.isArray(arr) ? arr : []; }
 
+function mapItem(item) {
+  if (!item || typeof item !== 'object') return item;
+  const id = item.id != null && item.id !== '' ? item.id
+    : (item.video_id != null && item.video_id !== '' ? item.video_id
+    : (item.content_id != null ? item.content_id : (item.entity_id != null ? item.entity_id : '')));
+  const url = item.url || item.file_url || item.play_url || item.m3u8 || '';
+  return Object.assign({}, item, {
+    id: id || '',
+    video_id: item.video_id || id || '',
+    content_id: item.content_id || id || '',
+    title: String(item.title || item.name || 'Untitled class'),
+    url,
+    file_url: item.file_url || url || '',
+    thumbnail: item.thumbnail || item.thumb || '',
+    created_at: item.created_at || item.live_from || item.start_time || item.starts_at || '',
+    is_live: item.is_live != null ? item.is_live : (item.live_status != null ? item.live_status : undefined),
+  });
+}
+
 function normalize(json, courseId) {
   const j = json && typeof json === 'object' ? json : {};
-  const data = (j.data && typeof j.data === 'object') ? j.data : {};
-  const live = pick(data.live_classes || j.live_classes || data.live || j.live);
-  const upcoming = pick(data.upcoming_classes || j.upcoming_classes || data.upcoming || j.upcoming);
-  const counts = (j.counts && typeof j.counts === 'object') ? j.counts : {};
+  // Possible shapes: {data:[...]}, {data:{live_classes,upcoming_classes}}, {live_classes,...}
+  let live = [];
+  let upcoming = [];
+  if (j.data && typeof j.data === 'object' && !Array.isArray(j.data)) {
+    live = pick(j.data.live_classes || j.data.live || j.data.current || []).map(mapItem);
+    upcoming = pick(j.data.upcoming_classes || j.data.upcoming || []).map(mapItem);
+  } else if (Array.isArray(j.data)) {
+    // Single list; caller filters by type.
+    live = j.data.map(mapItem);
+  } else {
+    live = pick(j.live_classes || j.live || []).map(mapItem);
+    upcoming = pick(j.upcoming_classes || j.upcoming || []).map(mapItem);
+  }
   return {
-    success: j.success !== false,
+    success: j.success !== false && j.ok !== false,
     course_id: String(j.course_id != null ? j.course_id : courseId),
-    counts: {
-      live: Number(counts.live != null ? counts.live : live.length) || 0,
-      upcoming: Number(counts.upcoming != null ? counts.upcoming : upcoming.length) || 0,
-    },
+    counts: { live: live.length, upcoming: upcoming.length },
     data: { live_classes: live, upcoming_classes: upcoming },
   };
 }
@@ -37,51 +54,44 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return sendOptions(req, res);
   if (!requireMethod(req, res, ['GET'])) return;
   try {
+    if (!nt) return sendJson(req, res, 503, { success: false, error: 'Live module missing' });
     const q = req.query || {};
     const courseId = /^[0-9]{1,12}$/.test(String(q.course_id || q.content || '')) ? String(q.course_id || q.content) : '';
     if (!courseId) return sendJson(req, res, 400, { success: false, error: 'Missing course_id' });
     if (!rateLimit(req, res, 'live', 120, 60_000)) return;
 
-    const key = asId(q.key, 64);
-    const deviceId = asId(q.device_id, 128);
-    const type = ['0', '1', '2'].includes(String(q.type || '')) ? String(q.type) : '';
+    const type = ['0', '1', '2'].includes(String(q.type || '')) ? String(q.type) : '1';
+    const page = String(q.page || '1').replace(/[^0-9]/g, '') || '1';
+    const r = await nt.classes({ courseId, type, page });
 
-    const params = new URLSearchParams({ course_id: courseId, _t: String(Date.now()) });
-    if (key) params.set('key', key);
-    if (deviceId) params.set('device_id', deviceId);
-    if (q._t) params.set('_t', String(q._t).slice(0, 20));
-
-    const upstreamBase = liveUpstream();
-    let json = null, status = 0;
-    try {
-      const r = await fetchUpstream(`${upstreamBase}?${params.toString()}`);
-      json = r.json; status = r.status;
-    } catch { json = null; }
-
-    // Mirror fallback.
-    if (!json) {
-      try {
-        const mirror = mirrorNig().replace(/\/+$/, '');
-        const m = await fetchUpstream(`${mirror}/livex.php?${params.toString()}`);
-        if (m.json) { json = m.json; status = m.status; }
-      } catch { /* ignore */ }
+    if (!r.ok) {
+      const status = r.needsAuth ? 200 : (r.status || 502);
+      return sendJson(req, res, status, {
+        success: !r.needsAuth ? false : true,
+        course_id: courseId,
+        counts: { live: 0, upcoming: 0 },
+        data: { live_classes: [], upcoming_classes: [] },
+        error: r.needsAuth ? undefined : (r.error || 'Live classes unavailable'),
+        requires_auth: r.needsAuth || undefined,
+        message: r.needsAuth ? 'Live classes need a configured Next Toppers session on the server.' : undefined,
+      });
     }
 
-    if (!json) return sendJson(req, res, status || 502, { success: false, course_id: courseId, counts: { live: 0, upcoming: 0 }, data: { live_classes: [], upcoming_classes: [] }, error: 'Live server unreachable' });
-
-    const out = normalize(json, courseId);
-
-    if (type === '1') { out.data.upcoming_classes = []; out.counts.upcoming = 0; }
-    else if (type === '0') { out.data.live_classes = []; out.counts.live = 0; }
+    const out = normalize(r.json, courseId);
+    // Type-specific filtering for frontend compatibility.
+    if (type === '0') { out.data.live_classes = []; out.counts.live = 0; }
+    else if (type === '1') { out.data.upcoming_classes = []; out.counts.upcoming = 0; }
     else if (type === '2') {
-      const done = pick(json.data && json.data.completed_classes || json.completed_classes || json.data && json.data.completed || json.completed);
-      out.data = { live_classes: done, upcoming_classes: [] };
-      out.counts = { live: done.length, upcoming: 0 };
+      // completed: keep whichever list came back; expose as live_classes for existing UI
+      if (!out.data.live_classes.length && out.data.upcoming_classes.length) {
+        out.data.live_classes = out.data.upcoming_classes;
+        out.data.upcoming_classes = [];
+      }
+      out.counts = { live: out.data.live_classes.length, upcoming: 0 };
     }
-
     return sendJson(req, res, 200, out);
   } catch (err) {
-    const s = err.status || 500;
+    const s = err && err.status || 500;
     return sendJson(req, res, s, { success: false, error: s < 500 ? err.message || 'Live classes denied' : 'Live classes temporarily unavailable' });
   }
 };

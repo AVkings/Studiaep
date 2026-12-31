@@ -28,8 +28,8 @@
     var out = esc(text);
     // Bold: **text**
     out = out.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
-    // Italic: *text* (but not **)
-    out = out.replace(/(?<!\*)\*([^*]+?)\*(?!\*)/g, '<i>$1</i>');
+    // Italic: *text* (bold was already replaced, so no lookbehind needed)
+    out = out.replace(/\*([^*\n]+?)\*/g, '<i>$1</i>');
     // Underline: __text__ (if ever used)
     // Highlight:==text== (simulated with span)
     out = out.replace(/==([^=]+)==/g, '<span class="highlight">$1</span>');
@@ -321,7 +321,7 @@
 
   /* ---------- emoji quick replies in composer ---------- */
   function renderEmojiQuick(input) {
-    var host = $("#chat-emoji"); if (!host) return;
+    var host = $("chat-emoji"); if (!host) return;
     host.innerHTML = "";
     EMOTES.slice(0, 6).forEach(function (e) {
       var b = document.createElement("button");
@@ -1171,6 +1171,8 @@
       var id = callId || (call && call.id);
       if (!id) return;
       var sid = Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+      if (sig.kind && !sig.type) sig.type = sig.kind === "ice" ? "candidate" : sig.kind;
+      if (!sig.payload && sig.data) sig.payload = sig.kind === "ice" ? (sig.data.candidate || "") : (sig.data.sdp || sig.data.text || "");
       await S._fs.setDoc(S._fs.doc(S.sDb, "calls", id, "signals", sid), Object.assign({ at: Date.now() }, sig));
     } catch (e) {}
   }
@@ -1407,6 +1409,9 @@
   }
   async function handleSignal(sig) {
     if (!call) return;
+    sig.kind = sig.kind || (sig.type === "candidate" ? "ice" : sig.type);
+    if (sig.kind === "candidate") sig.kind = "ice";
+    if (!sig.data && sig.payload) sig.data = sig.kind === "ice" ? { candidate: sig.payload, sdpMid: "0", sdpMLineIndex: 0 } : { type: sig.kind, sdp: sig.payload };
     var from = String(sig.from || "");
     if (sig.kind === "join") {
       if (call.role === "caller") { if (!call.peers[from]) { call.peers[from] = true; renderCallStage(); } await makeOffer(from); }
@@ -1872,6 +1877,8 @@
       var id = callId || (call && call.id);
       if (!id) return;
       var sid = Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+      if (sig.kind && !sig.type) sig.type = sig.kind === "ice" ? "candidate" : sig.kind;
+      if (!sig.payload && sig.data) sig.payload = sig.kind === "ice" ? (sig.data.candidate || "") : (sig.data.sdp || sig.data.text || "");
       await S._fs.setDoc(S._fs.doc(S.sDb, "calls", id, "signals", sid), Object.assign({ at: Date.now() }, sig));
     } catch (e) {}
   }
@@ -2223,7 +2230,9 @@
     call.hasRemote = true;
     if (callRingTimer && call.hasRemote) { clearTimeout(callRingTimer); callRingTimer = null; }
     if (call.state === "ringing") { callSetState("connecting"); changed = true; }
-    if (isInitiator(uid)) {
+    // The caller always makes the offer once it sees the callee (any device:
+    // web, Android, or another browser). The callee only answers.
+    if (call.role === "caller") {
       var pc = call.pcs && call.pcs[uid];
       if (!pc) makeOffer(uid);
       else if (p.reconnecting || (pc.connectionState !== "connected" && pc.connectionState !== "connecting")) scheduleReconnect(uid, 250);
@@ -2316,6 +2325,9 @@
 
   async function handleSignal(sig) {
     if (!call || call.sallie) return;
+    sig.kind = sig.kind || (sig.type === "candidate" ? "ice" : sig.type);
+    if (sig.kind === "candidate") sig.kind = "ice";
+    if (!sig.data && sig.payload) sig.data = sig.kind === "ice" ? { candidate: sig.payload, sdpMid: "0", sdpMLineIndex: 0 } : { type: sig.kind, sdp: sig.payload };
     var from = String(sig.from || ""); if (!from) return;
     if (sig.kind === "presence") { onPresence(sig); return; }
     if (sig.kind === "sallie-say" || sig.type === "sallie-say") { onCallSallieSay(sig); return; }
@@ -2340,11 +2352,17 @@
       return;
     }
     if (sig.kind === "need-offer") {
-      if (call.joined && isInitiator(from) && call.participants && call.participants[from] && !call.participants[from].left) restartIceTo(from);
+      if (!call.joined) return;
+      if (call.role === "caller") {
+        if (call.participants && call.participants[from] && !call.participants[from].left) restartIceTo(from);
+        else if (!call.pcs || !call.pcs[from]) makeOffer(from);
+      }
       return;
     }
     if (sig.kind === "join") {
-      if (call.joined && isInitiator(from) && call.participants && call.participants[from] && !call.pcs[from]) makeOffer(from);
+      if (!call.joined) return;
+      ensureParticipant(from, call.peerNames[from]);
+      if (call.role === "caller" && (!call.pcs || !call.pcs[from])) makeOffer(from);
       return;
     }
     if (sig.kind === "bye" || sig.kind === "hangup") { handleBye(sig); return; }
@@ -2775,7 +2793,7 @@
       var r = await api.request('POST', '/api/ai/studio', { headers: headers, body: { action: 'talker', text: request }, timeout: 30000 });
       var reply = String((r && r.reply) || '').trim();
       if (!reply) throw new Error('empty');
-      reply = reply.replace(/\b(oswaal|xkiro|gemini|chatgpt|openai|deepseek|claude|anthropic|qwen|grok|perplexity|mistral)(\s*(ai|books))?\b/gi, 'Sallie');
+      reply = reply.replace(/\b(?:kira(?:ai)?|kiro|xkiro|nvidia|nemotron|oswaal|gemini|chatgpt|gpt[\w.-]*|openai|deepseek|claude|anthropic|qwen|grok|perplexity|mistral)(\s*(ai|books))?\b/gi, 'Sallie');
       call.sallieText = reply;
       var note = callEl('call-note'); if (note) note.textContent = 'Sallie: ' + reply;
       var st = callEl('call-sallie-text'); if (st) { st.textContent = reply; st.style.display = 'block'; }
@@ -2826,7 +2844,7 @@
     call.sallieSeenSay = call.sallieSeenSay || {};
     if (call.sallieSeenSay[id]) return;
     call.sallieSeenSay[id] = true;
-    text = text.replace(/\b(oswaal|xkiro|gemini|chatgpt|openai|deepseek|claude|anthropic|qwen|grok|perplexity|mistral)(\s*(ai|books))?\b/gi, 'Sallie');
+    text = text.replace(/\b(?:kira(?:ai)?|kiro|xkiro|nvidia|nemotron|oswaal|gemini|chatgpt|gpt[\w.-]*|openai|deepseek|claude|anthropic|qwen|grok|perplexity|mistral)(\s*(ai|books))?\b/gi, 'Sallie');
     speakCallSallieText(text);
   }
   /* ---------- wire new controls + network listeners once ---------- */

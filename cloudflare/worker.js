@@ -8,6 +8,7 @@ import config from '../api/config.js';
 import avkings from '../api/avkings.js';
 import diag from '../api/diag.js';
 import siteBoot from '../api/site-boot.js';
+import siteContact from '../api/site/contact.js';
 import appScreens from '../api/app/screens.js';
 import appDesign from '../api/app/design.js';
 
@@ -20,9 +21,11 @@ import securityEvent from '../api/security/event.js';
 import securityAppeal from '../api/security/appeal.js';
 import adminSupport from '../api/admin/support.js';
 import adminAppeals from '../api/admin/appeals.js';
+import adminConsole from '../api/admin/console.js';
 import adminDeployRules from '../api/admin/deploy-rules.js';
 import callsTurn from '../api/calls/turn.js';
 import callsNotify from '../api/calls/notify.js';
+import messagesNotify from '../api/messages/notify.js';
 import profile from '../api/auth/profile.js';
 import sendOtp from '../api/auth/send-otp.js';
 import verifyOtp from '../api/auth/verify-otp.js';
@@ -39,6 +42,7 @@ import trial from '../api/auth/trial.js';
 import customize from '../api/auth/customize.js';
 import profileEffects from '../api/auth/profile-effects.js';
 import subscriptionAdmin from '../api/auth/subscription-admin.js';
+import referralClaim from '../api/auth/referral.js';
 import feedback from '../api/auth/feedback.js';
 import like from '../api/auth/like.js';
 
@@ -53,6 +57,16 @@ import coursesSearch from '../api/courses/search.js';
 import coursesCustom from '../api/courses/custom.js';
 import coursesCustomAdmin from '../api/courses/custom-admin.js';
 import coursesOverview from '../api/courses/overview.js';
+import pwBatches from '../api/pw/batches.js';
+import pwBatch from '../api/pw/batch.js';
+import pwSubject from '../api/pw/subject.js';
+import pwTopic from '../api/pw/topic.js';
+import pwPdf from '../api/pw/pdf.js';
+import pwVideo from '../api/pw/video.js';
+import pwAuthSendOtp from '../api/pw/auth-send-otp.js';
+import pwAuthVerifyOtp from '../api/pw/auth-verify-otp.js';
+import pwAuthResendOtp from '../api/pw/auth-resend-otp.js';
+import pwSession from '../api/pw/session.js';
 import testInstructions from '../api/tests/instructions.js';
 import testData from '../api/tests/data.js';
 import testSubmit from '../api/tests/submit.js';
@@ -60,7 +74,10 @@ import testResult from '../api/tests/result.js';
 import testSolution from '../api/tests/solution.js';
 import mediaLive from '../api/media/live.js';
 import mediaPlay from '../api/media/play.js';
+import mediaStream from '../api/media/stream.js';
 import aiChat from '../api/ai/chat.js';
+import aiPdfContext from '../api/ai/pdf-context.js';
+import aiAttach from '../api/ai/attach.js';
 import studio from '../api/ai/studio.js';
 import sallie from '../api/ai/sallie.js';
 import qr from '../api/qr.js';
@@ -81,18 +98,21 @@ import siteGateModule from '../lib/site-gate.js';
 const siteGate = (siteGateModule && (siteGateModule.default || siteGateModule)) || {};
 import vendorModule from '../lib/vendor.js';
 const vendor = (vendorModule && (vendorModule.default || vendorModule)) || {};
+import ntModule from '../lib/nexttoppers.js';
+const nt = (ntModule && (ntModule.default || ntModule)) || {};
 import vendorStatus from '../api/vendor/status.js';
 
 const routes = new Map([
   ['/api/health', health], ['/api/config', config], ['/api/avkings', avkings], ['/api/diag', diag],
-  ['/api/site/boot', siteBoot],
+  ['/api/site/boot', siteBoot], ['/api/site/contact', siteContact],
   ['/api/app/screens', appScreens], ['/api/app/design', appDesign],
   ['/api/auth/firebase-token', firebaseToken],
   ['/api/devices/register', devicesRegister],
   ['/api/notifications', notificationsList], ['/api/notifications/send', notificationsSend],
   ['/api/security/event', securityEvent], ['/api/security/appeal', securityAppeal],
-  ['/api/admin/support', adminSupport], ['/api/admin/appeals', adminAppeals], ['/api/admin/deploy-rules', adminDeployRules],
+  ['/api/admin/support', adminSupport], ['/api/admin/appeals', adminAppeals], ['/api/admin/console', adminConsole], ['/api/admin/deploy-rules', adminDeployRules],
   ['/api/calls/turn', callsTurn], ['/api/calls/notify', callsNotify],
+  ['/api/messages/notify', messagesNotify],
   ['/api/auth/is-admin', isAdmin], ['/api/auth/profile', profile], ['/api/auth/send-otp', sendOtp],
   ['/api/auth/verify-otp', verifyOtp], ['/api/auth/strike', strike], ['/api/auth/leaderboard', leaderboard],
   ['/api/auth/streak', streak],
@@ -102,7 +122,7 @@ const routes = new Map([
   ['/api/auth/trial', trial],
   ['/api/auth/customize', customize],
   ['/api/auth/profile-effects', profileEffects],
-  ['/api/auth/subscription-admin', subscriptionAdmin],
+  ['/api/auth/subscription-admin', subscriptionAdmin], ['/api/auth/referral', referralClaim],
   ['/api/auth/feedback', feedback],
   ['/api/auth/like', like],
   ['/api/telegram/link', telegramLink], ['/api/telegram/verify', telegramVerify],
@@ -111,10 +131,14 @@ const routes = new Map([
   ['/api/courses/diag', coursesContent && coursesContent.diag],
   ['/api/courses/custom', coursesCustom], ['/api/courses/custom-admin', coursesCustomAdmin],
   ['/api/courses/overview', coursesOverview],
+  ['/api/pw/batches', pwBatches], ['/api/pw/batch', pwBatch], ['/api/pw/subject', pwSubject],
+  ['/api/pw/topic', pwTopic], ['/api/pw/pdf', pwPdf], ['/api/pw/video', pwVideo],
+  ['/api/pw/auth-send-otp', pwAuthSendOtp], ['/api/pw/auth-verify-otp', pwAuthVerifyOtp], ['/api/pw/auth-resend-otp', pwAuthResendOtp],
+  ['/api/pw/session', pwSession],
   ['/api/tests/instructions', testInstructions], ['/api/tests/data', testData],
   ['/api/tests/submit', testSubmit], ['/api/tests/result', testResult],
   ['/api/tests/solution', testSolution],
-  ['/api/media/live', mediaLive], ['/api/media/play', mediaPlay], ['/api/ai/chat', aiChat], ['/api/ai/studio', studio], ['/api/ai/sallie', sallie],
+  ['/api/media/live', mediaLive], ['/api/media/play', mediaPlay], ['/api/media/stream', mediaStream], ['/api/ai/chat', aiChat], ['/api/ai/pdf-context', aiPdfContext], ['/api/ai/attach', aiAttach], ['/api/ai/studio', studio], ['/api/ai/sallie', sallie],
   ['/api/qr', qr],
   ['/api/cron/maintenance', cronMaintenance],
   ['/api/vendor/status', vendorStatus],
@@ -131,7 +155,7 @@ const routes = new Map([
   ['/api/partner/admin/overview', partnerAdminOverview],
 ]);
 
-const CORS_ALLOW_HEADERS = 'Content-Type, Accept, Authorization, x-sk-session, x-sk-site, x-sk-sitekey, x-requested-with, x-sk-bot-secret, x-telegram-bot-api-secret-token';
+const CORS_ALLOW_HEADERS = 'Content-Type, Accept, Authorization, x-sk-session, x-sk-site, x-sk-sitekey, x-requested-with, x-sk-bot-secret, x-telegram-bot-api-secret-token, x-pw-session';
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
 
 function pickHandler(mod) { return mod && (mod.default || mod); }
@@ -146,7 +170,7 @@ function corsHeadersFor(origin) {
   const headers = {
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': CORS_ALLOW_HEADERS,
-    'Access-Control-Max-Age': '86400',
+    'Access-Control-Max-Age': '600',
     'Access-Control-Allow-Credentials': 'true',
     'Vary': 'Origin',
   };
@@ -175,17 +199,23 @@ async function runHandler(handler, request, url, ctx) {
   const query = {}; for (const [k, v] of url.searchParams.entries()) query[k] = v;
   const req = { method, url: request.url, headers: headersToObject(request.headers), query, body, ctx, readableEnded: true, complete: true, on() {}, once() {}, removeListener() {}, destroy() {}, pipe() {} };
   const res = new WorkerRes();
-  await handler(req, res);
+  const maybe = await handler(req, res);
+  if (maybe && typeof maybe === 'object' && typeof maybe.status === 'number' && typeof maybe.headers === 'object' && typeof maybe.body !== 'undefined' && typeof maybe.arrayBuffer === 'function') {
+    return maybe; // Web Response
+  }
+  if (res._webResponse) return res._webResponse;
   if (!res._ended) res.end('');
   return new Response(res.body, { status: res.statusCode, headers: res.headers });
 }
 
 function applyEnv(env) {
   try {
+    if (env && typeof env === 'object') globalThis.__SK_ENV__ = env;
     const target = (globalThis.process && globalThis.process.env) ? globalThis.process.env : {};
     for (const [k, v] of Object.entries(env || {})) if (typeof v === 'string' && target[k] === undefined) target[k] = v;
     if (globalThis.process) globalThis.process.env = target;
     if (vendor && typeof vendor.bindFromEnv === 'function') vendor.bindFromEnv(env);
+    if (nt && typeof nt.bindFromEnv === 'function') nt.bindFromEnv(env);
   } catch {}
 }
 
@@ -205,7 +235,7 @@ export default {
       if (isPartner) {
         // Partner endpoints answer their own preflight; the actual call is
         // authorised by client + registered host + user token.
-        const h = { 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Accept, Authorization, x-sk-session, x-sk-partner, x-sk-site, x-requested-with', 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Max-Age': '600', 'Vary': 'Origin' };
+        const h = { 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': CORS_ALLOW_HEADERS, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Max-Age': '600', 'Vary': 'Origin' };
         if (origin && /^https?:\/\//i.test(origin)) h['Access-Control-Allow-Origin'] = origin;
         return new Response(null, { status: 204, headers: h });
       }

@@ -5,6 +5,8 @@
 
 const { sendJson, sendOptions, requireMethod, readJsonBody, rateLimit, sanitizeText } = require('../../lib/http');
 const { authorize, requireAdmin } = require('../../lib/verify');
+const rbac = require('../../lib/rbac');
+const audit = require('../../lib/audit');
 
 let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
@@ -36,7 +38,10 @@ module.exports = async function handler(req, res) {
     }
 
     if (body.action === 'suspend') {
-      await requireAdmin(req);
+      const actor = await requireAdmin(req, 'users.moderate');
+      if (actor.uid === String(body.uid || '')) {
+        return sendJson(req, res, 400, { success: false, error: 'You cannot suspend yourself from the leaderboard' });
+      }
       const uid = sanitizeText(body.uid, 128);
       if (!/^[A-Za-z0-9_-]+$/.test(uid)) {
         return sendJson(req, res, 400, { success: false, error: 'Invalid user ID' });
@@ -48,9 +53,9 @@ module.exports = async function handler(req, res) {
       if (!user || !user.fields) {
         return sendJson(req, res, 404, { success: false, error: 'User not found' });
       }
-      const role = user.fields.role && user.fields.role.stringValue;
-      if (role === 'admin') {
-        return sendJson(req, res, 403, { success: false, error: 'Administrators cannot be suspended from the leaderboard' });
+      const role = rbac.normalizeRole(user.fields.role && user.fields.role.stringValue);
+      if (rbac.isStaffRole(role) && actor.role !== 'owner') {
+        return sendJson(req, res, 403, { success: false, error: 'Staff members cannot be suspended from the leaderboard' });
       }
 
       const fields = {
@@ -58,6 +63,11 @@ module.exports = async function handler(req, res) {
         leaderboardSuspendedAt: { integerValue: String(body.suspended ? Date.now() : 0) },
       };
       await firestore.patchDocument('users', uid, fields, Object.keys(fields));
+      await audit.writeAudit(req, actor, {
+        action: 'leaderboard.suspend', targetType: 'user', targetId: uid,
+        reason: sanitizeText(body.reason || '', 300),
+        before: { suspended: !body.suspended }, after: { suspended: body.suspended },
+      });
       return sendJson(req, res, 200, { success: true, uid, suspended: body.suspended });
     }
 

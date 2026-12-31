@@ -346,10 +346,12 @@ window.SK.ui = (function () {
      items are hidden by gateNav() when signed out. */
   var NAV_ITEMS = [
     { href: "index.html", label: "Catalog" },
+    { href: "pw.html", label: "PW" },
     { href: "dashboard.html", label: "Dashboard", member: true },
     { href: "ai.html", label: "Sallie AI", member: true },
     { href: "msgs.html", label: "Messages", member: true },
     { href: "focus.html", label: "Focus Rooms", member: true },
+    { href: "songs.html", label: "Songs", member: true },
     { href: "posts.html", label: "Community" },
     { href: "profile.html", label: "Profile", member: true }
   ];
@@ -369,7 +371,7 @@ window.SK.ui = (function () {
     });
   }
   function gateNav() {
-    var memberLinks = $$('.nav-links a[href="dashboard.html"], .nav-links a[href="ai.html"], .nav-links a[href="focus.html"], .nav-links a[href="msgs.html"], #mobile-menu a[href="dashboard.html"], #mobile-menu a[href="ai.html"], #mobile-menu a[href="focus.html"], #mobile-menu a[href="msgs.html"], #mobile-menu a[href="onboarding.html"]');
+    var memberLinks = $$('.nav-links a[href="dashboard.html"], .nav-links a[href="ai.html"], .nav-links a[href="focus.html"], .nav-links a[href="songs.html"], .nav-links a[href="msgs.html"], #mobile-menu a[href="dashboard.html"], #mobile-menu a[href="ai.html"], #mobile-menu a[href="focus.html"], #mobile-menu a[href="songs.html"], #mobile-menu a[href="msgs.html"], #mobile-menu a[href="onboarding.html"]');
     memberLinks.forEach(function (a) { a.hidden = true; });
     window.SK.fb.currentUser().then(function (u) {
       rewriteTelegramLinks();
@@ -1107,7 +1109,44 @@ window.SK.ui = (function () {
   }
 
   /* ---------------- AI widget ---------------- */
-  var aiS = { mode: "doubt", busy: false, lastAsk: 0, hist: [], user: null };
+  var aiS = { mode: "doubt", busy: false, lastAsk: 0, hist: [], user: null, versions: [], version: "", canSwitch: false, loaded: false };
+  function aiLoadVersions() {
+    if (aiS.loaded) return;
+    aiS.loaded = true;
+    var run = function () {
+      if (!window.SK.api.aiChatMeta) return;
+      window.SK.api.aiChatMeta().then(function (r) {
+        aiS.versions = Array.isArray(r && r.versions) ? r.versions.filter(function (v) { return v && v.id; }) : [];
+        aiS.canSwitch = !!(r && r.allowUserSwitch);
+        var savedVer = aiS.canSwitch && window.SK.api.sallieVersion ? window.SK.api.sallieVersion() : "";
+        if (!aiS.version && (r && r.defaultVersion)) aiS.version = r.defaultVersion;
+        if (savedVer && aiS.versions.some(function (v) { return v.id === savedVer; })) aiS.version = savedVer;
+        if (aiS.version && !aiS.versions.some(function (v) { return v.id === aiS.version; })) aiS.version = (aiS.versions[0] && aiS.versions[0].id) || "";
+        var bar = document.getElementById("ai-verbar"), sel = document.getElementById("ai-version");
+        if (bar && sel) {
+          if (aiS.versions.length > 1 && aiS.canSwitch) {
+            sel.innerHTML = "";
+            aiS.versions.forEach(function (v) {
+              var o = document.createElement("option"); o.value = v.id; o.textContent = v.label || ("Sallie " + v.id);
+              sel.appendChild(o);
+            });
+            sel.value = aiS.version || aiS.versions[0].id;
+            aiS.version = sel.value;
+            bar.style.display = "flex";
+            sel.onchange = function () { aiS.version = sel.value; try { localStorage.setItem("sk_sallie_version", aiS.version); } catch (e) {} };
+          } else {
+            bar.style.display = "none";
+          }
+          var vl = document.getElementById("ai-vlabel");
+          if (vl) {
+            var vrow = aiS.versions.filter(function (v) { return v.id === aiS.version; })[0];
+            if (vrow && vrow.label) vl.textContent = "Using " + vrow.label;
+          }
+        }
+      }).catch(function () { aiS.loaded = false; });
+    };
+    if (window.SK.api) run(); else setTimeout(run, 400);
+  }
   function aiWidget() {
     if (document.getElementById("ai-bubble") || isAuthPage()) return;
     var b = document.createElement("button");
@@ -1155,6 +1194,7 @@ window.SK.ui = (function () {
         '<button data-m="doubt" class="on">Doubt</button><button data-m="explain">Explain</button>' +
         '<button data-m="notes">Notes</button><button data-m="summarize">Summarize</button></div>' +
         '<div id="ai-ctx" class="mono muted" style="display:none;margin-top:.5rem;font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>' +
+        '<div id="ai-verbar" style="display:none;margin-top:.5rem;align-items:center;gap:.4rem;font-size:.68rem;color:var(--muted)"><label for="ai-version">Version</label><select id="ai-version" class="input" style="font-size:.74rem;min-height:30px;max-width:11rem;padding:.15rem .45rem"></select><span id="ai-vlabel" style="margin-left:auto"></span></div>' +
         '<div id="ai-thread" style="margin-top:.6rem"></div>' +
         '<div id="ai-guest" style="display:none;margin-top:.6rem"><p class="muted" style="font-size:.82rem;margin:0 0 .6rem">Sign in to talk to Sallie.</p><a class="btn btn-primary btn-sm" id="ai-login">Sign in →</a></div>' +
         '<div id="ai-box" style="margin-top:.6rem"><button class="btn btn-secondary btn-sm btn-block" id="ai-sum" style="margin-bottom:.45rem"> Summarize this page</button>' +
@@ -1177,6 +1217,7 @@ window.SK.ui = (function () {
     var show = force !== undefined ? force : !p.classList.contains("open");
     p.classList.toggle("open", show);
     if (show) {
+      aiLoadVersions();
       var has = !!aiS.user;
       p.querySelector("#ai-guest").style.display = has ? "none" : "block";
       p.querySelector("#ai-box").style.display = has ? "block" : "none";
@@ -1196,14 +1237,20 @@ window.SK.ui = (function () {
       if (inp && has) inp.focus();
     }
   }
-  function aiBubble(who, text) {
+  function aiBubble(who, text, label) {
     var host = document.getElementById("ai-thread");
     if (!host) return;
     var el = document.createElement("div");
     el.className = "chat-row" + (who === "you" ? " mine" : "");
     el.innerHTML = '<div class="bubble"><span></span></div>';
-    if (who === "ai") el.querySelector(".bubble").innerHTML = aiFmt(text);
+    if (who === "ai") { el.querySelector(".bubble").innerHTML = aiFmt(text); }
     else el.querySelector("span").textContent = text;
+    if (who === "ai" && label) {
+      var tag = document.createElement("span");
+      tag.textContent = label;
+      tag.style.cssText = "display:inline-block;margin-left:.4rem;padding:.02rem .4rem;border:1px solid var(--line);border-radius:999px;font-size:.6rem;font-weight:700;color:var(--muted);vertical-align:middle";
+      el.querySelector(".bubble").appendChild(tag);
+    }
     host.appendChild(el);
     host.scrollTop = host.scrollHeight;
   }
@@ -1231,10 +1278,13 @@ window.SK.ui = (function () {
     host.appendChild(wait); host.scrollTop = host.scrollHeight;
     try {
       var headers = await window.SK.fb.authHeaders().catch(function () { return {}; });
-      var reply = await window.SK.api.aiChat(text, mode, aiS.hist.slice(0, -1).slice(-6), headers, aiContext());
+      var res = await window.SK.api.aiChat(text, mode, aiS.hist.slice(0, -1).slice(-6), headers, aiContext(), aiS.version || undefined, true);
+      var reply = String((res && res.reply) || "");
       aiS.hist.push({ role: "assistant", content: reply });
       aiS.hist = aiS.hist.slice(-12);
-      wait.remove(); aiBubble("ai", reply);
+      wait.remove(); aiBubble("ai", reply, (res && res.versionLabel) || "");
+      var vl = document.getElementById("ai-vlabel");
+      if (vl && res && res.versionLabel) vl.textContent = "Replied with " + res.versionLabel;
     } catch (e) {
       wait.remove(); toast("AI failed", (e && e.message) || "Try again in a bit");
     }
@@ -1307,6 +1357,77 @@ window.SK.ui = (function () {
   }
   function toggleTheme() { setTheme(currentTheme() === "dark" ? "light" : "dark"); return currentTheme(); }
 
+  function nextToppersLogin(message) {
+    return new Promise(function (resolve) {
+      var state = { step: 1, mobile: '', deviceId: '' };
+      try { state.deviceId = (window.SK && SK.api && SK.api.deviceId && SK.api.deviceId()) || ''; } catch (e) {}
+      var wrap = modal(
+        '<span class="kicker">Next Toppers login</span>' +
+        '<h3 style="margin-top:.35rem">Login needed</h3>' +
+        '<p class="muted" id="nt-login-msg" style="margin-top:.35rem">' + esc(message || 'This content needs a Next Toppers session. Login once to continue.') + '</p>' +
+        '<div id="nt-login-step1" style="margin-top:1rem">' +
+          '<label class="field-label" for="nt-mobile">Mobile number</label>' +
+          '<input id="nt-mobile" class="field-input" inputmode="numeric" autocomplete="tel" placeholder="10-digit mobile number" maxlength="10" />' +
+          '<div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:1rem">' +
+            '<button class="btn btn-ghost btn-sm" id="nt-cancel">Cancel</button>' +
+            '<button class="btn btn-primary btn-sm" id="nt-send">Send OTP</button>' +
+          '</div>' +
+        '</div>' +
+        '<div id="nt-login-step2" style="display:none;margin-top:1rem">' +
+          '<label class="field-label" for="nt-otp">OTP</label>' +
+          '<input id="nt-otp" class="field-input" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter OTP" maxlength="8" />' +
+          '<div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:1rem">' +
+            '<button class="btn btn-ghost btn-sm" id="nt-back">Back</button>' +
+            '<button class="btn btn-primary btn-sm" id="nt-verify">Verify</button>' +
+          '</div>' +
+        '</div>' +
+        '<p class="muted" id="nt-login-status" style="margin-top:.75rem;font-size:.85rem"></p>',
+        { locked: false }
+      );
+      var statusEl = wrap.querySelector('#nt-login-status');
+      function setStatus(msg, bad) { statusEl.textContent = msg || ''; statusEl.style.color = bad ? '#dc2626' : ''; }
+      function showStep(n) {
+        state.step = n;
+        wrap.querySelector('#nt-login-step1').style.display = n === 1 ? '' : 'none';
+        wrap.querySelector('#nt-login-step2').style.display = n === 2 ? '' : 'none';
+      }
+      wrap.querySelector('#nt-cancel').onclick = function () { closeModal(); resolve(false); };
+      wrap.querySelector('#nt-back').onclick = function () { showStep(1); setStatus(''); };
+      wrap.querySelector('#nt-send').onclick = async function () {
+        var raw = wrap.querySelector('#nt-mobile').value || '';
+        var mobile = (window.SK && SK.api && SK.api.validMobile) ? SK.api.validMobile(raw) : (raw.replace(/\D/g,'').slice(-10));
+        if (!mobile || String(mobile).length !== 10) { setStatus('Enter a valid 10-digit mobile number.', true); return; }
+        state.mobile = mobile;
+        setStatus('Sending OTP...');
+        try {
+          var r = await SK.api.sendOtp(mobile, state.deviceId);
+          if (r && r.deviceId) state.deviceId = r.deviceId;
+          showStep(2);
+          setStatus('OTP sent to +91 ' + mobile + '.');
+          var otpEl = wrap.querySelector('#nt-otp'); if (otpEl) otpEl.focus();
+        } catch (e) { setStatus((e && e.message) || 'Failed to send OTP.', true); }
+      };
+      wrap.querySelector('#nt-verify').onclick = async function () {
+        var otp = String(wrap.querySelector('#nt-otp').value || '').trim();
+        if (!/^\d{4,8}$/.test(otp)) { setStatus('Enter the OTP you received.', true); return; }
+        setStatus('Verifying...');
+        try {
+          var r = await SK.api.verifyOtp(state.mobile, otp, state.deviceId);
+          try {
+            if (r && r.data && r.data.accessToken) localStorage.setItem('studybee_token', r.data.accessToken);
+            if (r && r.ntToken) localStorage.setItem('sk_nt_token', r.ntToken);
+            localStorage.setItem('studybee_mobile', state.mobile);
+            if (r && r.session) localStorage.setItem('sk_session', r.session);
+          } catch (e) {}
+          toast('Logged in', 'Next Toppers session saved. Retrying...');
+          closeModal();
+          resolve(true);
+        } catch (e) { setStatus((e && e.message) || 'Invalid OTP.', true); }
+      };
+      wrap.addEventListener('click', function (e) { if (e.target === wrap) resolve(false); }, { once: true });
+    });
+  }
+
   return {
     esc: esc, applyProfileStyle: applyProfileStyle, isPremiumActive: isPremiumActive, toast: toast, nav: nav, gateNav: gateNav, gatePage: gatePage, boot: boot,
     reveal: reveal, botUrl: botUrl, telegram: telegram, telegramNag: telegramNag,
@@ -1315,6 +1436,7 @@ window.SK.ui = (function () {
     courseSlug: courseSlug, courseUrl: courseUrl,
     refreshBell: refreshBell, openNoticePanel: openNoticePanel, timeAgo: timeAgo,
     page: PAGE, isAuthPage: isAuthPage, aiPanel: toggleAiPanel, aiContext: aiContext,
-    currentTheme: currentTheme, setTheme: setTheme, toggleTheme: toggleTheme
+    currentTheme: currentTheme, setTheme: setTheme, toggleTheme: toggleTheme,
+    nextToppersLogin: nextToppersLogin
   };
 })();

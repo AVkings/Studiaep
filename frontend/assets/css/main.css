@@ -1489,3 +1489,37 @@ main.page, main#main { animation: pagein .3s ease both; }
   main.page, main#main, .cards > *, .grid > *, .dock { animation: none !important; }
   .nav-links a::after { transition: none; }
 }
+
+/* ---------------- force message lock (admin -> user) ---------------- */
+body.force-locked { overflow: hidden !important; }
+body.force-locked .site-header,
+body.force-locked .site-footer,
+body.force-locked .dock,
+body.force-locked main,
+body.force-locked #sk-dock { pointer-events: none !important; filter: blur(2px); opacity: .35; }
+.notice-block.force-block {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(9, 8, 18, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  overflow-y: auto;
+  transition: opacity .2s ease;
+}
+.notice-block.force-block .force-card {
+  width: min(100%, 30rem);
+  margin: 0;
+  padding: 1.2rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-lift);
+}
+.notice-block.force-block .force-head { display: flex; align-items: center; gap: .6rem; margin-top: .7rem; }
+.notice-block.force-block .force-card h3 { font-size: 1.15rem; }
+.notice-block.force-block .force-card p { white-space: pre-wrap; }

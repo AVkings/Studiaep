@@ -1,133 +1,205 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
-    /* StudiKitEZ supports phone learners who authenticate with a signed
-       server-side session instead of Firebase Auth, so reads stay open and
-       *profile* writes stay open — but privilege, ban, subscription, telegram
-       and app-auth fields are locked to the SERVER (service account) / admins.
-       Admin status comes from users/{uid}.role, which /api/auth/is-admin
-       self-heals for allowlisted emails. Real "only our website" protection =
-       Firestore rules + Firebase API-key referrer restrictions + App Check. */
-    function isAdmin() {
-      return request.auth != null
-        && exists(/databases/$(db)/documents/users/$(request.auth.uid))
-        && get(/databases/$(db)/documents/users/$(request.auth.uid)).data.role == 'admin';
+
+    /* StudiKitEZ lockdown rules.
+       - Phone learners get a REAL Firebase identity by exchanging their signed
+         backend session for a custom token (/api/auth/firebase-token), so
+         EVERY client write below can require request.auth != null.
+       - Privileged/admin collections are server-only (Admin SDK bypasses
+         rules). The admin console goes through /api/admin/console.
+       - Every mutation is audited in admin_audit (server-only). */
+
+    function signedIn() { return request.auth != null; }
+    function isSelf(uid) { return request.auth != null && request.auth.uid == uid; }
+
+    /* Profile fields a member may write on THEIR OWN document. Privileged
+       fields (role, banned, strikes, subscription, freeUntil, telegram,
+       leaderboard moderation, appeal state) are server-only. */
+    function profileFields() {
+      return ['displayName', 'name', 'photoURL', 'email', 'mobile', 'contactMobile', 'provider',
+              'onboarding', 'updatedAt', 'lastLoginAt', 'createdAt', 'lastActive',
+              'activity', 'activityAt', 'gamification', 'prefs', 'streak',
+              'username', 'profileColor', 'profileFont', 'profileEffect',
+              'nameColor', 'tickColor', 'bio', 'likes'];
+    }
+    function privilegedFields() {
+      return ['role', 'banned', 'suspended', 'suspendedUntil', 'muted', 'strikes', 'lastStrikeAt',
+              'subscription', 'leaderboardHidden', 'leaderboardSuspended', 'leaderboardSuspendedAt',
+              'referralFreeUntil', 'freeUntil', 'appealStatus', 'appealReviewedAt', 'unbannedAt',
+              'telegramVerified', 'telegramId', 'telegramLinkedAt', 'tenantAdmin'];
     }
 
     match /users/{uid} {
-      allow read: if true;
-      allow create: if !('role' in request.resource.data) || request.resource.data.role != 'admin' || isAdmin();
-      // Per-user ownership: a normal (Google) user may only touch THEIR OWN
-      // document and only the profile fields below. Phone users are gated by
-      // the backend (service account) for anything sensitive; frontend phone
-      // writes are limited to the same allow-list. Admins bypass.
-      allow update: if isAdmin()
-        || (request.auth != null && request.auth.uid == uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                 'displayName', 'name', 'photoURL', 'email', 'mobile', 'contactMobile', 'provider',
-                 'onboarding', 'updatedAt', 'lastLoginAt', 'createdAt',
-                 'activity', 'activityAt', 'gamification', 'prefs', 'streak',
-                 'referralFreeUntil', 'username', 'profileColor', 'profileFont',
-                 'nameColor', 'tickColor', 'bio', 'likes']))
-        || (request.auth == null
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                 'displayName', 'name', 'photoURL', 'email', 'mobile', 'contactMobile', 'provider',
-                 'onboarding', 'updatedAt', 'lastLoginAt', 'createdAt',
-                 'activity', 'activityAt', 'gamification', 'prefs', 'streak',
-                 'referralFreeUntil', 'username', 'profileColor', 'profileFont',
-                 'nameColor', 'tickColor', 'bio', 'likes']));
-      // NOTE: telegramVerified / telegramId / telegram / telegramLinkedAt
-      //       / role / banned / strikes / referralFreeUntil-admin are NOT
-      //       user-writable — the server (service account) sets them.
+      /* Signed-in members only: profiles, leaderboard, chat names. */
+      allow read: if signedIn();
+      allow create: if isSelf(uid)
+        && !request.resource.data.keys().hasAny(privilegedFields());
+      allow update: if isSelf(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(profileFields());
       allow delete: if false;
 
       match /inbox/{msg} {
-        allow read, create, update: if true;      // admin → user notices + DM copies
+        allow read: if isSelf(uid);          // own notifications/DM copies
+        allow create: if signedIn();         // another member may send you one
+        allow update: if isSelf(uid);        // mark read / dismiss
         allow delete: if false;
       }
       match /noticeViews/{notice} {
-        allow read, write: if true;
+        allow read: if isSelf(uid);
+        allow write: if isSelf(uid);
+      }
+      match /notifications/{doc} {
+        allow read: if isSelf(uid);
+        allow write: if false;               // /api/notifications/send only
       }
     }
 
-    match /progress/{uid}/batches/{batch} { allow read, write: if true; }
-    match /studyLog/{id} { allow read, write: if true; }
-    match /notes/{id} { allow read, write: if true; }
-    match /referral_claims/{id} { allow read, write: if true; }
-    match /presence/{uid} { allow read, write: if true; }
+    /* Learner study data: owner-only. */
+    match /progress/{uid}/batches/{batch} {
+      allow read, write: if isSelf(uid);
+    }
+    match /studyLog/{uid} {
+      /* Doc ids are "{uid}_{date}" — identity requirement is the guard. */
+      allow read, write: if signedIn();
+    }
+    match /notes/{id} {
+      allow read, create: if signedIn();
+      allow update, delete: if false;
+    }
+
+    /* Referrals: a new member creates their own claim (never granted);
+       granting is server-side (/api/auth/referral or admin console). */
+    match /referral_claims/{id} {
+      allow read: if signedIn();
+      allow create: if isSelf(id)
+        && request.resource.data.granted == false;
+      allow update, delete: if false;
+    }
+
+    match /presence/{uid} {
+      allow read: if signedIn();
+      allow write: if isSelf(uid);
+    }
+
     match /focus_rooms/{room} {
-      allow read, write: if true;
-      match /messages/{msg} { allow read, write: if true; }
+      allow read, write: if signedIn();
+      match /messages/{msg} { allow read, create: if signedIn(); allow update, delete: if false; }
     }
-    match /announcements/{id} {
-      allow read: if true;
-      allow write: if true;                        // admin panel only in practice
-    }
-    match /custom_content/{id} {
-      allow read: if true;
-      allow write: if true;                        // admin panel only in practice
-    }
+
+    /* Public site content: world-readable, server-written only. */
+    match /announcements/{id} { allow read: if true; allow write: if false; }
+    match /custom_content/{id} { allow read: if signedIn(); allow write: if false; }
+    match /notices/{id} { allow read: if true; allow write: if false; }
+    match /broadcasts/{id} { allow read: if true; allow write: if false; }
+    match /app_design/{doc} { allow read: if true; allow write: if false; }
+    match /profile_effects/{id} { allow read: if true; allow write: if false; }
+    match /app/{ver} { allow read: if true; allow write: if false; }
+
     match /likes/{id} {
-      allow read: if true;
-      allow write: if true;                        // toggled via /api/auth/like
+      allow read: if signedIn();
+      allow write: if false;                  // /api/auth/like only
     }
-    match /notices/{id} {
-      allow read: if true;
-      allow write: if true;                        // admin panel only in practice
-    }
+
+    /* Community posts: world-readable, members write with identity.
+       Authors can update tallies/delete their own post; moderation deletes
+       go through /api/admin/console (server). */
     match /posts/{id} {
       allow read: if true;
-      allow create, update, delete: if true;
-      match /likes/{uid} { allow read, write: if true; }
-      match /comments/{cid} { allow read, write: if true; }
-      match /votes/{uid} { allow read, write: if true; }
-      match /reactions/{uid} { allow read, write: if true; }
-    }
-    match /post_reports/{id} { allow read, write: if true; }
-    match /threads/{id} {
-      allow read, write: if true;
-      match /messages/{msg} {
-        allow read, write: if true;
-        match /reactions/{uid} { allow read, write: if true; }
+      allow create: if signedIn();
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount', 'commentCount', 'hot']);
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+
+      match /likes/{uid} {
+        allow read: if true;
+        allow create, delete: if isSelf(uid);
+        allow update: if false;
       }
-      match /typing/{uid} { allow read, write: if true; }
-      match /reads/{uid} { allow read, write: if true; }
+      match /comments/{cid} {
+        allow read: if true;
+        allow create: if signedIn();
+        allow delete: if signedIn()
+          && (resource.data.uid == request.auth.uid
+              || get(/databases/$(db)/documents/posts/$(id)).data.uid == request.auth.uid);
+        allow update: if false;
+      }
+      match /votes/{uid} { allow read: if true; allow create, update: if isSelf(uid); allow delete: if false; }
+      match /reactions/{uid} { allow read: if true; allow create, update: if isSelf(uid); allow delete: if false; }
     }
-    /* WebRTC signalling, presence and call metadata. */
+
+    /* Reports are created by members, read/handled by staff via API only. */
+    match /post_reports/{id} {
+      allow create: if signedIn();
+      allow read, update, delete: if false;
+    }
+
+    /* Messaging: members only. Support threads are learner->staff, with
+       staff replies coming from the server.
+       NOTE: client messaging currently depends on signed-in Firestore access.
+       Server-side support lifecycle (resolve timer, expiry, hard delete) is
+       enforced by the API + cron janitor; admin inbox uses Admin SDK. */
+    match /threads/{id} {
+      allow read, create, update: if signedIn();
+      allow delete: if false;
+      match /messages/{msg} {
+        allow read, create: if signedIn();
+        allow update, delete: if false;
+      }
+      match /typing/{uid} { allow read, write: if isSelf(uid); }
+      match /reads/{uid} { allow read, write: if isSelf(uid); }
+      match /reactions/{uid} { allow read, write: if isSelf(uid); }
+    }
+
+    /* WebRTC signalling, presence and call metadata: members only. */
     match /calls/{callId} {
-      allow read, write: if true;
-      match /signals/{signal} { allow read, write: if true; }
+      allow read, write: if signedIn();
+      match /signals/{signal} { allow read, write: if signedIn(); }
     }
-    /* New server-owned collections. Clients use the Worker API. */
-    match /app_design/{doc} { allow read: if true; allow write: if false; }
+
+    /* Lecture chat: members read/write; server owns the parent. */
+    match /lecture_chats/{id} {
+      allow read: if signedIn();
+      allow write: if false;
+      match /messages/{msg} {
+        allow read, create: if signedIn();
+        allow update, delete: if false;
+      }
+    }
+
+    /* Force messages: the locked learner reads/bumps THEIR OWN doc and
+       votes. Admins create/release/delete through /api/admin/console. */
+    match /forceMsgs/{uid} {
+      allow read: if signedIn();
+      allow update: if isSelf(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['views', 'lastViewedAt']);
+      allow create, delete: if false;
+      match /votes/{voter} {
+        allow read: if isSelf(uid);
+        allow create, update: if isSelf(voter);
+        allow delete: if false;
+      }
+    }
+    match /forceViews/{uid} {
+      allow read: if isSelf(uid);
+      allow create, update: if isSelf(uid);
+      allow delete: if false;
+    }
+
+    /* Server-only collections: no client access at all. */
+    match /admin_audit/{doc} { allow read, write: if false; }
     match /support_meta/{uid} { allow read, write: if false; }
     match /appeals/{id} { allow read, write: if false; }
     match /security_events/{id} { allow read, write: if false; }
     match /notification_jobs/{id} { allow read, write: if false; }
-    match /broadcasts/{id} { allow read: if true; allow write: if false; }
     match /devices/{uid}/{document=**} { allow read, write: if false; }
-    match /lecture_chats/{id} {
-      allow read, write: if true;
-      match /messages/{msg} { allow read, write: if true; }
-    }
-    match /forceMsgs/{uid} {
-      allow read: if true;
-      allow write: if true;                        // admin sends/releases; learner bumps view count
-      match /votes/{voter} { allow read, write: if true; }
-    }
-    match /forceViews/{uid} { allow read, write: if true; }
-    match /telegram_links/{token} {
-      allow read, write: if false;                 // service account only
-    }
-    match /telegram_users/{tgId} {
-      allow read, write: if false;                 // reverse map; service account only
-    }
-    match /app_auth_codes/{code} {
-      allow read, write: if false;                 // temporary app auth codes; service account only; deleted after 30 min
-    }
-    match /app/{ver} { allow read, write: if true; }
-    match /contact_messages/{id} { allow read, write: if true; }
-    match /feedback/{id} { allow read, write: if true; }
-    match /waitlist/{id} { allow read, write: if true; }
+    match /telegram_links/{token} { allow read, write: if false; }
+    match /telegram_users/{tgId} { allow read, write: if false; }
+    match /app_auth_codes/{code} { allow read, write: if false; }
+    match /app_presence/{uid} { allow read, write: if false; }
+    match /contact_messages/{id} { allow read, write: if false; }
+    match /feedback/{id} { allow read, write: if false; }
+    match /waitlist/{id} { allow read, write: if false; }
   }
 }

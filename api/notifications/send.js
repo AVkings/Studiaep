@@ -13,6 +13,7 @@
 const crypto = require('crypto');
 const { sendJson, sendOptions, requireMethod, readJsonBody, rateLimit, sanitizeText } = require('../../lib/http');
 const { requireAdmin } = require('../../lib/verify');
+const audit = require('../../lib/audit');
 
 let firestore = null;
 try { firestore = require('../../lib/firestore-admin'); } catch { firestore = null; }
@@ -100,7 +101,7 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return sendOptions(req, res);
   if (!requireMethod(req, res, ['POST'])) return;
   try {
-    await requireAdmin(req);
+    const actor = await requireAdmin(req, 'comms.notify');
     if (!firestore) return sendJson(req, res, 503, { success: false, error: 'Notification service unavailable' });
     if (!rateLimit(req, res, 'notify-send', 60, 60_000)) return;
     const body = await readJsonBody(req);
@@ -122,12 +123,9 @@ module.exports = async function handler(req, res) {
       const uids = Array.isArray(body.uids) ? body.uids : [body.uid];
       const clean = uids.map((u) => sanitizeText(u, 128)).filter(Boolean);
       if (!clean.length) return sendJson(req, res, 400, { success: false, error: 'A user id is required' });
-      if (clean.length === 1 && !future) {
-        const result = await deliverToUids(clean, payload);
-        return sendJson(req, res, 200, { success: true, immediate: true, result });
-      }
       if (!future) {
         const result = await deliverToUids(clean, payload);
+        await audit.writeAudit(req, actor, { action: 'notification.send', targetType: 'users', targetId: clean.join(',').slice(0, 180), reason: '', before: null, after: { title: payload.title, audience: 'user', count: clean.length, immediate: true } });
         return sendJson(req, res, 200, { success: true, immediate: true, result });
       }
       const jobId = newId();
@@ -139,6 +137,7 @@ module.exports = async function handler(req, res) {
         createdAt: { integerValue: String(Date.now()) },
         scheduledAt: { integerValue: String(scheduleAt) },
       });
+      await audit.writeAudit(req, actor, { action: 'notification.schedule', targetType: 'users', targetId: clean.join(',').slice(0, 180), reason: '', before: null, after: { title: payload.title, audience: 'user', count: clean.length, scheduledAt: scheduleAt } });
       return sendJson(req, res, 200, { success: true, queued: true, jobId });
     }
 
@@ -147,6 +146,7 @@ module.exports = async function handler(req, res) {
         return sendJson(req, res, 400, { success: false, error: 'Batch id is required' });
       }
       const result = await broadcast(payload, audience, body.batchId);
+      await audit.writeAudit(req, actor, { action: 'notification.broadcast', targetType: audience === 'batch' ? 'batch' : 'all', targetId: String(body.batchId || 'all').slice(0, 160), reason: '', before: null, after: { title: payload.title, audience, topic: result.topic } });
       return sendJson(req, res, 200, { success: true, immediate: true, ...result });
     }
 
@@ -167,6 +167,7 @@ module.exports = async function handler(req, res) {
         uids.push(uid);
       }
       const result = await deliverToUids(uids, payload);
+      await audit.writeAudit(req, actor, { action: 'notification.send', targetType: audience, targetId: sanitizeText(body.role || 'premium', 40), reason: '', before: null, after: { title: payload.title, audience, count: result.users } });
       return sendJson(req, res, 200, { success: true, immediate: true, result });
     }
 
@@ -181,6 +182,7 @@ module.exports = async function handler(req, res) {
     if (audience === 'batch') fields.batchId = { stringValue: sanitizeText(body.batchId || '', 160) };
     if (audience === 'role') fields.role = { stringValue: sanitizeText(body.role || 'user', 40) };
     await firestore.patchDocumentPath(`notification_jobs/${jobId}`, fields);
+    await audit.writeAudit(req, actor, { action: 'notification.schedule', targetType: audience, targetId: sanitizeText(body.role || body.batchId || 'all', 160), reason: '', before: null, after: { title: payload.title, audience, scheduledAt: scheduleAt } });
     return sendJson(req, res, 200, { success: true, queued: true, jobId });
   } catch (err) {
     const status = err.status || 500;

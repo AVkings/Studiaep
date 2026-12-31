@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<base href="/" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23111827%27/%3E%3Cpath d=%27M14 18h9l9 22 9-22h9L38 50h-12L14 18z%27 fill=%27white%27/%3E%3C/svg%3E" />
+<title>PW Login - StudiKitEZ</title>
+<meta name="description" content="Sign in to the PW section with your phone number." />
+<meta name="theme-color" content="#090909" />
+<meta name="sk-backend" content="https://api.studikitesz.workers.dev" />
+<script>window.__SK__ = window.__SK__ || { backendBaseUrl: 'https://api.studikitesz.workers.dev' };</script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<script src="assets/js/theme.js"></script>
+<link rel="stylesheet" href="assets/css/main.css" />
+<style>
+  .auth-wrap { max-width: 32rem; margin: 0 auto; padding: 1.2rem 0 2rem; }
+  .auth-card { padding: clamp(1.1rem, 4vw, 1.8rem); }
+  .auth-card h1 { margin: .35rem 0 .45rem; font-size: clamp(1.7rem, 4vw, 2.4rem); letter-spacing: -.04em; line-height: 1.08; }
+  .auth-card p { margin: 0; color: var(--muted); line-height: 1.65; font-size: .9rem; }
+  .auth-grid { display: grid; gap: .8rem; margin-top: 1.1rem; }
+  .auth-grid label { display:grid; gap:.32rem; font-size:.78rem; color:var(--muted); }
+  .auth-row { display:flex; gap:.6rem; flex-wrap:wrap; align-items:end; }
+  .auth-row .input { flex:1; min-width: 10rem; }
+  .auth-status { min-height: 1.2em; margin-top: .85rem; font-size: .8rem; color: var(--muted); }
+  .auth-status.err { color: #b42318; }
+  .auth-note { margin-top: 1rem; padding: .8rem .9rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--muted); font-size: .76rem; line-height: 1.6; }
+  .auth-user { display:flex; gap:.7rem; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:1rem; padding:.9rem; border:1px solid var(--line); border-radius:14px; background:var(--surface-2); }
+  .auth-user strong { display:block; font-size:.92rem; }
+  .auth-user span { color:var(--muted); font-size:.76rem; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="nav-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">S</span><span>StudiKitEZ</span></a>
+    <nav class="nav-links" aria-label="Primary"></nav>
+    <span class="nav-spacer"></span>
+    <span class="nav-actions" style="display:flex;align-items:center;gap:.5rem">
+      <span id="auth-area" style="display:flex;gap:.5rem"></span>
+      <button class="iconbtn menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false">Menu</button>
+    </span>
+  </div>
+  <nav class="mobile-menu" id="mobile-menu" aria-label="Mobile"></nav>
+</header>
+<main class="page" id="main">
+  <div class="wrap auth-wrap">
+    <section class="panel auth-card">
+      <span class="kicker">PW Section</span>
+      <h1>Sign in to PW</h1>
+      <p>Use your phone number to verify access for the PW section. This login is separate from your StudiKitEZ account, but you can use both on the same device.</p>
+
+      <div id="pw-login-form" class="auth-grid">
+        <label>Phone number
+          <input class="input" id="pw-phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="10-digit phone number" />
+        </label>
+        <div class="auth-row">
+          <label style="min-width:10rem">OTP channel
+            <select class="input" id="pw-channel">
+              <option value="1" selected>WhatsApp</option>
+              <option value="0">SMS</option>
+            </select>
+          </label>
+          <button class="btn btn-primary" id="pw-send-otp" type="button">Send OTP</button>
+        </div>
+        <div id="pw-otp-wrap" hidden>
+          <label>OTP
+            <input class="input" id="pw-otp" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter OTP" />
+          </label>
+          <div class="auth-row" style="margin-top:.8rem">
+            <button class="btn btn-primary" id="pw-verify-otp" type="button">Verify OTP</button>
+            <button class="btn btn-secondary" id="pw-resend-otp" type="button">Resend OTP</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="pw-user" class="auth-user" hidden>
+        <div>
+          <strong id="pw-user-name">Signed in</strong>
+          <span id="pw-user-phone"></span>
+        </div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+          <a class="btn btn-primary btn-sm" id="pw-continue" href="pw.html">Continue to PW</a>
+          <button class="btn btn-secondary btn-sm" id="pw-logout" type="button">Log out</button>
+        </div>
+      </div>
+
+      <div class="auth-status" id="pw-status" aria-live="polite"></div>
+      <div class="auth-note">PW login is only used to load PW batches/content. Your normal StudiKitEZ login stays separate.</div>
+    </section>
+  </div>
+</main>
+<footer class="site-footer"><div class="wrap">
+  <span class="muted" style="font-size:.82rem">&copy; 2026 StudiKitEZ &middot; Built by AVkings &middot; Learn calmly.</span>
+  <span style="display:flex;gap:1rem"><a href="pw.html" style="font-size:.82rem">PW section</a><a href="contact.html" style="font-size:.82rem">Contact</a></span>
+</div></footer>
+<div id="toast-root" aria-live="polite"></div>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/firebase.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>
+(function () {
+  var ui = SK.ui, api = SK.api;
+  ui.boot({ status: 'Loading...' }).catch(function () {});
+  ui.nav(); ui.telegram(); ui.telegramNag();
+
+  var params = new URLSearchParams(location.search);
+  var next = params.get('next') || 'pw.html';
+  if (!(next === 'pw.html' || next.indexOf('pw.html?') === 0 || next.indexOf('/pw.html') === 0)) next = 'pw.html';
+
+  var form = document.getElementById('pw-login-form');
+  var userBox = document.getElementById('pw-user');
+  var statusEl = document.getElementById('pw-status');
+  var phoneEl = document.getElementById('pw-phone');
+  var channelEl = document.getElementById('pw-channel');
+  var otpWrap = document.getElementById('pw-otp-wrap');
+  var otpEl = document.getElementById('pw-otp');
+  var sendBtn = document.getElementById('pw-send-otp');
+  var resendBtn = document.getElementById('pw-resend-otp');
+  var verifyBtn = document.getElementById('pw-verify-otp');
+  var logoutBtn = document.getElementById('pw-logout');
+  var nameEl = document.getElementById('pw-user-name');
+  var phoneOut = document.getElementById('pw-user-phone');
+  var continueEl = document.getElementById('pw-continue');
+  continueEl.href = next;
+
+  function setStatus(msg, err) { statusEl.textContent = msg || ''; statusEl.className = 'auth-status' + (err ? ' err' : ''); }
+  function showLoggedIn(user) {
+    form.hidden = true; userBox.hidden = false;
+    nameEl.textContent = (user && user.name) || 'Signed in';
+    phoneOut.textContent = (user && user.phone) ? ('Phone: ' + user.phone) : '';
+    setStatus('PW login is active on this device.');
+  }
+  function showLoggedOut(msg) {
+    form.hidden = false; userBox.hidden = true; otpWrap.hidden = true;
+    if (msg) setStatus(msg, true); else setStatus('');
+  }
+
+  async function refresh() {
+    try {
+      var s = await api.pwSession();
+      if (s && s.loggedIn) { showLoggedIn(s.user || {}); return true; }
+      showLoggedOut();
+      return false;
+    } catch (e) { showLoggedOut('Could not check PW login status.'); return false; }
+  }
+
+  sendBtn.addEventListener('click', async function () {
+    var phone = phoneEl.value.trim();
+    if (!phone) { setStatus('Enter your phone number first.', true); return; }
+    sendBtn.disabled = true; resendBtn.disabled = true; setStatus('Sending OTP...');
+    try {
+      var r = await api.pwSendOtp(phone, channelEl.value);
+      otpWrap.hidden = false;
+      setStatus((r && r.message) || 'OTP sent. Enter it below.');
+      otpEl.focus();
+    } catch (e) { setStatus(e.message || 'Could not send OTP.', true); }
+    finally { sendBtn.disabled = false; resendBtn.disabled = false; }
+  });
+
+  resendBtn.addEventListener('click', async function () {
+    var phone = phoneEl.value.trim();
+    if (!phone) { setStatus('Enter your phone number first.', true); return; }
+    resendBtn.disabled = true; setStatus('Resending OTP...');
+    try { var r = await api.pwResendOtp(phone, channelEl.value); setStatus((r && r.message) || 'OTP resent.'); }
+    catch (e) { setStatus(e.message || 'Could not resend OTP.', true); }
+    finally { resendBtn.disabled = false; }
+  });
+
+  verifyBtn.addEventListener('click', async function () {
+    var phone = phoneEl.value.trim();
+    var otp = otpEl.value.trim();
+    if (!phone || !otp) { setStatus('Enter phone number and OTP.', true); return; }
+    verifyBtn.disabled = true; setStatus('Verifying OTP...');
+    try {
+      var r = await api.pwVerifyOtp(phone, otp);
+      showLoggedIn((r && r.user) || {});
+      setStatus('Signed in. Redirecting...');
+      setTimeout(function () { location.href = next; }, 500);
+    } catch (e) { setStatus(e.message || 'OTP verification failed.', true); }
+    finally { verifyBtn.disabled = false; }
+  });
+
+  logoutBtn.addEventListener('click', async function () {
+    logoutBtn.disabled = true;
+    try { await api.pwLogout(); } catch (e) {}
+    showLoggedOut('You have been logged out.');
+    logoutBtn.disabled = false;
+  });
+
+  refresh().then(function (loggedIn) {
+    if (loggedIn && params.get('next')) {
+      setStatus('Already signed in. Redirecting...');
+      setTimeout(function () { location.href = next; }, 350);
+    }
+  }).finally(function () { ui.load(false); });
+})();
+</script>
+</body>
+</html>

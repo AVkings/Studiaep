@@ -96,25 +96,15 @@
       return ui.toast("Invalid contact", "Enter a valid email or 10-digit mobile");
     }
     var btn = this; btn.disabled = true; btn.textContent = "Sending…";
-    fb.currentUser().then(function (user) {
-      return fb.ensure().then(function () { return user; });
-    }).then(function (user) {
-      var r = fb.raw();
-      return r.S._fs.addDoc(r.S._fs.collection(r.S.sDb, "contact_messages"), {
-        name: name,
-        email: email,
-        uid: user ? String(user.uid) : "",
-        subject: subject || "(no subject)",
-        message: msg,
-        at: Date.now(),
-        status: "open"
-      });
+    SK.api.request("POST", "/api/site/contact", {
+      body: { action: "contact", name: name, email: email, subject: subject, message: msg },
+      timeout: 15000
     }).then(function () {
       document.getElementById("form").style.display = "none";
       document.getElementById("done").style.display = "block";
       ui.toast("Sent ✓", "Admin inbox notified");
-    }).catch(function () {
-      ui.toast("Couldn't send", "Check connection and retry");
+    }).catch(function (e) {
+      ui.toast("Couldn't send", (e && e.message) || "Check connection and retry");
       btn.disabled = false; btn.textContent = "Send message →";
     });
   });

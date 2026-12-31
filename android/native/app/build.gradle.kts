@@ -22,8 +22,8 @@ android {
         applicationId = "studikitesz.avkings.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 35
-        versionName = "v35"
+        versionCode = 104
+        versionName = "v104"
         buildConfigField("String", "APP_API_KEY", "\"$appApiKey\"")
         buildConfigField("String", "API_BASE", "\"https://api.studikitesz.workers.dev\"")
         buildConfigField("String", "SITE_BASE", "\"https://studikitesz.pages.dev\"")
@@ -110,6 +110,7 @@ dependencies {
 
     implementation(platform("com.google.firebase:firebase-bom:33.15.0"))
     implementation("com.google.firebase:firebase-firestore-ktx")
+    implementation("com.google.firebase:firebase-auth-ktx")
     implementation("com.google.firebase:firebase-messaging-ktx")
 
     implementation("io.github.webrtc-sdk:android:150.7871.10")

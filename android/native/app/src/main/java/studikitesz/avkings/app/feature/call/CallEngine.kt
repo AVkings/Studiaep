@@ -27,6 +27,8 @@ import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoCapturer
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
+import java.util.Timer
+import java.util.TimerTask
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -70,6 +72,7 @@ class CallEngine(
 
     private var signalListener: ListenerRegistration? = null
     private var stateListener: ListenerRegistration? = null
+    private var presenceTimer: Timer? = null
     private val seenSignals = mutableSetOf<String>()
     private val pendingCandidates = mutableMapOf<String, MutableList<IceCandidate>>()
     private val remoteDescriptionSet = mutableSetOf<String>()
@@ -182,7 +185,10 @@ class CallEngine(
                 peers.forEach { peer -> connect(peer, offer = true) }
             } else {
                 onStatus("Answering…")
+                // Tell the caller (web or Android) that this phone picked up.
+                sendSignal("join", "", "")
             }
+            startPresence()
         } catch (t: Throwable) {
             Log.w(TAG, "Call start failed", t)
             onStatus("Call failed: ${t.message ?: "unknown error"}")
@@ -274,6 +280,8 @@ class CallEngine(
         if (!released.compareAndSet(false, true)) return
         closed.set(true)
         synchronized(releaseLock) {
+            runCatching { presenceTimer?.cancel() }
+            presenceTimer = null
             runCatching { signalListener?.remove() }
             runCatching { stateListener?.remove() }
             signalListener = null
@@ -324,17 +332,51 @@ class CallEngine(
         if (text.isNotBlank()) sendSignal("sallie-say", text.take(600), "")
     }
 
-    private fun sendSignal(type: String, payload: String, to: String) {
+    /**
+     * Presence heartbeat. The web client drops peers that are silent for ~26 s,
+     * so a phone in the call must keep saying "I am still here". This is also
+     * what makes the browser accept an offer from the phone and the other way.
+     */
+    private fun startPresence() {
+        presenceTimer?.cancel()
+        val timer = Timer("call-presence", true)
+        presenceTimer = timer
+        timer.scheduleAtFixedRate(object : TimerTask() {
+            override fun run() {
+                if (closed.get()) return
+                sendSignal(
+                    "presence",
+                    "",
+                    "",
+                    mapOf("video" to video, "muted" to false, "camOff" to !video),
+                )
+            }
+        }, 0, 2000)
+    }
+
+    private fun sendSignal(type: String, payload: String, to: String, extra: Map<String, Any>? = null) {
         if (closed.get()) return
-        signals().add(
-            mapOf(
-                "type" to type,
-                "payload" to payload,
-                "from" to myUid,
-                "to" to to,
-                "at" to System.currentTimeMillis(),
-            )
+        val doc = mutableMapOf<String, Any>(
+            "type" to type,
+            "kind" to type,
+            "payload" to payload,
+            "from" to myUid,
+            "to" to to,
+            "at" to System.currentTimeMillis(),
         )
+        if (extra != null) doc["data"] = extra
+        runCatching { signals().add(doc) }
+    }
+
+    /** Caller side: the other side is ready (or asks for a new offer). */
+    private fun onPeerReady(peer: String, type: String) {
+        if (!isCaller || peer.isBlank()) return
+        val existing = connections[peer]
+        if (existing == null) {
+            connect(peer, offer = true)
+        } else if (type == "need-offer") {
+            createOffer(peer)
+        }
     }
 
     private fun listenForSignals() {
@@ -361,7 +403,14 @@ class CallEngine(
                         "offer" -> acceptOffer(from, payload)
                         "answer" -> applyRemote(from, payload)
                         "candidate" -> addRemoteCandidate(from, payload)
+                        "join", "presence", "need-offer" -> onPeerReady(from, type)
                         "sallie-say" -> if (payload.isNotBlank()) onSallieSay?.invoke(payload)
+                        "bye", "hangup" -> {
+                            if (closed.compareAndSet(false, true)) {
+                                release()
+                                onEnded()
+                            }
+                        }
                     }
                 }
             }

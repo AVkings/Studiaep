@@ -323,11 +323,16 @@ module.exports = async function handler(req, res) {
     const system = systemFor(action, body) + (ctxLine(body) ? ` Current context: ${ctxLine(body)}.` : '');
     const message = buildMessage(action, body);
     const history = Array.isArray(body.history) ? body.history.filter((m) => m && (m.role === 'user' || m.role === 'assistant')).slice(-6).map((m) => ({ role: m.role, content: clean(m.content, 1500) })) : [];
-    const out = await ai.chat({ system, message, history, bookId: body.bookId });
+    const out = await ai.chat({
+      system, message, history, bookId: body.bookId,
+      caller: action === 'notify-draft' ? 'admin' : 'user',
+      uid, kind: 'studio-' + action, mode: action,
+      version: ai.normalizeVersion(body.version || body.userVersion || '') || undefined,
+    });
     const reply = String(out.reply || '').trim().slice(0, 9000);
     if (!reply) return sendJson(req, res, 502, { success: false, error: 'Sallie gave an empty answer' });
 
-    const result = { success: true, reply, action };
+    const result = { success: true, reply, action, version: out.version, versionLabel: out.versionLabel };
     if (action === 'notify-draft') {
       const parsed = parseNotify(reply);
       if (parsed) result.notification = parsed;
