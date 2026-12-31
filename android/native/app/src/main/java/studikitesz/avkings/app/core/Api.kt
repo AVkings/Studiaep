@@ -466,7 +466,7 @@ class Api(private val sessions: SessionStore, private val prefs: Prefs) {
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     companion object {
-        const val APP_VERSION = "104"
+        const val APP_VERSION = "105"
         private const val TAG = "StudiKitEZ"
     }
 }

@@ -556,7 +556,7 @@ private fun ChatScreen(
         val kindLabel = if (video) "Video" else "Voice"
         val callText = if (group) "Group ${kindLabel.lowercase()} call" else "$kindLabel call"
         scope.launch {
-            runCatching {
+            val created = runCatching {
                 db().collection("calls").document(callId).set(
                     mapOf(
                         "from" to myUid,
@@ -571,6 +571,10 @@ private fun ChatScreen(
                         "createdAt" to now,
                     ),
                 ).await()
+            }
+            if (created.isFailure) {
+                error = "Could not start the call. Check your connection."
+                return@launch
             }
             val messageId = "${now}_call"
             runCatching {

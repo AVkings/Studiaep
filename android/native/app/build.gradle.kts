@@ -22,8 +22,8 @@ android {
         applicationId = "studikitesz.avkings.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 104
-        versionName = "v104"
+        versionCode = 105
+        versionName = "v105"
         buildConfigField("String", "APP_API_KEY", "\"$appApiKey\"")
         buildConfigField("String", "API_BASE", "\"https://api.studikitesz.workers.dev\"")
         buildConfigField("String", "SITE_BASE", "\"https://studikitesz.pages.dev\"")

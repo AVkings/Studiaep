@@ -553,16 +553,32 @@ private fun IncomingCallWatcher(uid: String) {
                 ?.filter { it.isNotBlank() && it != uid }
                 .orEmpty()
             handled.add(id)
+            val callerName = (data["fromName"] as? String).orEmpty()
+                .ifBlank { (data["title"] as? String).orEmpty() }
+                .ifBlank { "Incoming call" }
+            val isVideo = data["video"] != false
+            // Always ring with a full-screen call notification. Android blocks
+            // activity starts from the background, so the notification is what
+            // makes a backgrounded app ring. CallActivity cancels it on open.
+            runCatching {
+                Channels.showIncomingCall(
+                    context = context,
+                    callId = id,
+                    fromUid = from,
+                    callerName = callerName,
+                    video = isVideo,
+                    threadId = (data["threadId"] as? String).orEmpty(),
+                    group = data["group"] == true,
+                )
+            }
             runCatching {
                 context.startActivity(
                     CallActivity.intent(
                         context = context,
                         callId = id,
                         peerUid = from,
-                        peerName = (data["fromName"] as? String).orEmpty()
-                            .ifBlank { (data["title"] as? String).orEmpty() }
-                            .ifBlank { "Incoming call" },
-                        video = data["video"] != false,
+                        peerName = callerName,
+                        video = isVideo,
                         incoming = true,
                         peers = peers,
                         threadId = (data["threadId"] as? String).orEmpty(),

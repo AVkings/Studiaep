@@ -104,6 +104,90 @@ object Channels {
         runCatching { NotificationManagerCompat.from(context).cancel(callNotificationId(callId)) }
     }
 
+    /** Ring the phone with a full-screen incoming call notification. Used by
+     *  FCM pushes and by the in-app call watcher, so a call also rings when
+     *  the app is alive in the background. */
+    fun showIncomingCall(
+        context: Context,
+        callId: String,
+        fromUid: String,
+        callerName: String,
+        video: Boolean,
+        threadId: String = "",
+        group: Boolean = false,
+    ) {
+        if (callId.isBlank()) return
+        val name = callerName.ifBlank { "Someone" }
+        fun callIntent(autoAccept: Boolean, decline: Boolean): Intent =
+            CallActivity.intent(
+                context = context,
+                callId = callId,
+                peerUid = fromUid,
+                peerName = name,
+                video = video,
+                incoming = true,
+                threadId = threadId,
+                autoAccept = autoAccept,
+                decline = decline,
+            )
+
+        val baseId = callNotificationId(callId)
+        val openPending = PendingIntent.getActivity(
+            context, baseId, callIntent(false, false),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val acceptPending = PendingIntent.getActivity(
+            context, baseId + 1, callIntent(true, false),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val declinePending = PendingIntent.getActivity(
+            context, baseId + 2, callIntent(false, true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val body = when {
+            group && video -> "Incoming group video call"
+            group -> "Incoming group voice call"
+            video -> "Incoming video call"
+            else -> "Incoming voice call"
+        }
+        val builder = NotificationCompat.Builder(context, CALLS)
+            .setSmallIcon(R.drawable.ic_stat_s)
+            .setContentTitle(name)
+            .setContentText(body)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(false)
+            .setShowWhen(true)
+            .setTimeoutAfter(65_000L)
+            .setContentIntent(openPending)
+            .setFullScreenIntent(openPending, true)
+            .addAction(0, "Decline", declinePending)
+            .addAction(0, "Accept", acceptPending)
+            .addExtras(Bundle().apply {
+                putBoolean("android.call", true)
+                putInt("android.callType", if (video) 1 else 0)
+            })
+        if (group) builder.setSubText("Group call")
+
+        if (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == 0) {
+            runCatching {
+                NotificationManagerCompat.from(context).notify(baseId, builder.build())
+            }
+        }
+        runCatching {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            val screen = pm?.newWakeLock(
+                android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "studi:incoming_call",
+            )
+            screen?.acquire(6000L)
+        }
+    }
+
     /** Local Sallie nudge. Fires every 3 hours from the app. */
     fun notifySallie(context: Context, text: String) {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != 0) return
@@ -193,71 +277,14 @@ class PushService : FirebaseMessagingService() {
         val callerName = data["fromName"]?.takeIf { it.isNotBlank() }
             ?: title.takeIf { it.isNotBlank() && it != "StudiKitEZ" }
             ?: "Someone"
-        val video = data["video"] != "false"
-        val threadId = data["threadId"].orEmpty()
-
-        fun callIntent(autoAccept: Boolean, decline: Boolean): Intent =
-            CallActivity.intent(
-                context = this,
-                callId = callId,
-                peerUid = data["from"].orEmpty(),
-                peerName = callerName,
-                video = video,
-                incoming = true,
-                threadId = threadId,
-                autoAccept = autoAccept,
-                decline = decline,
-            )
-
-        val baseId = Channels.callNotificationId(callId)
-        val openPending = PendingIntent.getActivity(
-            this, baseId, callIntent(false, false),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        Channels.showIncomingCall(
+            context = this,
+            callId = callId,
+            fromUid = data["from"].orEmpty(),
+            callerName = callerName,
+            video = data["video"] != "false",
+            threadId = data["threadId"].orEmpty(),
+            group = data["group"] == "true",
         )
-        val acceptPending = PendingIntent.getActivity(
-            this, baseId + 1, callIntent(true, false),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val declinePending = PendingIntent.getActivity(
-            this, baseId + 2, callIntent(false, true),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val builder = NotificationCompat.Builder(this, Channels.CALLS)
-            .setSmallIcon(R.drawable.ic_stat_s)
-            .setContentTitle(callerName)
-            .setContentText(body.ifBlank { if (video) "Incoming video call" else "Incoming voice call" })
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setOnlyAlertOnce(false)
-            .setShowWhen(true)
-            .setTimeoutAfter(65_000L)
-            .setContentIntent(openPending)
-            .setFullScreenIntent(openPending, true)
-            .addAction(0, "Decline", declinePending)
-            .addAction(0, "Accept", acceptPending)
-            .addExtras(Bundle().apply {
-                putBoolean("android.call", true)
-                putInt("android.callType", if (video) 1 else 0)
-            })
-        if (data["group"] == "true") builder.setSubText("Group call")
-
-        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == 0) {
-            runCatching {
-                NotificationManagerCompat.from(this).notify(baseId, builder.build())
-            }
-        }
-        // Wake the screen so the incoming call is visible like a phone call.
-        runCatching {
-            val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-            val screen = pm?.newWakeLock(
-                android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
-                "studi:incoming_call",
-            )
-            screen?.acquire(6000L)
-        }
     }
 }

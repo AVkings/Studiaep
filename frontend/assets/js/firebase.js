@@ -121,6 +121,9 @@ window.SK.fb = (function () {
     var u = await currentUser();
     if (!u) { location.href = "login.html?next=" + encodeURIComponent(next || "dashboard.html"); throw new Error("redirect-login"); }
     if (u.provider === "phone") {
+      /* Phone users have no Google sign-in. Initialise Firebase and sign in
+         with the backend custom token so chats and calls can use Firestore. */
+      try { await ensure(); } catch (e) {}
       var phoneDoc = await userDoc(u.uid);
       if (phoneDoc && phoneDoc.banned === true) { location.href = "banned.html"; throw new Error("banned"); }
       if (!phoneDoc) await syncPhone(u.mobile);

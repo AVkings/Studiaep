@@ -833,6 +833,7 @@
     return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (s < 10 ? "0" : "") + s;
   }
   async function rawDb() {
+    try { await fb.ensure(); } catch (e) {}
     try { await fb.authHeaders(); } catch (e) {}
     var S = fb.raw().S;
     if (!S || !S._fs || !S.sDb) throw new Error("Messages are still loading");
